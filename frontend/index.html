@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <div class="app-container">
@@ -914,8 +914,11 @@
             🔄 Effacer
           </button>
 
-          <!-- Compteur & Statut à droite (identique à Banque Active) -->
+          <!-- Compteur & Bouton Statistiques à droite -->
           <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
+            <button type="button" id="btnToggleQStats" class="btn btn-sm btn-outline q-stats-toggle-btn" onclick="toggleQuestionnaireStatsView()" title="Afficher les taux de réponse par regroupement (Jeu, Thématique, Classe, Sujet, Type, Cible)">
+              <span>📊</span> Statistiques
+            </button>
             <span id="qQuestionsCountBadge" class="badge-soft" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">0 question</span>
           </div>
         </div>
@@ -923,6 +926,11 @@
         <!-- Notification de profil manquant -->
         <div id="qNoProfileWarning" class="alert-box alert-warning" style="display:none;">
           <span>⚠️ Veuillez créer ou sélectionner un profil ci-dessus avant de répondre aux questionnaires.</span>
+        </div>
+
+        <!-- Vue Statistiques des taux de réponse par regroupement -->
+        <div id="questionnaireStatsView" class="q-stats-view" style="display: none;">
+          <!-- Injecté dynamiquement par renderQuestionnaireStatistics() -->
         </div>
 
         <!-- Questions List Container -->
@@ -3791,6 +3799,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

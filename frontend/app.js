@@ -951,7 +951,8 @@ let state = {
   selfCompletionPct: 0,
   partnerCompletionPct: 0,
   stats: {},
-  lastAffinityResult: null
+  lastAffinityResult: null,
+  questionnaireStatsOpen: false
 };
 
 // État et variables de l'historique d'audit des utilisateurs (Administration)
@@ -1410,12 +1411,6 @@ function switchTab(tabName) {
     return;
   }
 
-  if (tabName === 'questionnaire' && isCurrentAdmin()) {
-    showToast("👑 En tant qu'administrateur, vous supervisez la banque de questions et ne répondez pas aux questionnaires.");
-    switchTab('questions-bank');
-    return;
-  }
-
   document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
 
@@ -1452,7 +1447,11 @@ function switchTab(tabName) {
     }
   } else if (tabName === 'questionnaire') {
     updateQuestionnaireProfileHeader();
+    updateProgressBar();
     renderQuestionsDeck();
+    if (state.questionnaireStatsOpen) {
+      renderQuestionnaireStatistics();
+    }
     if (typeof syncClioOptionUi === 'function') syncClioOptionUi();
   } else if (tabName === 'affinity') {
     updateAffinityAccessUi();
@@ -1785,18 +1784,10 @@ function applyRolePermissionsUi() {
     }
   }
 
-  // 3c. Onglet Questionnaire dans la sidebar (Masqué pour l'Administrateur qui ne répond pas aux questions)
+  // 3c. Onglet Questionnaire dans la sidebar (accessible à tous, y compris à l'Administrateur comme un Abonné)
   const navQuestionnaire = document.getElementById('navQuestionnaireItem');
   if (navQuestionnaire) {
-    if (isCurrentAdmin()) {
-      navQuestionnaire.style.display = 'none';
-      const currentActivePane = document.querySelector('.tab-pane.active');
-      if (currentActivePane && currentActivePane.id === 'tab-questionnaire') {
-        switchTab('questions-bank');
-      }
-    } else {
-      navQuestionnaire.style.display = 'flex';
-    }
+    navQuestionnaire.style.display = 'flex';
   }
 
   // 3d. Adaptation du Hero Banner du Dashboard selon le rôle
@@ -1889,26 +1880,33 @@ function updateQuestionnaireProfileHeader() {
   if (!metaBar) return;
 
   const curProf = getActiveProfile();
-  if (isCurrentAdmin()) {
-    if (profInfo) profInfo.style.display = 'none';
-    if (profSelectorWrap) profSelectorWrap.style.display = 'flex';
-  } else {
-    if (profSelectorWrap) profSelectorWrap.style.display = 'none';
-    if (profInfo) {
-      profInfo.style.display = 'flex';
-      const avatarEl = document.getElementById('qActiveProfileAvatar');
-      const pseudoEl = document.getElementById('qActiveProfilePseudo');
-      const roleEl = document.getElementById('qActiveProfileRole');
-      const subEl = document.getElementById('qActiveProfileSub');
-      if (curProf) {
-        if (avatarEl) avatarEl.textContent = (curProf.pseudo || '?').charAt(0).toUpperCase();
-        if (pseudoEl) pseudoEl.textContent = curProf.pseudo || 'Mon Profil';
-        if (roleEl) {
-          roleEl.className = `role-badge ${curProf.role}`;
-          roleEl.textContent = (curProf.role === 'subscriber') ? '⭐ Abonné' : '👤 Invité';
+  if (profSelectorWrap) {
+    profSelectorWrap.style.display = isCurrentAdmin() ? 'flex' : 'none';
+  }
+  if (profInfo) {
+    profInfo.style.display = 'flex';
+    const avatarEl = document.getElementById('qActiveProfileAvatar');
+    const pseudoEl = document.getElementById('qActiveProfilePseudo');
+    const roleEl = document.getElementById('qActiveProfileRole');
+    const subEl = document.getElementById('qActiveProfileSub');
+    if (curProf) {
+      if (avatarEl) avatarEl.textContent = (curProf.pseudo || '?').charAt(0).toUpperCase();
+      if (pseudoEl) pseudoEl.textContent = curProf.pseudo || 'Mon Profil';
+      if (roleEl) {
+        roleEl.className = `role-badge ${curProf.role}`;
+        if (curProf.role === 'admin') {
+          roleEl.textContent = '👑 Admin • Accès Abonné';
+        } else if (curProf.role === 'subscriber') {
+          roleEl.textContent = '⭐ Abonné';
+        } else {
+          roleEl.textContent = '👤 Invité';
         }
-        if (subEl) {
-          subEl.textContent = (curProf.role === 'subscriber') 
+      }
+      if (subEl) {
+        if (curProf.role === 'admin') {
+          subEl.textContent = 'Accès complet au questionnaire (tous les jeux et classes) comme un Abonné';
+        } else {
+          subEl.textContent = (curProf.role === 'subscriber')
             ? 'Complétez vos réponses pour révéler vos affinités électives'
             : 'Complétez vos réponses pour découvrir votre indice de compatibilité';
         }
@@ -2866,7 +2864,7 @@ function updateProfileDropdowns() {
     } else {
       const adminProf = state.profiles.find(p => p.role === 'admin');
       const adminOptionHtml = adminProf 
-        ? `<option value="${adminProf.id}">👑 ${adminProf.pseudo} (Mode Superviseur)</option>` 
+        ? `<option value="${adminProf.id}">👑 ${adminProf.pseudo} (Compte Administrateur)</option>` 
         : '';
       qSelect.innerHTML = adminOptionHtml + memberOptionsHtml;
       qSelect.disabled = false;
@@ -4612,6 +4610,7 @@ async function loadQuestions() {
     populateBankFilters();
     renderQuestionsTable();
     updateQuestionnaireFilters();
+    updateProgressBar();
     renderQuestionsDeck();
     const activeBadge = document.getElementById('badgeActiveQuestionsCount');
     if (activeBadge) activeBadge.textContent = state.questions.length;
@@ -4633,7 +4632,10 @@ async function loadActiveProfileAnswers() {
     });
     renderQuestionsDeck();
     updateProgressBar();
-  updateIdentityCompletionBadge();
+    updateIdentityCompletionBadge();
+    if (state.questionnaireStatsOpen) {
+      renderQuestionnaireStatistics();
+    }
   } catch (err) {
     console.error(err);
   }
@@ -4644,9 +4646,15 @@ function getActiveProfileEligibleQuestions() {
   const prof = state.profiles.find(p => p.id === state.activeProfileId);
   if (!prof) return state.questions;
 
-  // L'administrateur en mode superviseur a accès à l'ensemble des questions (hors classe 8 Identité)
+  // L'administrateur dispose d'un accès complet aux questionnaires (comme un rôle abonné, hors classe 8 Identité)
   if (prof.role === 'admin') {
-    return state.questions.filter(q => q.classe !== 8 && q.classe !== '8' && q.type !== 'P' && q.type !== 'T');
+    const profSexe = prof.sexe ?? 0;
+    return state.questions.filter(q => {
+      if (q.classe === 8 || q.classe === '8' || q.type === 'P' || q.type === 'T') return false;
+      if (profSexe === 1 && q.cible === 2) return false;
+      if (profSexe === 2 && q.cible === 1) return false;
+      return true;
+    });
   }
 
   if (!prof.question_access) return state.questions;
@@ -4870,15 +4878,15 @@ function renderQuestionsDeck() {
   let adminBannerHtml = '';
   if (curProf && curProf.role === 'admin') {
     adminBannerHtml = `
-      <div style="background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+      <div style="background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.3); border-radius: var(--radius-md); padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 24px;">👑</span>
+          <span style="font-size: 22px;">👑</span>
           <div>
-            <div style="font-size: 14px; color: var(--accent-cyan); font-weight: 700;">
-              Mode Superviseur Administrateur (Périmètre complet actif)
+            <div style="font-size: 13.5px; color: var(--accent-cyan); font-weight: 700;">
+              Accès Administrateur — Droits complets Abonné actifs
             </div>
-            <div style="font-size: 12.5px; color: var(--text-dim); margin-top: 2px;">
-              Vous visualisez l'ensemble des questions. Vous pouvez filtrer et tester directement les réponses. Pour répondre pour le compte d'un membre précis, changez le profil dans le sélecteur ci-dessus.
+            <div style="font-size: 12px; color: var(--text-dim); margin-top: 2px;">
+              Vous accédez à tous les jeux et classes de questions et vos réponses sont enregistrées sur votre profil (ou pour le membre sélectionné ci-dessus).
             </div>
           </div>
         </div>
@@ -5170,21 +5178,441 @@ function renderQuestionsDeck() {
   }
 }
 
-// Enregistrement d'une réponse
+// ==========================================================================
+// STATISTIQUES DES TAUX DE RÉPONSE PAR REGROUPEMENT (SECTION QUESTIONNAIRE)
+// ==========================================================================
+
+function toggleQuestionnaireStatsView(forceState) {
+  const nextOpen = (typeof forceState === 'boolean') ? forceState : !state.questionnaireStatsOpen;
+  state.questionnaireStatsOpen = nextOpen;
+
+  const statsView = document.getElementById('questionnaireStatsView');
+  const deck = document.getElementById('questionsDeck');
+  const btn = document.getElementById('btnToggleQStats');
+
+  if (btn) {
+    btn.classList.toggle('active', nextOpen);
+    btn.innerHTML = nextOpen
+      ? '<span>✍️</span> Retour aux questions'
+      : '<span>📊</span> Statistiques';
+  }
+
+  if (nextOpen) {
+    if (deck) deck.style.display = 'none';
+    if (statsView) statsView.style.display = 'block';
+    renderQuestionnaireStatistics();
+  } else {
+    if (statsView) statsView.style.display = 'none';
+    if (deck) deck.style.display = 'block';
+    renderQuestionsDeck();
+  }
+}
+window.toggleQuestionnaireStatsView = toggleQuestionnaireStatsView;
+
+function applyQStatFilter(filterKind, filterVal, extraVal = '') {
+  // Réinitialiser d'abord les filtres pour cibler proprement le regroupement choisi
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && Array.from(el.options).some(o => String(o.value) === String(val))) {
+      el.value = String(val);
+    }
+  };
+  ['qFilterThematique', 'qFilterSujet', 'qFilterPack', 'qFilterClasse', 'qFilterCible', 'qFilterStatus', 'qFilterHierarchie'].forEach(id => setVal(id, 'ALL'));
+  updateQuestionnaireSujetsDropdown();
+
+  if (filterKind === 'pack') {
+    setVal('qFilterPack', filterVal);
+  } else if (filterKind === 'classe') {
+    setVal('qFilterClasse', filterVal);
+  } else if (filterKind === 'thematique') {
+    setVal('qFilterThematique', filterVal);
+    updateQuestionnaireSujetsDropdown();
+  } else if (filterKind === 'sujet') {
+    if (extraVal) {
+      setVal('qFilterThematique', extraVal);
+      updateQuestionnaireSujetsDropdown();
+    }
+    setVal('qFilterSujet', filterVal);
+  } else if (filterKind === 'cible') {
+    setVal('qFilterCible', filterVal);
+  } else if (filterKind === 'hierarchie') {
+    setVal('qFilterHierarchie', filterVal);
+  }
+
+  toggleQuestionnaireStatsView(false);
+}
+window.applyQStatFilter = applyQStatFilter;
+
+function filterQStatsSujetsTable() {
+  const input = document.getElementById('qStatSujetSearchInput');
+  const q = (input ? input.value : '').trim().toLowerCase();
+  document.querySelectorAll('#qStatSujetsTableBody tr.stat-table-tr').forEach(tr => {
+    const th = tr.getAttribute('data-thema') || '';
+    const sj = tr.getAttribute('data-sujet') || '';
+    tr.style.display = (!q || th.includes(q) || sj.includes(q)) ? '' : 'none';
+  });
+}
+window.filterQStatsSujetsTable = filterQStatsSujetsTable;
+
+function buildQStatGroupRows(items, onClickFn) {
+  return items.map(it => {
+    const pct = it.total > 0 ? ((it.answered / it.total) * 100).toFixed(1) : '0.0';
+    const pctNum = parseFloat(pct);
+    const barColor = pctNum >= 80 ? '#10b981' : (pctNum >= 35 ? it.color : '#f59e0b');
+    const clickAttr = onClickFn ? `onclick="${onClickFn(it)}" title="Cliquer pour ouvrir ces questions dans le questionnaire"` : '';
+    return `
+      <div class="stat-row-item" ${clickAttr}>
+        <div class="stat-row-header">
+          <span class="stat-row-title">
+            <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${it.color}; flex-shrink:0;"></span>
+            <span>${escapeHtml(it.label)}</span>
+          </span>
+          <span class="stat-row-count" style="color:${barColor}; white-space:nowrap;">
+            ${it.answered} / ${it.total} <span style="font-size:11px; color:var(--text-muted); font-weight:600;">(${pct}%)</span>
+          </span>
+        </div>
+        <div class="stat-progress-track">
+          <div class="stat-progress-fill" style="width: ${pct}%; background: ${barColor};"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderQuestionnaireStatistics() {
+  const container = document.getElementById('questionnaireStatsView');
+  if (!container) return;
+
+  if (!state.activeProfileId) {
+    container.innerHTML = `<div class="empty-state"><p>Veuillez sélectionner un profil pour afficher ses taux de réponse.</p></div>`;
+    return;
+  }
+
+  const curProf = getActiveProfile();
+  const eligible = getActiveProfileEligibleQuestions();
+  const totalQ = eligible.length;
+  const answeredQ = eligible.filter(q => isQuestionAnswered(q)).length;
+  const remainingQ = Math.max(0, totalQ - answeredQ);
+  const globalPct = totalQ > 0 ? ((answeredQ / totalQ) * 100).toFixed(1) : '0.0';
+
+  const eligibleIds = new Set(eligible.map(q => q.id));
+  let totalAxesSaved = 0;
+  Object.keys(state.answersMap || {}).forEach(k => {
+    const qid = parseInt(k.split('_')[0], 10);
+    if (eligibleIds.has(qid) && state.answersMap[k] !== null && state.answersMap[k] !== undefined) {
+      totalAxesSaved++;
+    }
+  });
+
+  // 1. Regroupement par Jeu / Pack
+  const packColors = ['#38bdf8', '#a855f7', '#f59e0b', '#10b981'];
+  const packsDef = (state.packs && state.packs.length > 0)
+    ? state.packs
+    : [
+        { id: 1, nom: 'Jeu 1 (Questionnaire initial)' },
+        { id: 2, nom: 'Jeu 2 (Approfondissement)' },
+        { id: 3, nom: 'Jeu 3 (Questions abonnés)' }
+      ];
+  const packGroups = packsDef.map((pk, idx) => {
+    const qs = eligible.filter(q => Number(q.pack_id) === Number(pk.id));
+    return {
+      key: String(pk.id),
+      label: pk.nom,
+      total: qs.length,
+      answered: qs.filter(isQuestionAnswered).length,
+      color: packColors[idx % packColors.length]
+    };
+  }).filter(g => g.total > 0);
+
+  // 2. Regroupement par Classe de Sensibilité
+  const classeLabels = {
+    0: '0 - Non définies',
+    1: '1 - Standards',
+    2: '2 - Personnelles',
+    3: '3 - Intimes',
+    4: '4 - Privées',
+    5: '5 - A caractère sexuel',
+    9: '9 - Amorales / Interdits'
+  };
+  const classeColors = {
+    0: '#94a3b8', 1: '#38bdf8', 2: '#818cf8', 3: '#f472b6', 4: '#c084fc', 5: '#fb7185', 9: '#fbbf24'
+  };
+  const classGroups = [1, 2, 3, 4, 5, 9, 0].map(cId => {
+    const qs = eligible.filter(q => Number(q.classe) === Number(cId));
+    return {
+      key: String(cId),
+      label: classeLabels[cId] || `Classe ${cId}`,
+      total: qs.length,
+      answered: qs.filter(isQuestionAnswered).length,
+      color: classeColors[cId] || '#cbd5e1'
+    };
+  }).filter(g => g.total > 0);
+
+  // 3. Regroupement par Thématique et par Sujet
+  const themasMap = {};
+  const sujetsMap = {};
+  eligible.forEach(q => {
+    const th = normalizeThematique(q.thematique) || 'Non définie';
+    const sj = String(q.sujet || 'Général').trim();
+    const ans = isQuestionAnswered(q);
+
+    if (!themasMap[th]) themasMap[th] = { total: 0, answered: 0, sujets: new Set() };
+    themasMap[th].total++;
+    if (ans) themasMap[th].answered++;
+    themasMap[th].sujets.add(sj);
+
+    const sKey = `${th}:::${sj}`;
+    if (!sujetsMap[sKey]) sujetsMap[sKey] = { thema: th, sujet: sj, total: 0, answered: 0 };
+    sujetsMap[sKey].total++;
+    if (ans) sujetsMap[sKey].answered++;
+  });
+
+  const themaPalette = ['#a855f7', '#38bdf8', '#10b981', '#f59e0b', '#ec4899', '#6366f1', '#14b8a6', '#f43f5e'];
+  const themaGroups = Object.keys(themasMap)
+    .sort((a, b) => themasMap[b].total - themasMap[a].total)
+    .map((th, idx) => ({
+      key: th,
+      label: `${th} (${themasMap[th].sujets.size} sujet${themasMap[th].sujets.size > 1 ? 's' : ''})`,
+      rawThema: th,
+      total: themasMap[th].total,
+      answered: themasMap[th].answered,
+      color: themaPalette[idx % themaPalette.length]
+    }));
+
+  const sujetsList = Object.values(sujetsMap).sort((a, b) => {
+    if (a.thema !== b.thema) return a.thema.localeCompare(b.thema);
+    return b.total - a.total;
+  });
+
+  // 4. Regroupement par Type (M, G) et par Axe (V, A, D, P, G)
+  const qTypeM = eligible.filter(q => q.type === 'M' || q.type === 'MULTI');
+  const qTypeG = eligible.filter(q => q.type !== 'M' && q.type !== 'MULTI');
+  const typeAndAxisGroups = [
+    {
+      label: 'Type M — Multi-Axes (≥ 1 axe renseigné)',
+      total: qTypeM.length,
+      answered: qTypeM.filter(isQuestionAnswered).length,
+      color: '#a855f7'
+    },
+    {
+      label: '↳ Axe V (Vécu / Passé)',
+      total: qTypeM.length,
+      answered: qTypeM.filter(q => !!state.answersMap[`${q.id}_V`]).length,
+      color: '#60a5fa'
+    },
+    {
+      label: '↳ Axe A (Actuel / Présent)',
+      total: qTypeM.length,
+      answered: qTypeM.filter(q => !!state.answersMap[`${q.id}_A`]).length,
+      color: '#34d399'
+    },
+    {
+      label: '↳ Axe D (Découverte / Poursuite)',
+      total: qTypeM.length,
+      answered: qTypeM.filter(q => !!state.answersMap[`${q.id}_D`]).length,
+      color: '#f472b6'
+    },
+    {
+      label: '↳ Axe P (Partage / Autre)',
+      total: qTypeM.length,
+      answered: qTypeM.filter(q => !!state.answersMap[`${q.id}_P`]).length,
+      color: '#fbbf24'
+    },
+    {
+      label: 'Type G — Goûts & Préférences (Axe G)',
+      total: qTypeG.length,
+      answered: qTypeG.filter(isQuestionAnswered).length,
+      color: '#38bdf8'
+    }
+  ].filter(g => g.total > 0);
+
+  // 5. Regroupement par Cible et Hiérarchie
+  const cibleGroups = [
+    { key: '0', label: '0 - Mixte (Tous)', color: '#38bdf8' },
+    { key: '1', label: '1 - Hommes', color: '#60a5fa' },
+    { key: '2', label: '2 - Femmes', color: '#f472b6' }
+  ].map(c => {
+    const qs = eligible.filter(q => String(q.cible) === c.key);
+    return { ...c, total: qs.length, answered: qs.filter(isQuestionAnswered).length };
+  }).filter(g => g.total > 0);
+
+  const mainQs = eligible.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id);
+  const subQs = eligible.filter(q => q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id);
+  const hierGroups = [
+    { key: 'MAIN', label: 'Questions principales', total: mainQs.length, answered: mainQs.filter(isQuestionAnswered).length, color: '#38bdf8' },
+    { key: 'SUB', label: 'Sous-questions de précision', total: subQs.length, answered: subQs.filter(isQuestionAnswered).length, color: '#c084fc' }
+  ].filter(g => g.total > 0);
+
+  const profName = curProf ? escapeHtml(curProf.pseudo) : 'Profil actif';
+
+  container.innerHTML = `
+    <div class="stats-overview-banner" style="background: linear-gradient(135deg, rgba(168,85,247,0.12) 0%, rgba(56,189,248,0.12) 100%); border: 1px solid rgba(168,85,247,0.35); border-radius: var(--radius-md); padding: 20px; margin-bottom: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">
+        <div>
+          <h3 style="font-size: 18px; font-weight: 800; color: #e9d5ff; margin: 0 0 4px 0; display: flex; align-items: center; gap: 8px;">
+            <span>📊</span> Taux de réponse par regroupement — ${profName}
+          </h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin: 0;">
+            Suivez votre avancement par Jeu, Classe, Thématique, Type/Axe, Cible, Hiérarchie et Sujet. Cliquez sur n'importe quel regroupement pour y répondre directement.
+          </p>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" onclick="toggleQuestionnaireStatsView(false)" style="white-space: nowrap;">
+          <span>✍️</span> Retour au questionnaire
+        </button>
+      </div>
+
+      <div class="q-stats-kpi-grid">
+        <div class="q-stats-kpi-card">
+          <div class="q-stats-kpi-val" style="color: #38bdf8;">${globalPct}%</div>
+          <div class="q-stats-kpi-lbl">Taux de réponse global</div>
+        </div>
+        <div class="q-stats-kpi-card">
+          <div class="q-stats-kpi-val" style="color: #10b981;">${answeredQ} <span style="font-size:13px; color:var(--text-muted); font-weight:600;">/ ${totalQ}</span></div>
+          <div class="q-stats-kpi-lbl">Questions répondues</div>
+        </div>
+        <div class="q-stats-kpi-card">
+          <div class="q-stats-kpi-val" style="color: #f59e0b;">${remainingQ}</div>
+          <div class="q-stats-kpi-lbl">Questions restantes</div>
+        </div>
+        <div class="q-stats-kpi-card">
+          <div class="q-stats-kpi-val" style="color: #c084fc;">${totalAxesSaved}</div>
+          <div class="q-stats-kpi-lbl">Valeurs V/A/D/P/G saisies</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-grid-dashboard" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-bottom: 22px;">
+      <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🎲 Taux par Jeu / Pack</h4>
+          <span class="badge-soft">${packGroups.length} jeu${packGroups.length > 1 ? 'x' : ''}</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${buildQStatGroupRows(packGroups, it => `applyQStatFilter('pack', '${escapeHtml(it.key)}')`)}
+        </div>
+      </div>
+
+      <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🏷️ Taux par Classe de Sensibilité</h4>
+          <span class="badge-soft">${classGroups.length} classe${classGroups.length > 1 ? 's' : ''}</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${buildQStatGroupRows(classGroups, it => `applyQStatFilter('classe', '${escapeHtml(it.key)}')`)}
+        </div>
+      </div>
+
+      <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">📂 Taux par Thématique</h4>
+          <span class="badge-soft">${themaGroups.length} thématique${themaGroups.length > 1 ? 's' : ''}</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${buildQStatGroupRows(themaGroups, it => `applyQStatFilter('thematique', '${escapeHtml(it.rawThema)}')`)}
+        </div>
+      </div>
+
+      <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🧩 Taux par Type &amp; Axe (V/A/D/P/G)</h4>
+          <span class="badge-soft">Axes détaillés</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${buildQStatGroupRows(typeAndAxisGroups, null)}
+        </div>
+      </div>
+
+      <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">👥 Taux par Cible</h4>
+          <span class="badge-soft">${cibleGroups.length} cible${cibleGroups.length > 1 ? 's' : ''}</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${buildQStatGroupRows(cibleGroups, it => `applyQStatFilter('cible', '${escapeHtml(it.key)}')`)}
+        </div>
+      </div>
+
+      <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🔀 Taux par Hiérarchie</h4>
+          <span class="badge-soft">Principales / Sous-Q</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${buildQStatGroupRows(hierGroups, it => `applyQStatFilter('hierarchie', '${escapeHtml(it.key)}')`)}
+        </div>
+      </div>
+    </div>
+
+    <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 20px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; border-bottom:1px solid var(--border-subtle); padding-bottom:12px; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h4 style="margin:0; font-size:16px; color:var(--text-bright);">📝 Taux de réponse détaillé par Sujet</h4>
+          <p style="margin:3px 0 0 0; font-size:12px; color:var(--text-dim);">Chaque sujet rattaché à sa thématique avec avancement en %.</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <input type="text" id="qStatSujetSearchInput" class="custom-select" placeholder="🔍 Filtrer les sujets..." oninput="filterQStatsSujetsTable()" style="padding: 6px 12px; font-size: 12.5px; width: 190px;">
+          <span class="badge-soft">${sujetsList.length} sujets</span>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="custom-table" style="width:100%; border-collapse:collapse; font-size:13px;">
+          <thead>
+            <tr style="background: rgba(255,255,255,0.03); border-bottom: 1px solid var(--border-color); text-align:left;">
+              <th style="padding:10px 14px;">Thématique</th>
+              <th style="padding:10px 14px;">Sujet</th>
+              <th style="padding:10px 14px; text-align:center;">Répondues / Total</th>
+              <th style="padding:10px 14px; text-align:center;">Taux de réponse</th>
+              <th style="padding:10px 14px; text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="qStatSujetsTableBody">
+            ${sujetsList.map(item => {
+              const pct = item.total > 0 ? ((item.answered / item.total) * 100).toFixed(1) : '0.0';
+              const barColor = parseFloat(pct) >= 80 ? '#10b981' : (parseFloat(pct) > 0 ? '#38bdf8' : '#64748b');
+              return `
+                <tr class="stat-table-tr" data-thema="${escapeHtml(item.thema.toLowerCase())}" data-sujet="${escapeHtml(item.sujet.toLowerCase())}" style="border-bottom: 1px solid rgba(255,255,255,0.04);">
+                  <td style="padding:10px 14px; font-weight:600; color:var(--text-bright);">📂 ${escapeHtml(item.thema)}</td>
+                  <td style="padding:10px 14px; color:var(--text-main);">${escapeHtml(item.sujet)}</td>
+                  <td style="padding:10px 14px; text-align:center; font-weight:700;">
+                    <span class="badge-soft" style="font-size:12px; padding:3px 10px;">${item.answered} / ${item.total}</span>
+                  </td>
+                  <td style="padding:10px 14px; text-align:center;">
+                    <div style="display:flex; align-items:center; justify-content:center; gap:8px;">
+                      <div style="width:80px; height:7px; background:rgba(255,255,255,0.08); border-radius:4px; overflow:hidden;">
+                        <div style="width:${pct}%; height:100%; background:${barColor}; border-radius:4px;"></div>
+                      </div>
+                      <span style="font-size:12px; font-weight:700; color:${barColor}; min-width:44px; text-align:right;">${pct}%</span>
+                    </div>
+                  </td>
+                  <td style="padding:10px 14px; text-align:right;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="applyQStatFilter('sujet', '${escapeHtml(item.sujet)}', '${escapeHtml(item.thema)}')" style="font-size:11.5px; padding:4px 10px;">
+                      ✍️ Répondre
+                    </button>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+window.renderQuestionnaireStatistics = renderQuestionnaireStatistics;
+
+// Enregistrement d'une réponse (accessible à tous les rôles autorisés, y compris l'Administrateur comme un Abonné)
 async function recordAnswer(questionId, axis, value, source = 'manuel') {
   if (!state.activeProfileId) return false;
-
-  const activeProf = getActiveProfile();
-  if (activeProf && activeProf.role === 'admin') {
-    showToast("👑 Un administrateur supervise le système et ne répond pas aux questions.");
-    return false;
-  }
 
   // Mise à jour optimiste dans l'état local
   state.answersMap[`${questionId}_${axis}`] = value;
   renderQuestionsDeck();
   updateProgressBar();
+  updateQuestionnaireFilters();
   updateIdentityCompletionBadge();
+  if (state.questionnaireStatsOpen) {
+    renderQuestionnaireStatistics();
+  }
 
   try {
     const res = await fetch(`${API_BASE}/api/answers`, {
@@ -10208,18 +10636,22 @@ function openClioAssistant(mode = 'questionnaire') {
   saveClioPreferences();
   syncClioOptionUi();
 
-  // Barre cible membre si Admin (pré-sélectionne un profil membre si non défini pour enregistrer en base)
+  // Barre cible membre si Admin (par défaut sur le profil actif pour permettre à l'Admin de répondre pour lui-même comme un abonné)
   const adminBar = document.getElementById('clioAdminTargetBar');
   const adminSel = document.getElementById('clioAdminTargetProfile');
   if (adminBar && adminSel) {
     if (isCurrentAdmin() && mode === 'questionnaire') {
+      const curProf = getActiveProfile();
       const members = (state.profiles || []).filter(p => p.role !== 'admin');
-      if (!clioState.adminTargetProfileId && members.length > 0) {
-        const testProf = members.find(p => (p.pseudo || '').toLowerCase() === 'test') || members[0];
-        clioState.adminTargetProfileId = testProf.id;
+      if (!clioState.adminTargetProfileId && curProf) {
+        clioState.adminTargetProfileId = curProf.id;
       }
-      adminSel.innerHTML = `<option value="">Mode démonstration (sans enregistrement)</option>` +
-        members.map(p => `<option value="${p.id}" ${String(clioState.adminTargetProfileId) === String(p.id) ? 'selected' : ''}>Enregistrer pour : ${escapeHtml(p.pseudo)} (${formatAffId(p.id)})</option>`).join('');
+      const adminSelfOpt = curProf && curProf.role === 'admin'
+        ? `<option value="${curProf.id}" ${String(clioState.adminTargetProfileId) === String(curProf.id) ? 'selected' : ''}>👑 Enregistrer pour moi : ${escapeHtml(curProf.pseudo)} (Admin)</option>`
+        : '';
+      adminSel.innerHTML = adminSelfOpt +
+        members.map(p => `<option value="${p.id}" ${String(clioState.adminTargetProfileId) === String(p.id) ? 'selected' : ''}>Enregistrer pour : ${escapeHtml(p.pseudo)} (${formatAffId(p.id)})</option>`).join('') +
+        `<option value="">Mode démonstration (sans enregistrement)</option>`;
       adminBar.style.display = 'flex';
     } else {
       adminBar.style.display = 'none';
@@ -10588,7 +11020,7 @@ async function clioSubmitQuestionnaireAnswer(questionId, axis, value, labelText)
   let spokenMsg = `Réponse enregistrée.`;
 
   if (curProf && curProf.role === 'admin') {
-    if (clioState.adminTargetProfileId) {
+    if (clioState.adminTargetProfileId && String(clioState.adminTargetProfileId) !== String(curProf.id)) {
       const targetProf = (state.profiles || []).find(p => p.id === clioState.adminTargetProfileId);
       const res = await fetch(`${API_BASE}/api/answers`, {
         method: 'POST',
@@ -10609,8 +11041,15 @@ async function clioSubmitQuestionnaireAnswer(questionId, axis, value, labelText)
       spokenMsg = `Réponse enregistrée.`;
       loadStats();
       loadProfiles();
+    } else if (clioState.adminTargetProfileId && String(clioState.adminTargetProfileId) === String(curProf.id)) {
+      const savedOk = await recordAnswer(questionId, axis, value, 'voix');
+      if (!savedOk) {
+        setClioListeningIndicator('state-retry', '❌ Échec de l’enregistrement en base de données');
+        return;
+      }
+      statusMsg = `✅ Réponse enregistrée : « ${labelText} » (axe ${axis})`;
     } else {
-      statusMsg = `🎭 Mode démo : « ${labelText} » (sélectionnez un membre dans « Cible » pour enregistrer en base)`;
+      statusMsg = `🎭 Mode démo : « ${labelText} » (sélectionnez un profil dans « Cible » pour enregistrer en base)`;
       spokenMsg = `Réponse prise en compte en mode démonstration.`;
     }
   } else {

@@ -8853,6 +8853,78 @@ select.ckp-input option {
   color: #e0f2fe;
 }
 
+/* ==========================================
+   BOUTON & VUE STATISTIQUES DANS QUESTIONNAIRE
+   ========================================== */
+.q-stats-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-color: rgba(168, 85, 247, 0.45);
+  color: #e9d5ff;
+  background: rgba(168, 85, 247, 0.12);
+}
+
+.q-stats-toggle-btn:hover {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: #a855f7;
+  color: #ffffff;
+}
+
+.q-stats-toggle-btn.active {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.32) 0%, rgba(56, 189, 248, 0.28) 100%);
+  border-color: #a855f7;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.28);
+}
+
+.q-stats-view {
+  margin-top: 8px;
+}
+
+.q-stats-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.q-stats-kpi-card {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.q-stats-kpi-val {
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.2;
+}
+
+.q-stats-kpi-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.q-stats-view .stat-row-item {
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: background 0.16s ease;
+}
+
+.q-stats-view .stat-row-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+
 
 
 

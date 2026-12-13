@@ -3567,9 +3567,6 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
             c.execute("SELECT pseudo, role FROM profiles WHERE id = ?", (profile_id,))
             prof_row = c.fetchone()
-            if prof_row and prof_row["role"] == "admin":
-                conn.close()
-                return self._send_json({"error": "Un administrateur ne répond pas aux questionnaires."}, 403)
             prof_pseudo = prof_row["pseudo"] if prof_row else f"Profil #{profile_id}"
 
             # Déterminer les anciennes réponses existantes avant la mise à jour pour détecter 1ère saisie vs modification
