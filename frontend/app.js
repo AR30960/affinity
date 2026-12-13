@@ -4702,6 +4702,10 @@ function updateProgressBar() {
   const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
   document.getElementById('qProgressPct').textContent = `${pct}% (${answered}/${total})`;
   document.getElementById('qProgressFill').style.width = `${pct}%`;
+  const badgeQList = document.getElementById('badgeQListCount');
+  if (badgeQList) badgeQList.textContent = total;
+  const badgeQRate = document.getElementById('badgeQStatsRate');
+  if (badgeQRate) badgeQRate.textContent = `${pct}% (${answered}/${total})`;
 }
 
 function isQuestionAnswered(q) {
@@ -5182,30 +5186,54 @@ function renderQuestionsDeck() {
 // STATISTIQUES DES TAUX DE RÉPONSE PAR REGROUPEMENT (SECTION QUESTIONNAIRE)
 // ==========================================================================
 
-function toggleQuestionnaireStatsView(forceState) {
-  const nextOpen = (typeof forceState === 'boolean') ? forceState : !state.questionnaireStatsOpen;
+function switchQuestionnaireView(view) {
+  const nextOpen = (view === 'stats');
   state.questionnaireStatsOpen = nextOpen;
 
+  const qContainer = document.getElementById('questionnaireQuestionsContainer');
   const statsView = document.getElementById('questionnaireStatsView');
-  const deck = document.getElementById('questionsDeck');
-  const btn = document.getElementById('btnToggleQStats');
-
-  if (btn) {
-    btn.classList.toggle('active', nextOpen);
-    btn.innerHTML = nextOpen
-      ? '<span>✍️</span> Retour aux questions'
-      : '<span>📊</span> Statistiques';
-  }
+  const btnList = document.getElementById('btnViewQList');
+  const btnStats = document.getElementById('btnViewQStats');
 
   if (nextOpen) {
-    if (deck) deck.style.display = 'none';
+    if (qContainer) qContainer.style.display = 'none';
     if (statsView) statsView.style.display = 'block';
+    if (btnStats) {
+      btnStats.classList.add('active');
+      btnStats.style.background = 'rgba(168,85,247,0.22)';
+      btnStats.style.borderColor = '#a855f7';
+      btnStats.style.color = '#ffffff';
+    }
+    if (btnList) {
+      btnList.classList.remove('active');
+      btnList.style.background = 'rgba(56,189,248,0.08)';
+      btnList.style.borderColor = 'rgba(56,189,248,0.25)';
+      btnList.style.color = 'var(--text-muted)';
+    }
     renderQuestionnaireStatistics();
   } else {
     if (statsView) statsView.style.display = 'none';
-    if (deck) deck.style.display = 'block';
+    if (qContainer) qContainer.style.display = 'block';
+    if (btnList) {
+      btnList.classList.add('active');
+      btnList.style.background = 'rgba(56,189,248,0.16)';
+      btnList.style.borderColor = 'rgba(56,189,248,0.45)';
+      btnList.style.color = '#ffffff';
+    }
+    if (btnStats) {
+      btnStats.classList.remove('active');
+      btnStats.style.background = 'rgba(168,85,247,0.08)';
+      btnStats.style.borderColor = 'rgba(168,85,247,0.3)';
+      btnStats.style.color = '#c084fc';
+    }
     renderQuestionsDeck();
   }
+}
+window.switchQuestionnaireView = switchQuestionnaireView;
+
+function toggleQuestionnaireStatsView(forceState) {
+  const nextOpen = (typeof forceState === 'boolean') ? forceState : !state.questionnaireStatsOpen;
+  switchQuestionnaireView(nextOpen ? 'stats' : 'questions');
 }
 window.toggleQuestionnaireStatsView = toggleQuestionnaireStatsView;
 
@@ -10426,7 +10454,7 @@ function syncClioOptionUi() {
 
   if (sidebarToggle) sidebarToggle.checked = clioState.enabled;
   if (sidebarRow) sidebarRow.classList.toggle('active', clioState.enabled);
-  if (sidebarStatus) sidebarStatus.textContent = clioState.enabled ? 'Activée' : 'Désactivée';
+  if (sidebarStatus) sidebarStatus.textContent = clioState.enabled ? 'Activé' : 'Désactivé';
   if (btnSidebarOpen) btnSidebarOpen.style.display = clioState.enabled ? 'inline-flex' : 'none';
 
   if (ckpToggle) ckpToggle.checked = clioState.enabled;
@@ -10434,13 +10462,13 @@ function syncClioOptionUi() {
   if (ckpSub) ckpSub.style.display = clioState.enabled ? 'flex' : 'none';
   if (qPill) {
     qPill.classList.toggle('active', clioState.enabled);
-    qPill.style.display = isAdmin ? 'none' : 'flex';
+    qPill.style.display = 'flex';
   }
-  if (qStatus) qStatus.textContent = clioState.enabled ? 'Activée' : 'Désactivée';
-  if (btnOpen) btnOpen.style.display = (clioState.enabled && !isAdmin) ? 'inline-flex' : 'none';
+  if (qStatus) qStatus.textContent = clioState.enabled ? 'Activé' : 'Désactivé';
+  if (btnOpen) btnOpen.style.display = clioState.enabled ? 'inline-flex' : 'none';
   if (btnIdLaunch) btnIdLaunch.style.display = (clioState.enabled && !isAdmin) ? 'inline-flex' : 'none';
   if (btnProfLaunchLbl) {
-    btnProfLaunchLbl.textContent = isAdmin ? 'Lancer Voix (Aperçu / Membre)' : 'Ouvrir le questionnaire avec Voix';
+    btnProfLaunchLbl.textContent = isAdmin ? 'Lancer Assistant (Aperçu / Membre)' : 'Ouvrir le questionnaire avec Assistant';
   }
 
   if (optVoice) optVoice.checked = clioState.voiceEnabled;
@@ -10451,7 +10479,7 @@ function syncClioOptionUi() {
   if (quickListen) quickListen.checked = clioState.autoListen;
   if (btnVoiceToggle) {
     btnVoiceToggle.textContent = clioState.voiceEnabled ? '🔊' : '🔇';
-    btnVoiceToggle.title = clioState.voiceEnabled ? 'Couper le son de Voix' : 'Activer le son de Voix';
+    btnVoiceToggle.title = clioState.voiceEnabled ? "Couper le son de l'Assistant" : "Activer le son de l'Assistant";
   }
   populateClioVoicesDropdown();
 }
@@ -10471,11 +10499,11 @@ function onClioOptionToggle(checked) {
       openClioAssistant('questionnaire');
     } else {
       openClioAssistant('questionnaire');
-      showToast('🎭 Option « Voix » activée !');
+      showToast('🎭 Option « Assistant » activée !');
     }
   } else {
     closeClioDock(true);
-    showToast('Option « Voix » désactivée.');
+    showToast('Option « Assistant » désactivée.');
   }
 }
 
@@ -10624,7 +10652,7 @@ function buildClioSteps(mode) {
 
 function openClioAssistant(mode = 'questionnaire') {
   if (!state.activeProfileId) {
-    showToast('⚠️ Sélectionnez d’abord un profil pour utiliser Voix.');
+    showToast('⚠️ Sélectionnez d’abord un profil pour utiliser Assistant.');
     return;
   }
 

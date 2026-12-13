@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <div class="app-container">
@@ -67,18 +67,18 @@
             </div>
           </div>
         </div>
-        <!-- Activation rapide & visible de l'Avatar Voix dans Profil connecté -->
+        <!-- Activation rapide & visible de l'Avatar Assistant dans Profil connecté -->
         <div class="ap-clio-toggle-row" id="apClioToggleRow">
           <div class="ap-clio-left">
-            <img src="assets/avatar-clio.png?v=4" alt="Voix" class="ap-clio-avatar" onerror="this.style.display='none'">
+            <img src="assets/avatar-clio.png?v=4" alt="Assistant" class="ap-clio-avatar" onerror="this.style.display='none'">
             <div class="ap-clio-text">
-              <span class="ap-clio-title">Voix</span>
-              <span class="ap-clio-sub" id="sidebarClioStatus">Désactivée</span>
+              <span class="ap-clio-title">Assistant</span>
+              <span class="ap-clio-sub" id="sidebarClioStatus">Désactivé</span>
             </div>
           </div>
           <div class="ap-clio-controls">
-            <button type="button" id="btnSidebarOpenClio" class="btn btn-xs btn-primary ap-clio-open-btn" onclick="openClioAssistant('questionnaire')" style="display: none;" title="Afficher l'assistante Voix">Ouvrir</button>
-            <label class="clio-switch clio-switch-sm" title="Activer / désactiver Voix">
+            <button type="button" id="btnSidebarOpenClio" class="btn btn-xs btn-primary ap-clio-open-btn" onclick="openClioAssistant('questionnaire')" style="display: none;" title="Afficher l'avatar Assistant">Ouvrir</button>
+            <label class="clio-switch clio-switch-sm" title="Activer / désactiver Assistant">
               <input type="checkbox" id="sidebarToggleClioAvatar" onchange="onClioOptionToggle(this.checked)">
               <span class="clio-switch-slider"></span>
             </label>
@@ -602,17 +602,17 @@
                     </div>
                   </div>
 
-                  <!-- 🎭 Option Assistant Virtuel (Voix) -->
+                  <!-- 🎭 Option Assistant Virtuel (Avatar) -->
                   <div id="ckpAvatarOptionSection" class="ckp-avatar-option-section" style="margin-top: 16px; padding: 14px 16px; background: linear-gradient(135deg, rgba(255, 51, 102, 0.08) 0%, rgba(139, 92, 246, 0.08) 100%); border: 1px solid rgba(255, 51, 102, 0.25); border-radius: 10px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
                       <div style="display: flex; align-items: center; gap: 10px;">
-                        <img src="assets/avatar-clio.png?v=4" alt="Voix" class="clio-mini-thumb" onerror="this.style.display='none'">
+                        <img src="assets/avatar-clio.png?v=4" alt="Assistant" class="clio-mini-thumb" onerror="this.style.display='none'">
                         <div>
-                          <strong style="font-size: 0.88rem; color: var(--text-main); display: block;">Voix (Assistante Virtuelle)</strong>
+                          <strong style="font-size: 0.88rem; color: var(--text-main); display: block;">Assistant (Avatar Virtuel)</strong>
                           <span style="font-size: 0.75rem; color: var(--text-muted);">Pose vos questions à voix haute et enregistre vos réponses automatiquement</span>
                         </div>
                       </div>
-                      <label class="clio-switch" title="Activer / désactiver Voix">
+                      <label class="clio-switch" title="Activer / désactiver Assistant">
                         <input type="checkbox" id="ckpToggleClioAvatar" onchange="onClioOptionToggle(this.checked)">
                         <span class="clio-switch-slider"></span>
                       </label>
@@ -632,7 +632,7 @@
                       </label>
                       <div style="display: flex; justify-content: flex-end; margin-top: 4px;">
                         <button type="button" class="btn btn-xs btn-primary" onclick="launchClioFromProfile()">
-                          <span>🎭</span> <span id="btnLaunchClioProfileLabel">Ouvrir le questionnaire avec Voix</span>
+                          <span>🎭</span> <span id="btnLaunchClioProfileLabel">Ouvrir le questionnaire avec Assistant</span>
                         </button>
                       </div>
                     </div>
@@ -817,18 +817,18 @@
             <select id="qSelectProfile" class="custom-select" onchange="onQProfileChange(this.value)"></select>
           </div>
 
-          <!-- Option Avatar Virtuel Voix (si activée, pose les questions et enregistre les réponses) -->
+          <!-- Option Avatar Virtuel Assistant (si activée, pose les questions et enregistre les réponses) -->
           <div class="q-clio-option-pill" id="qClioOptionPill">
-            <img src="assets/avatar-clio.png?v=4" alt="Voix" class="clio-pill-avatar" onerror="this.style.display='none'">
-            <label class="clio-pill-label" for="qToggleClioAvatar" title="Activer le personnage virtuel Voix pour poser les questions et enregistrer vos réponses">
-              <span class="clio-pill-title">Voix</span>
-              <span class="clio-pill-sub" id="qClioStatusLabel">Désactivée</span>
+            <img src="assets/avatar-clio.png?v=4" alt="Assistant" class="clio-pill-avatar" onerror="this.style.display='none'">
+            <label class="clio-pill-label" for="qToggleClioAvatar" title="Activer le personnage virtuel Assistant pour poser les questions et enregistrer vos réponses">
+              <span class="clio-pill-title">Assistant</span>
+              <span class="clio-pill-sub" id="qClioStatusLabel">Désactivé</span>
             </label>
-            <label class="clio-switch clio-switch-sm" title="Activer / désactiver Voix">
+            <label class="clio-switch clio-switch-sm" title="Activer / désactiver Assistant">
               <input type="checkbox" id="qToggleClioAvatar" onchange="onClioOptionToggle(this.checked)">
               <span class="clio-switch-slider"></span>
             </label>
-            <button type="button" id="btnOpenClioWidget" class="btn btn-xs btn-primary clio-open-btn" onclick="openClioAssistant('questionnaire')" style="display: none;" title="Afficher l'assistante Voix">
+            <button type="button" id="btnOpenClioWidget" class="btn btn-xs btn-primary clio-open-btn" onclick="openClioAssistant('questionnaire')" style="display: none;" title="Afficher l'avatar Assistant">
               <span>💬</span> Poser
             </button>
           </div>
@@ -844,6 +844,21 @@
             </div>
           </div>
         </div>
+
+        <!-- Sélecteur de vue identique à la Banque de Questions : Questionnaire vs Statistiques -->
+        <div class="bank-view-switcher" style="display: flex; gap: 12px; margin-bottom: 20px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 14px; align-items: center; flex-wrap: wrap;">
+          <button type="button" id="btnViewQList" class="tab-btn active" onclick="switchQuestionnaireView('questions')" style="display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; border: 1px solid rgba(56,189,248,0.45); transition: var(--transition-smooth); background: rgba(56,189,248,0.16); color: #ffffff;">
+            <span>✍️ Questionnaire</span>
+            <span id="badgeQListCount" class="badge-soft" style="font-size: 11px; padding: 2px 8px; background: rgba(56,189,248,0.25); color: #38bdf8; font-weight: 700;">0</span>
+          </button>
+          <button type="button" id="btnViewQStats" class="tab-btn" onclick="switchQuestionnaireView('stats')" style="display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; border: 1px solid rgba(168,85,247,0.3); transition: var(--transition-smooth); background: rgba(168,85,247,0.08); color: #c084fc;">
+            <span>📊 Statistiques</span>
+            <span id="badgeQStatsRate" class="badge-soft" style="font-size: 11px; padding: 2px 8px; background: rgba(168,85,247,0.25); color: #e9d5ff; font-weight: 700;">0%</span>
+          </button>
+        </div>
+
+        <!-- CONTENEUR 1 : LISTE & FILTRES DU QUESTIONNAIRE -->
+        <div id="questionnaireQuestionsContainer">
 
         <!-- 2. BARRE DE FILTRES SUR UNE SEULE LIGNE (IDENTIQUE À BANQUE ACTIVE) -->
         <div class="bank-filters-single-row">
@@ -914,11 +929,8 @@
             🔄 Effacer
           </button>
 
-          <!-- Compteur & Bouton Statistiques à droite -->
+          <!-- Compteur à droite (identique à Banque Active) -->
           <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
-            <button type="button" id="btnToggleQStats" class="btn btn-sm btn-outline q-stats-toggle-btn" onclick="toggleQuestionnaireStatsView()" title="Afficher les taux de réponse par regroupement (Jeu, Thématique, Classe, Sujet, Type, Cible)">
-              <span>📊</span> Statistiques
-            </button>
             <span id="qQuestionsCountBadge" class="badge-soft" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">0 question</span>
           </div>
         </div>
@@ -928,14 +940,15 @@
           <span>⚠️ Veuillez créer ou sélectionner un profil ci-dessus avant de répondre aux questionnaires.</span>
         </div>
 
-        <!-- Vue Statistiques des taux de réponse par regroupement -->
-        <div id="questionnaireStatsView" class="q-stats-view" style="display: none;">
-          <!-- Injecté dynamiquement par renderQuestionnaireStatistics() -->
-        </div>
-
         <!-- Questions List Container -->
         <div class="questions-deck" id="questionsDeck">
           <!-- Injecté dynamiquement par JS -->
+        </div>
+        </div>
+
+        <!-- CONTENEUR 2 : STATISTIQUES DU QUESTIONNAIRE POUR LE PROFIL CONCERNÉ -->
+        <div id="questionnaireStatsView" class="q-stats-view" style="display: none;">
+          <!-- Injecté dynamiquement par renderQuestionnaireStatistics() -->
         </div>
       </section>
 
@@ -2732,8 +2745,8 @@
           <span id="deckFooterSummary">0 / 16 questions renseignées</span>
         </div>
         <div style="display: flex; align-items: center; gap: 10px;">
-          <button type="button" id="btnLaunchClioIdentity" class="btn btn-outline" onclick="launchClioForIdentityDeck()" style="display: none; border-color: rgba(255, 51, 102, 0.5); color: #fda4af;" title="Laisser Voix poser ces questions et enregistrer vos réponses">
-            <span>🎭</span> Poser avec Voix
+          <button type="button" id="btnLaunchClioIdentity" class="btn btn-outline" onclick="launchClioForIdentityDeck()" style="display: none; border-color: rgba(255, 51, 102, 0.5); color: #fda4af;" title="Laisser l'Assistant poser ces questions et enregistrer vos réponses">
+            <span>🎭</span> Poser avec Assistant
           </button>
           <button type="button" class="btn btn-primary" onclick="closeModals()">
             <span>✓</span> Enregistrer & Fermer
@@ -3635,21 +3648,21 @@
     </div>
   </div>
 
-  <!-- PERSONNAGE VIRTUEL FÉMININ : "VOIX" (ASSISTANT INTERACTIF DE QUESTIONNAIRE) -->
-  <aside id="clioAvatarDock" class="clio-avatar-dock" style="display: none;" aria-live="polite" aria-label="Assistante virtuelle Voix">
+  <!-- PERSONNAGE VIRTUEL FÉMININ : "ASSISTANT" (AVATAR INTERACTIF DE QUESTIONNAIRE) -->
+  <aside id="clioAvatarDock" class="clio-avatar-dock" style="display: none;" aria-live="polite" aria-label="Avatar Assistant">
     <!-- Pastille réduite (lorsque l'utilisateur minimise la fenêtre) -->
-    <button type="button" id="clioMinimizedPill" class="clio-minimized-pill" onclick="toggleClioMinimize(false)" style="display: none;" title="Agrandir Voix">
+    <button type="button" id="clioMinimizedPill" class="clio-minimized-pill" onclick="toggleClioMinimize(false)" style="display: none;" title="Agrandir l'Assistant">
       <div class="clio-min-avatar-wrap">
-        <img src="assets/avatar-clio.png?v=4" alt="Voix" class="clio-min-avatar">
+        <img src="assets/avatar-clio.png?v=4" alt="Assistant" class="clio-min-avatar">
         <span class="clio-status-dot" id="clioMinStatusDot"></span>
       </div>
       <div class="clio-min-text">
-        <strong>Voix</strong>
+        <strong>Assistant</strong>
         <span id="clioMinSub">Reprendre le questionnaire</span>
       </div>
     </button>
 
-    <!-- Fenêtre principale du personnage virtuel Voix -->
+    <!-- Fenêtre principale du personnage virtuel Assistant -->
     <div id="clioCard" class="clio-card state-idle">
       <!-- En-tête de fenêtre -->
       <div class="clio-card-header">
@@ -3658,13 +3671,13 @@
             <span class="clio-dot"></span>
             <span id="clioStateLabel">Prête</span>
           </span>
-          <span class="clio-persona-title">Voix &bull; Assistante Affinity</span>
+          <span class="clio-persona-title">Assistant &bull; Avatar Affinity</span>
         </div>
         <div class="clio-window-controls">
-          <button type="button" id="btnClioVoiceToggle" class="clio-icon-btn" onclick="toggleClioVoice()" title="Activer / couper le son de Voix">🔊</button>
+          <button type="button" id="btnClioVoiceToggle" class="clio-icon-btn" onclick="toggleClioVoice()" title="Activer / couper le son de l'Assistant">🔊</button>
           <button type="button" id="btnClioExpandToggle" class="clio-icon-btn" onclick="toggleClioExpandedMode()" title="Agrandir / mode compact">⤢</button>
           <button type="button" class="clio-icon-btn" onclick="toggleClioMinimize(true)" title="Réduire">─</button>
-          <button type="button" class="clio-icon-btn close" onclick="onClioOptionToggle(false)" title="Désactiver et fermer Voix">&times;</button>
+          <button type="button" class="clio-icon-btn close" onclick="onClioOptionToggle(false)" title="Désactiver et fermer l'Assistant">&times;</button>
         </div>
       </div>
 
@@ -3674,7 +3687,7 @@
         <div class="clio-portrait-frame" id="clioPortraitFrame">
           <div class="clio-aura-ring"></div>
           <div class="clio-listening-ring"></div>
-          <img src="assets/avatar-clio.png?v=4" alt="Avatar féminin Voix" class="clio-portrait-img" id="clioPortraitImg" onerror="handleClioImageError(this)">
+          <img src="assets/avatar-clio.png?v=4" alt="Avatar Assistant" class="clio-portrait-img" id="clioPortraitImg" onerror="handleClioImageError(this)">
           <canvas id="clioAnimatedCanvas" width="256" height="256" class="clio-animated-canvas" aria-hidden="true"></canvas>
           <!-- Fallback SVG chic au cas où l'image est indisponible -->
           <div class="clio-svg-fallback" id="clioSvgFallback" style="display: none;">
@@ -3714,7 +3727,7 @@
             <span class="clio-chip theme" id="clioChipTheme">Questionnaire</span>
             <span class="clio-chip axis" id="clioChipAxis" style="display: none;">Axe</span>
           </div>
-          <p class="clio-greeting-line" id="clioGreetingLine">Bonjour ! Je suis Voix. Voulez-vous que nous avancions ensemble sur vos questions ?</p>
+          <p class="clio-greeting-line" id="clioGreetingLine">Bonjour ! Je suis votre Assistant. Voulez-vous que nous avancions ensemble sur vos questions ?</p>
           <div class="clio-question-text" id="clioQuestionText">Sélectionnez vos préférences ou cliquez sur Démarrer pour que je vous pose la première question.</div>
           <div class="clio-axis-hint" id="clioAxisHint" style="display: none;"></div>
         </div>
@@ -3799,6 +3812,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
