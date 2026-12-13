@@ -11569,7 +11569,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ==========================================================================
-// MOTEUR D'ANIMATION FACIALE AVATAR (YEUX, LÈVRES, RESPIRATION & EXPRESSION)
+// MOTEUR D'ANIMATION FACIALE AVATAR (FOND NOIR FIXE : YEUX, SOURCILS & LÈVRES)
 // ==========================================================================
 
 const clioAnimState = {
@@ -11581,8 +11581,15 @@ const clioAnimState = {
   blinkProgress: 0,
   nextBlinkAt: 0,
   nodUntil: 0,
+  browLift: 0,
+  lookX: 0,
+  lookY: 0,
   patchCanvas: null,
-  patchCtx: null
+  patchCtx: null,
+  irisPatchCanvas: null,
+  irisPatchCtx: null,
+  browPatchCanvas: null,
+  browPatchCtx: null
 };
 
 function clioAnimPulseWord(strength = 1.0) {
@@ -11593,7 +11600,7 @@ function startClioAvatarAnimation() {
   if (clioAnimState.rafId) return;
   const now = performance.now();
   if (!clioAnimState.nextBlinkAt || clioAnimState.nextBlinkAt < now) {
-    clioAnimState.nextBlinkAt = now + 1400 + Math.random() * 2000;
+    clioAnimState.nextBlinkAt = now + 1200 + Math.random() * 1800;
   }
   const tick = (ts) => {
     if (!clioState.isOpen || clioState.minimized) {
@@ -11613,6 +11620,16 @@ function stopClioAvatarAnimation() {
   }
 }
 
+function ensureClioOffscreenCanvas(propCanvas, propCtx, w, h) {
+  if (!clioAnimState[propCanvas] || clioAnimState[propCanvas].width !== w || clioAnimState[propCanvas].height !== h) {
+    clioAnimState[propCanvas] = document.createElement('canvas');
+    clioAnimState[propCanvas].width = w;
+    clioAnimState[propCanvas].height = h;
+    clioAnimState[propCtx] = clioAnimState[propCanvas].getContext('2d');
+  }
+  return { canvas: clioAnimState[propCanvas], ctx: clioAnimState[propCtx] };
+}
+
 function renderClioAvatarFrame(nowMs) {
   const canvas = document.getElementById('clioAnimatedCanvas');
   const img = document.getElementById('clioPortraitImg');
@@ -11629,76 +11646,172 @@ function renderClioAvatarFrame(nowMs) {
   // 1. Calcul du clignement naturel des yeux
   if (nowMs >= clioAnimState.nextBlinkAt) {
     const elapsedBlink = nowMs - clioAnimState.nextBlinkAt;
-    const blinkDur = 170;
+    const blinkDur = 175;
     if (elapsedBlink <= blinkDur) {
       clioAnimState.blinkProgress = Math.sin((elapsedBlink / blinkDur) * Math.PI);
     } else {
       clioAnimState.blinkProgress = 0;
-      clioAnimState.nextBlinkAt = nowMs + 2800 + Math.random() * 2600;
+      clioAnimState.nextBlinkAt = nowMs + 2600 + Math.random() * 2500;
     }
   } else {
     clioAnimState.blinkProgress = 0;
   }
 
-  // 2. Calcul de l'ouverture de bouche (synchronisation labiale)
+  // 2. Calcul de l'ouverture des lèvres (synchronisation labiale)
   let targetMouth = 0;
   if (clioAnimState.mode === 'speaking') {
-    const syllabic = Math.abs(Math.sin(t * 10.2) * 0.65 + Math.sin(t * 17.3) * 0.35);
-    const modulation = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 4.1));
-    targetMouth = Math.min(1, (0.22 + syllabic * 0.72 * modulation) + clioAnimState.wordPulse * 0.28);
+    const syllabic = Math.abs(Math.sin(t * 10.6) * 0.65 + Math.sin(t * 17.8) * 0.35);
+    const modulation = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 4.2));
+    targetMouth = Math.min(1, (0.20 + syllabic * 0.72 * modulation) + clioAnimState.wordPulse * 0.28);
+  } else if (clioAnimState.mode === 'saved') {
+    targetMouth = 0.06;
   }
   clioAnimState.wordPulse *= 0.86;
   clioAnimState.mouthOpen += (targetMouth - clioAnimState.mouthOpen) * 0.36;
 
-  // 3. Mouvement naturel de respiration / tête / acquiescement
-  let rotAngle = 0.011 * Math.sin(t * 0.95);
-  let breathScale = 1.025 + 0.008 * Math.sin(t * 1.45);
-  let shiftY = 0.004 * H * Math.sin(t * 1.45);
-  let shiftX = 0;
+  // 3. Expression ciblée des sourcils et micro-mouvements du regard (sans bouger ni tête ni fond noir)
+  let targetBrow = 0.002 * Math.sin(t * 1.1);
+  let targetLookX = 0.0045 * Math.sin(t * 0.75) + 0.0020 * Math.cos(t * 1.9);
+  let targetLookY = 0.0025 * Math.sin(t * 0.95);
 
   if (clioAnimState.mode === 'speaking') {
-    rotAngle = 0.022 * Math.sin(t * 1.9) + 0.008 * Math.cos(t * 3.4);
-    breathScale = 1.038 + 0.01 * Math.sin(t * 2.2);
-    shiftY = 0.007 * H * Math.sin(t * 2.8);
-    shiftX = 0.004 * W * Math.sin(t * 1.5);
+    targetBrow = 0.0055 + 0.0035 * Math.sin(t * 2.4) + clioAnimState.wordPulse * 0.003;
+    targetLookX = 0.0035 * Math.sin(t * 1.1);
+    targetLookY = -0.0015 + 0.002 * Math.sin(t * 1.7);
   } else if (clioAnimState.mode === 'listening') {
-    const micBoost = clioAnimState.micRms * 0.015;
-    rotAngle = 0.024 + 0.009 * Math.sin(t * 1.2);
-    breathScale = 1.032 + micBoost;
-    shiftY = -0.003 * H;
-  }
-
-  if (nowMs < clioAnimState.nodUntil) {
+    const micBoost = clioAnimState.micRms * 0.006;
+    targetBrow = 0.0065 + micBoost + 0.0018 * Math.sin(t * 1.5);
+    targetLookX = 0.0018 * Math.sin(t * 0.6);
+    targetLookY = -0.001;
+  } else if (nowMs < clioAnimState.nodUntil) {
     const p = 1 - (clioAnimState.nodUntil - nowMs) / 720;
-    const nod = Math.sin(p * Math.PI * 2) * (1 - p);
-    shiftY += nod * 0.028 * H;
+    targetBrow = 0.008 * Math.sin(p * Math.PI);
   }
 
-  // 4. Dessin sur canvas avec transformation centrée sur le cou
-  ctx.clearRect(0, 0, W, H);
-  ctx.save();
-  ctx.translate(W * 0.52 + shiftX, H * 0.82 + shiftY);
-  ctx.rotate(rotAngle);
-  ctx.scale(breathScale, breathScale);
-  ctx.translate(-W * 0.52, -H * 0.82);
+  clioAnimState.browLift += (targetBrow - clioAnimState.browLift) * 0.16;
+  clioAnimState.lookX += (targetLookX - clioAnimState.lookX) * 0.14;
+  clioAnimState.lookY += (targetLookY - clioAnimState.lookY) * 0.14;
 
-  // Image de base
+  // 4. Fond noir absolu (#000000) et portrait fixe (cheveux, contour de tête, cou et épaules totalement immobiles)
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
   ctx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
 
-  // 5. Paupières animées (copie texturée de la peau au-dessus de chaque œil)
+  // Coordonnées anatomiques calibrées sur avatar-clio.png (portrait centré de face)
+  const eyes = [
+    { cx: 0.405, cy: 0.402, rx: 0.049, ry: 0.022, irisR: 0.021 },
+    { cx: 0.592, cy: 0.401, rx: 0.049, ry: 0.022, irisR: 0.021 }
+  ];
+  const brows = [
+    { cx: 0.402, cy: 0.348, rx: 0.068, ry: 0.024 },
+    { cx: 0.598, cy: 0.347, rx: 0.068, ry: 0.024 }
+  ];
+
+  // 5. Micro-animation du regard à l'intérieur des yeux (iris + éclat lumineux discret)
+  const irisOff = ensureClioOffscreenCanvas('irisPatchCanvas', 'irisPatchCtx', W, H);
+  const lxPx = clioAnimState.lookX * W;
+  const lyPx = clioAnimState.lookY * H;
+  if (irisOff.ctx && (Math.abs(lxPx) > 0.15 || Math.abs(lyPx) > 0.15)) {
+    eyes.forEach(eye => {
+      const ecx = eye.cx * W;
+      const ecy = eye.cy * H;
+      const erx = eye.rx * W * 0.80;
+      const ery = eye.ry * H * 0.82;
+      const ir = eye.irisR * W;
+
+      irisOff.ctx.clearRect(0, 0, W, H);
+      irisOff.ctx.save();
+      irisOff.ctx.globalCompositeOperation = 'source-over';
+      irisOff.ctx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
+      irisOff.ctx.globalCompositeOperation = 'destination-in';
+      const grad = irisOff.ctx.createRadialGradient(ecx, ecy, ir * 0.45, ecx, ecy, ir * 1.15);
+      grad.addColorStop(0, 'rgba(0,0,0,0.92)');
+      grad.addColorStop(0.65, 'rgba(0,0,0,0.65)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      irisOff.ctx.fillStyle = grad;
+      irisOff.ctx.beginPath();
+      irisOff.ctx.ellipse(ecx, ecy, ir * 1.15, ir * 1.10, 0, 0, Math.PI * 2);
+      irisOff.ctx.fill();
+      irisOff.ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(ecx, ecy, erx, ery, 0, 0, Math.PI * 2);
+      ctx.clip();
+      // Léger fond clair scléral derrière l'iris qui se déplace pour éviter le dédoublement de pupille
+      ctx.fillStyle = 'rgba(218, 214, 212, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(ecx - lxPx * 0.5, ecy, ir * 0.92, ir * 0.82, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(
+        irisOff.canvas,
+        ecx - ir * 1.2, ecy - ir * 1.2, ir * 2.4, ir * 2.4,
+        ecx - ir * 1.2 + lxPx, ecy - ir * 1.2 + lyPx, ir * 2.4, ir * 2.4
+      );
+      ctx.restore();
+    });
+  }
+
+  // 6. Élévation douce et expressive des sourcils (sans altérer le front ni le contour du visage)
+  const browLiftPx = Math.max(0, clioAnimState.browLift * H);
+  if (browLiftPx > 0.25 && ensureClioOffscreenCanvas('browPatchCanvas', 'browPatchCtx', W, H).ctx) {
+    const bCtx = clioAnimState.browPatchCtx;
+    const bCanvas = clioAnimState.browPatchCanvas;
+    brows.forEach(brow => {
+      const bcx = brow.cx * W;
+      const bcy = brow.cy * H;
+      const brx = brow.rx * W;
+      const bry = brow.ry * H;
+
+      bCtx.clearRect(0, 0, W, H);
+      bCtx.save();
+      bCtx.globalCompositeOperation = 'source-over';
+      bCtx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
+      bCtx.globalCompositeOperation = 'destination-in';
+      const bGrad = bCtx.createRadialGradient(bcx, bcy, brx * 0.25, bcx, bcy, brx * 1.05);
+      bGrad.addColorStop(0, 'rgba(0,0,0,0.95)');
+      bGrad.addColorStop(0.65, 'rgba(0,0,0,0.70)');
+      bGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      bCtx.fillStyle = bGrad;
+      bCtx.fillRect(bcx - brx * 1.1, bcy - bry * 1.25, brx * 2.2, bry * 2.5);
+      bCtx.restore();
+
+      // Peau propre issue de la paupière juste en dessous pour combler la trace inférieure du sourcil
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(bcx, bcy + bry * 0.25, brx * 0.85, bry * 0.65, 0, 0, Math.PI * 2);
+      ctx.clip();
+      const sSrcX = (brow.cx - brow.rx * 0.72) * iw;
+      const sSrcY = (brow.cy + brow.ry * 0.78) * ih;
+      const sSrcW = (brow.rx * 1.44) * iw;
+      const sSrcH = (brow.ry * 0.55) * ih;
+      ctx.drawImage(img, sSrcX, sSrcY, sSrcW, sSrcH, bcx - brx * 0.85, bcy - bry * 0.35, brx * 1.7, bry * 1.25);
+      ctx.restore();
+
+      // Dessin du sourcil relevé en fondu naturel
+      ctx.drawImage(
+        bCanvas,
+        bcx - brx * 1.1, bcy - bry * 1.25, brx * 2.2, bry * 2.5,
+        bcx - brx * 1.1, bcy - bry * 1.25 - browLiftPx, brx * 2.2, bry * 2.5
+      );
+    });
+  }
+
+  // 7. Paupières animées (clignement naturel avec dégradé 3D doux et cils fermés sans bord net)
   if (clioAnimState.blinkProgress > 0.04) {
     const b = clioAnimState.blinkProgress;
-    const eyes = [
-      { cx: 0.440, cy: 0.378, rx: 0.043, ry: 0.020 },
-      { cx: 0.625, cy: 0.380, rx: 0.043, ry: 0.020 }
+    const blinkEyes = [
+      { cx: 0.405, cy: 0.405, rx: 0.035, ry: 0.0115, skinTop: 'rgba(128, 92, 78, 0.96)', skinMid: 'rgba(164, 122, 104, 0.98)', skinBot: 'rgba(104, 72, 60, 0.96)' },
+      { cx: 0.592, cy: 0.404, rx: 0.035, ry: 0.0115, skinTop: 'rgba(128, 92, 78, 0.96)', skinMid: 'rgba(164, 122, 104, 0.98)', skinBot: 'rgba(104, 72, 60, 0.96)' }
     ];
-    eyes.forEach(eye => {
+    blinkEyes.forEach(eye => {
       const ecx = eye.cx * W;
       const ecy = eye.cy * H;
       const erx = eye.rx * W;
       const ery = eye.ry * H;
-      const lidTop = ecy - ery * 1.05;
-      const coverBottom = lidTop + b * (ery * 2.1);
+      const lidTop = ecy - ery * 0.95;
+      const coverBottom = lidTop + b * (ery * 1.95);
 
       ctx.save();
       ctx.beginPath();
@@ -11706,45 +11819,48 @@ function renderClioAvatarFrame(nowMs) {
       ctx.clip();
 
       ctx.beginPath();
-      ctx.rect(ecx - erx - 2, lidTop - 2, erx * 2 + 4, coverBottom - lidTop + 2);
+      ctx.rect(ecx - erx, lidTop, erx * 2, Math.max(1, coverBottom - lidTop));
       ctx.clip();
 
-      // Échantillon lisse de la paupière supérieure juste au-dessus des cils + léger ombrage naturel
-      const srcX = (eye.cx - eye.rx * 0.9) * iw;
-      const srcY = (eye.cy - eye.ry * 2.15) * ih;
-      const srcW = (eye.rx * 1.8) * iw;
-      const srcH = (eye.ry * 0.75) * ih;
-      ctx.drawImage(img, srcX, srcY, srcW, srcH, ecx - erx, lidTop, erx * 2, Math.max(1, coverBottom - lidTop));
-      ctx.fillStyle = `rgba(65, 32, 30, ${0.26 * b})`;
+      // Volume doux 3D de la paupière fermée (fondu sur les coins, éclairage naturel sur le bombé)
+      ctx.globalAlpha = Math.min(1, 0.25 + b * 0.75);
+      const lidGrad = ctx.createLinearGradient(ecx, lidTop, ecx, Math.max(lidTop + 2, coverBottom));
+      lidGrad.addColorStop(0, eye.skinTop);
+      lidGrad.addColorStop(0.55, eye.skinMid);
+      lidGrad.addColorStop(1, eye.skinBot);
+      ctx.fillStyle = lidGrad;
       ctx.fillRect(ecx - erx, lidTop, erx * 2, Math.max(1, coverBottom - lidTop));
 
-      // Ombre douce sous le pli et ligne fine de cils fermés
-      ctx.strokeStyle = `rgba(24, 12, 14, ${0.85 * b})`;
-      ctx.lineWidth = Math.max(1.3, W * 0.007);
+      // Reflet doux bombé au centre de la paupière
+      const domeGrad = ctx.createRadialGradient(ecx, (lidTop + coverBottom) * 0.5, 1, ecx, (lidTop + coverBottom) * 0.5, erx * 0.95);
+      domeGrad.addColorStop(0, `rgba(224, 178, 154, ${0.28 * b})`);
+      domeGrad.addColorStop(1, 'rgba(65, 38, 30, 0.22)');
+      ctx.fillStyle = domeGrad;
+      ctx.fillRect(ecx - erx, lidTop, erx * 2, Math.max(1, coverBottom - lidTop));
+      ctx.globalAlpha = 1;
+
+      // Ligne fine de cils fermés épousant le bas de la paupière
+      ctx.strokeStyle = `rgba(28, 16, 15, ${0.88 * b})`;
+      ctx.lineWidth = Math.max(1.4, W * 0.0065);
       ctx.beginPath();
-      ctx.moveTo(ecx - erx * 0.85, coverBottom - 1);
-      ctx.quadraticCurveTo(ecx, coverBottom + ery * 0.22 * b, ecx + erx * 0.85, coverBottom - 1);
+      ctx.moveTo(ecx - erx * 0.88, coverBottom - 1.2);
+      ctx.quadraticCurveTo(ecx, coverBottom + ery * 0.22 * b, ecx + erx * 0.88, coverBottom - 1.2);
       ctx.stroke();
       ctx.restore();
     });
   }
 
-  // 6. Bouche animée (cavité buccale + descente souple de la vraie lèvre inférieure)
+  // 8. Bouche et lèvres animées (ouverture buccale + descente souple de la vraie lèvre inférieure)
   const mo = clioAnimState.mouthOpen;
-  if (mo > 0.04) {
-    const mCx = 0.535 * W;
-    const mCy = 0.577 * H;
-    const mRx = 0.055 * W;
-    const mRy = Math.max(1.2, mo * 0.024 * H);
+  if (mo > 0.03) {
+    const mCx = 0.500 * W;
+    const mCy = 0.582 * H;
+    const mRx = 0.052 * W;
+    const mRy = Math.max(1.0, mo * 0.024 * H);
     const lipShiftPx = mo * 0.022 * H;
 
-    if (!clioAnimState.patchCanvas) {
-      clioAnimState.patchCanvas = document.createElement('canvas');
-      clioAnimState.patchCanvas.width = W;
-      clioAnimState.patchCanvas.height = H;
-      clioAnimState.patchCtx = clioAnimState.patchCanvas.getContext('2d');
-    }
-    const pCtx = clioAnimState.patchCtx;
+    const lipOff = ensureClioOffscreenCanvas('patchCanvas', 'patchCtx', W, H);
+    const pCtx = lipOff.ctx;
     if (pCtx) {
       pCtx.clearRect(0, 0, W, H);
       pCtx.save();
@@ -11752,36 +11868,39 @@ function renderClioAvatarFrame(nowMs) {
       pCtx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
 
       pCtx.globalCompositeOperation = 'destination-in';
-      const patchCy = 0.608 * H;
-      const patchR = 0.088 * W;
-      const grad = pCtx.createRadialGradient(mCx, patchCy, patchR * 0.35, mCx, patchCy, patchR);
+      const patchCy = 0.616 * H;
+      const patchRx = 0.076 * W;
+      const patchRy = 0.058 * H;
+      const grad = pCtx.createRadialGradient(mCx, patchCy, patchRx * 0.30, mCx, patchCy, patchRx);
       grad.addColorStop(0, 'rgba(0,0,0,1)');
-      grad.addColorStop(0.65, 'rgba(0,0,0,0.85)');
+      grad.addColorStop(0.68, 'rgba(0,0,0,0.88)');
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       pCtx.fillStyle = grad;
-      pCtx.fillRect(mCx - patchR, patchCy - patchR * 0.52, patchR * 2, patchR * 1.55);
+      pCtx.beginPath();
+      pCtx.ellipse(mCx, patchCy, patchRx, patchRy, 0, 0, Math.PI * 2);
+      pCtx.fill();
       pCtx.restore();
     }
 
-    // Cavité intérieure naturelle de la bouche
+    // Cavité buccale naturelle à l'intérieur des lèvres (contenue strictement derrière le patch labial)
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(mCx - mRx, mCy);
-    ctx.quadraticCurveTo(mCx, mCy - mRy * 0.28, mCx + mRx, mCy);
-    ctx.quadraticCurveTo(mCx, mCy + mRy * 1.45, mCx - mRx, mCy);
+    ctx.quadraticCurveTo(mCx, mCy - mRy * 0.22, mCx + mRx, mCy);
+    ctx.quadraticCurveTo(mCx, mCy + mRy * 1.18, mCx - mRx, mCy);
     ctx.closePath();
     const innerGrad = ctx.createRadialGradient(mCx, mCy + mRy * 0.25, 1, mCx, mCy + mRy * 0.25, mRx);
-    innerGrad.addColorStop(0, '#1e0508');
-    innerGrad.addColorStop(0.75, '#3b0c13');
-    innerGrad.addColorStop(1, 'rgba(90, 22, 30, 0.85)');
+    innerGrad.addColorStop(0, '#180406');
+    innerGrad.addColorStop(0.75, '#3b0b12');
+    innerGrad.addColorStop(1, 'rgba(95, 28, 36, 0.85)');
     ctx.fillStyle = innerGrad;
     ctx.fill();
 
-    if (mo > 0.35) {
+    if (mo > 0.32) {
       ctx.clip();
-      ctx.fillStyle = `rgba(242, 232, 230, ${Math.min(0.65, (mo - 0.35) * 0.9)})`;
+      ctx.fillStyle = `rgba(242, 232, 230, ${Math.min(0.62, (mo - 0.32) * 0.9)})`;
       ctx.beginPath();
-      ctx.ellipse(mCx, mCy + mRy * 0.08, mRx * 0.6, mRy * 0.26, 0, 0, Math.PI * 2);
+      ctx.ellipse(mCx, mCy + mRy * 0.08, mRx * 0.56, mRy * 0.25, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -11789,13 +11908,11 @@ function renderClioAvatarFrame(nowMs) {
     if (clioAnimState.patchCanvas) {
       ctx.drawImage(
         clioAnimState.patchCanvas,
-        0, 0.578 * H, W, 0.14 * H,
-        0, 0.578 * H + lipShiftPx, W, 0.14 * H
+        0, 0.589 * H, W, 0.120 * H,
+        0, 0.589 * H + lipShiftPx, W, 0.120 * H
       );
     }
   }
-
-  ctx.restore();
 }
 
 // Préchargement de la liste des voix du navigateur si disponible

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <div class="app-container">
@@ -70,7 +70,7 @@
         <!-- Activation rapide & visible de l'Avatar Voix dans Profil connecté -->
         <div class="ap-clio-toggle-row" id="apClioToggleRow">
           <div class="ap-clio-left">
-            <img src="assets/avatar-clio.png?v=3" alt="Voix" class="ap-clio-avatar" onerror="this.style.display='none'">
+            <img src="assets/avatar-clio.png?v=4" alt="Voix" class="ap-clio-avatar" onerror="this.style.display='none'">
             <div class="ap-clio-text">
               <span class="ap-clio-title">Voix</span>
               <span class="ap-clio-sub" id="sidebarClioStatus">Désactivée</span>
@@ -606,7 +606,7 @@
                   <div id="ckpAvatarOptionSection" class="ckp-avatar-option-section" style="margin-top: 16px; padding: 14px 16px; background: linear-gradient(135deg, rgba(255, 51, 102, 0.08) 0%, rgba(139, 92, 246, 0.08) 100%); border: 1px solid rgba(255, 51, 102, 0.25); border-radius: 10px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
                       <div style="display: flex; align-items: center; gap: 10px;">
-                        <img src="assets/avatar-clio.png?v=3" alt="Voix" class="clio-mini-thumb" onerror="this.style.display='none'">
+                        <img src="assets/avatar-clio.png?v=4" alt="Voix" class="clio-mini-thumb" onerror="this.style.display='none'">
                         <div>
                           <strong style="font-size: 0.88rem; color: var(--text-main); display: block;">Voix (Assistante Virtuelle)</strong>
                           <span style="font-size: 0.75rem; color: var(--text-muted);">Pose vos questions à voix haute et enregistre vos réponses automatiquement</span>
@@ -819,7 +819,7 @@
 
           <!-- Option Avatar Virtuel Voix (si activée, pose les questions et enregistre les réponses) -->
           <div class="q-clio-option-pill" id="qClioOptionPill">
-            <img src="assets/avatar-clio.png?v=3" alt="Voix" class="clio-pill-avatar" onerror="this.style.display='none'">
+            <img src="assets/avatar-clio.png?v=4" alt="Voix" class="clio-pill-avatar" onerror="this.style.display='none'">
             <label class="clio-pill-label" for="qToggleClioAvatar" title="Activer le personnage virtuel Voix pour poser les questions et enregistrer vos réponses">
               <span class="clio-pill-title">Voix</span>
               <span class="clio-pill-sub" id="qClioStatusLabel">Désactivée</span>
@@ -3632,7 +3632,7 @@
     <!-- Pastille réduite (lorsque l'utilisateur minimise la fenêtre) -->
     <button type="button" id="clioMinimizedPill" class="clio-minimized-pill" onclick="toggleClioMinimize(false)" style="display: none;" title="Agrandir Voix">
       <div class="clio-min-avatar-wrap">
-        <img src="assets/avatar-clio.png?v=3" alt="Voix" class="clio-min-avatar">
+        <img src="assets/avatar-clio.png?v=4" alt="Voix" class="clio-min-avatar">
         <span class="clio-status-dot" id="clioMinStatusDot"></span>
       </div>
       <div class="clio-min-text">
@@ -3666,7 +3666,7 @@
         <div class="clio-portrait-frame" id="clioPortraitFrame">
           <div class="clio-aura-ring"></div>
           <div class="clio-listening-ring"></div>
-          <img src="assets/avatar-clio.png?v=3" alt="Avatar féminin Voix" class="clio-portrait-img" id="clioPortraitImg" onerror="handleClioImageError(this)">
+          <img src="assets/avatar-clio.png?v=4" alt="Avatar féminin Voix" class="clio-portrait-img" id="clioPortraitImg" onerror="handleClioImageError(this)">
           <canvas id="clioAnimatedCanvas" width="256" height="256" class="clio-animated-canvas" aria-hidden="true"></canvas>
           <!-- Fallback SVG chic au cas où l'image est indisponible -->
           <div class="clio-svg-fallback" id="clioSvgFallback" style="display: none;">
@@ -3791,6 +3791,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
