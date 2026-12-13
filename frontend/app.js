@@ -529,6 +529,7 @@ async function openIdentityDeck(mode = 'self', targetProfileId = null) {
   await loadIdentityAnswers(profId);
 
   switchIdentityDeckTab(state.identityDeckMode);
+  if (typeof syncClioOptionUi === 'function') syncClioOptionUi();
 }
 
 function switchIdentityDeckTab(mode) {
@@ -841,7 +842,7 @@ async function handlePartnerCheckChange(qid, checkboxEl) {
   await savePartnerAnswer(qid, null, null, options, false);
 }
 
-async function savePartnerAnswer(qid, minVal, maxVal, options, indifferent) {
+async function savePartnerAnswer(qid, minVal, maxVal, options, indifferent, source = 'manuel') {
   const curProf = getActiveProfile();
   if (!curProf) return;
 
@@ -849,7 +850,7 @@ async function savePartnerAnswer(qid, minVal, maxVal, options, indifferent) {
     const res = await fetch(`${API_BASE}/api/profiles/${curProf.id}/identity-answers/partner`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question_id: qid, min_val: minVal, max_val: maxVal, options: options, indifferent: indifferent })
+      body: JSON.stringify({ question_id: qid, min_val: minVal, max_val: maxVal, options: options, indifferent: indifferent, source })
     });
     const data = await res.json();
     if (data.ok) {
@@ -960,6 +961,7 @@ let currentUahItems = [];
 const uahState = {
   pseudo: 'all',
   category: 'all',
+  actionType: 'all',
   dateFrom: '',
   dateTo: '',
   periodShortcut: 'all',
@@ -974,9 +976,51 @@ window.uahState = uahState;
 // Initialisation au chargement du DOM
 document.addEventListener('DOMContentLoaded', () => {
   initEventListeners();
+  applyEnvironmentBanner();
   loadInitialData();
   startLiveClock();
 });
+
+async function applyEnvironmentBanner() {
+  try {
+    const res = await fetch(`${API_BASE}/api/health`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const env = (data.env || 'local').toLowerCase();
+    const banner = document.getElementById('envTestBanner');
+    const brandTag = document.getElementById('brandEnvTag');
+    const liveBadge = document.getElementById('sidebarLiveBadge');
+
+    if (env === 'test') {
+      document.body.dataset.appEnv = 'test';
+      if (!document.title.startsWith('[TEST]')) {
+        document.title = `[TEST] ${document.title}`;
+      }
+      if (banner) banner.style.display = 'block';
+      if (brandTag) {
+        brandTag.textContent = 'Environnement TEST • Render';
+        brandTag.classList.add('env-test');
+      }
+      if (liveBadge) {
+        liveBadge.innerHTML = '<span class="pulse-dot"></span> Instance TEST connectée';
+        liveBadge.classList.add('env-test');
+      }
+    } else if (env === 'production') {
+      document.body.dataset.appEnv = 'production';
+      if (banner) banner.style.display = 'none';
+      if (brandTag) {
+        brandTag.textContent = 'Production • Render';
+        brandTag.classList.remove('env-test');
+      }
+      if (liveBadge) {
+        liveBadge.innerHTML = '<span class="pulse-dot"></span> Production connectée';
+        liveBadge.classList.remove('env-test');
+      }
+    }
+  } catch (err) {
+    console.warn('Impossible de vérifier /api/health :', err);
+  }
+}
 
 function initEventListeners() {
   setupBirthDateValidation();
@@ -1409,6 +1453,7 @@ function switchTab(tabName) {
   } else if (tabName === 'questionnaire') {
     updateQuestionnaireProfileHeader();
     renderQuestionsDeck();
+    if (typeof syncClioOptionUi === 'function') syncClioOptionUi();
   } else if (tabName === 'affinity') {
     updateAffinityAccessUi();
     updateProfileDropdowns();
@@ -2650,6 +2695,7 @@ function setupAuthListeners() {
         state.currentUser = null;
         state.activeProfileId = null;
         state.realAdminId = null;
+        if (typeof closeClioDock === 'function') closeClioDock(true);
         openAuthModal();
         showToast('Vous avez été déconnecté.', 'info');
       }
@@ -2781,6 +2827,9 @@ function setActiveProfile(id) {
   updateQuestionnaireFilters();
   loadActiveProfileAnswers();
   loadIdentityAnswers(id);
+  if (typeof loadClioPreferencesForProfile === 'function') {
+    loadClioPreferencesForProfile(id);
+  }
 }
 
 window.onQProfileChange = function(val) {
@@ -3210,6 +3259,9 @@ async function renderSingleUserProfile() {
   }
   if (isSub) {
     loadProfileCockpitMatches(p.id);
+  }
+  if (typeof syncClioOptionUi === 'function') {
+    syncClioOptionUi();
   }
 }
 
@@ -4049,6 +4101,9 @@ function renderAdminUsersTable() {
           <div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">
             ${quickActionBtn}
             ${p.role !== 'admin' ? `
+              <button class="btn btn-xs btn-outline" onclick="openMemberAnswersHistory(decodeURIComponent('${encodeURIComponent(p.pseudo || '')}'))" title="Consulter l'historique horodaté des réponses de ${p.pseudo}" style="border-color:rgba(16,185,129,0.4); color:#34d399; display:inline-flex; align-items:center; gap:4px; padding:4px 8px;">
+                <span>📜</span> Réponses
+              </button>
               <button class="btn btn-xs btn-outline" onclick="testViewAsProfile(${p.id})" title="Tester l'application en tant que ${p.pseudo}" style="border-color:rgba(56,189,248,0.4); color:#38BDF8; display:inline-flex; align-items:center; gap:4px; padding:4px 8px;">
                 <span>👁️</span> Tester
               </button>
@@ -5116,13 +5171,13 @@ function renderQuestionsDeck() {
 }
 
 // Enregistrement d'une réponse
-async function recordAnswer(questionId, axis, value) {
-  if (!state.activeProfileId) return;
+async function recordAnswer(questionId, axis, value, source = 'manuel') {
+  if (!state.activeProfileId) return false;
 
   const activeProf = getActiveProfile();
   if (activeProf && activeProf.role === 'admin') {
     showToast("👑 Un administrateur supervise le système et ne répond pas aux questions.");
-    return;
+    return false;
   }
 
   // Mise à jour optimiste dans l'état local
@@ -5137,14 +5192,18 @@ async function recordAnswer(questionId, axis, value) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         profile_id: state.activeProfileId,
+        source,
         answers: [{ question_id: questionId, axis, value }]
       })
     });
     if (!res.ok) throw new Error('Erreur enregistrement');
-    showToast(`Réponse [${axis}] sauvegardée !`);
+    showToast(`Réponse [${axis}] enregistrée !`);
     loadStats();
+    return true;
   } catch (err) {
     console.error(err);
+    showToast('⚠️ Erreur lors de l’enregistrement en base.');
+    return false;
   }
 }
 
@@ -8559,12 +8618,9 @@ window.renderQuestionsDeck = renderQuestionsDeck;
 window.renderBankDeck = renderBankDeck;
 window.renderQuestionsTable = renderBankDeck;
 window.toggleBankSubquestions = toggleBankSubquestions;
-window.onBankPackChange = onBankPackChange;
 window.resetBankFilters = resetBankFilters;
 window.revertToAdmin = revertToAdmin;
 window.openProfileCompletenessModal = openProfileCompletenessModal;
-window.onHierarchyTypeChange = onHierarchyTypeChange;
-window.onEditQNQuestLieChange = onEditQNQuestLieChange;
 window.openAddAttachedQuestionModal = openAddAttachedQuestionModal;
 window.onQThematiqueChange = onQThematiqueChange;
 window.onPendingThematiqueChange = onPendingThematiqueChange;
@@ -8629,6 +8685,9 @@ async function loadAdminActivityHistory() {
     }
     if (uahState.category && uahState.category !== 'all') {
       params.append('category', uahState.category);
+    }
+    if (uahState.actionType && uahState.actionType !== 'all') {
+      params.append('action_type', uahState.actionType);
     }
     if (uahState.dateFrom) {
       params.append('date_from', uahState.dateFrom);
@@ -8979,6 +9038,22 @@ function formatUahActionSummary(item) {
   `;
 }
 
+function formatUahDateTime(rawDate) {
+  if (!rawDate) return '-';
+  const txt = String(rawDate).trim();
+  const isoCandidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(txt)
+    ? txt.replace(' ', 'T') + 'Z'
+    : txt;
+  const d = new Date(isoCandidate);
+  if (!isNaN(d.getTime())) {
+    return d.toLocaleString('fr-FR', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+  }
+  return txt;
+}
+
 function renderAdminActivityHistory(items, offset) {
   const tbody = document.getElementById('adminUserActionsTableBody');
   if (!tbody) return;
@@ -8998,19 +9073,8 @@ function renderAdminActivityHistory(items, offset) {
   }
 
   tbody.innerHTML = items.map(item => {
-    // Formatage de la date
-    let dateStr = '-';
-    if (item.created_at) {
-      const d = new Date(item.created_at);
-      if (!isNaN(d.getTime())) {
-        dateStr = d.toLocaleString('fr-FR', {
-          day: '2-digit', month: '2-digit', year: 'numeric',
-          hour: '2-digit', minute: '2-digit', second: '2-digit'
-        });
-      } else {
-        dateStr = item.created_at;
-      }
-    }
+    // Formatage de la date en heure locale précise
+    const dateStr = formatUahDateTime(item.created_at);
 
     // Avatar et Membre
     const pseudo = item.pseudo || `Profil #${item.profile_id}`;
@@ -9133,19 +9197,56 @@ function changeUahPage(delta) {
   }
 }
 
+function updateUahResponsesQuickBtn() {
+  const btn = document.getElementById('btnUahResponsesOnly');
+  if (btn) {
+    btn.classList.toggle('active', uahState.actionType === 'ALL_ANSWERS');
+  }
+}
+
+function filterUahResponsesOnly() {
+  const typeSelect = document.getElementById('uahFilterActionType');
+  const nextVal = uahState.actionType === 'ALL_ANSWERS' ? 'all' : 'ALL_ANSWERS';
+  uahState.actionType = nextVal;
+  if (typeSelect) typeSelect.value = nextVal;
+  updateUahResponsesQuickBtn();
+  uahState.page = 1;
+  loadAdminActivityHistory();
+}
+
+function openMemberAnswersHistory(pseudo) {
+  if (!pseudo) return;
+  switchTab('admin');
+  if (typeof switchAdminSubTab === 'function') {
+    switchAdminSubTab('history');
+  }
+  uahState.pseudo = pseudo;
+  uahState.actionType = 'ALL_ANSWERS';
+  uahState.page = 1;
+  const pseudoSelect = document.getElementById('uahFilterPseudo');
+  const typeSelect = document.getElementById('uahFilterActionType');
+  if (pseudoSelect) pseudoSelect.value = pseudo;
+  if (typeSelect) typeSelect.value = 'ALL_ANSWERS';
+  updateUahResponsesQuickBtn();
+  loadAdminActivityHistory();
+}
+
 function applyHistoryFilters() {
   const pseudoSelect = document.getElementById('uahFilterPseudo');
   const catSelect = document.getElementById('uahFilterCategory');
+  const typeSelect = document.getElementById('uahFilterActionType');
   const searchInput = document.getElementById('uahFilterSearch');
   const dateFromInput = document.getElementById('uahFilterDateFrom');
   const dateToInput = document.getElementById('uahFilterDateTo');
 
   if (pseudoSelect) uahState.pseudo = pseudoSelect.value;
   if (catSelect) uahState.category = catSelect.value;
+  if (typeSelect) uahState.actionType = typeSelect.value;
   if (searchInput) uahState.search = searchInput.value;
   if (dateFromInput) uahState.dateFrom = dateFromInput.value;
   if (dateToInput) uahState.dateTo = dateToInput.value;
 
+  updateUahResponsesQuickBtn();
   uahState.page = 1;
   loadAdminActivityHistory();
 }
@@ -9216,6 +9317,7 @@ function debounceUahSearch() {
 function resetUahFilters() {
   uahState.pseudo = 'all';
   uahState.category = 'all';
+  uahState.actionType = 'all';
   uahState.dateFrom = '';
   uahState.dateTo = '';
   uahState.periodShortcut = 'all';
@@ -9224,16 +9326,19 @@ function resetUahFilters() {
 
   const pseudoSelect = document.getElementById('uahFilterPseudo');
   const catSelect = document.getElementById('uahFilterCategory');
+  const typeSelect = document.getElementById('uahFilterActionType');
   const searchInput = document.getElementById('uahFilterSearch');
   const dateFromInput = document.getElementById('uahFilterDateFrom');
   const dateToInput = document.getElementById('uahFilterDateTo');
 
   if (pseudoSelect) pseudoSelect.value = 'all';
   if (catSelect) catSelect.value = 'all';
+  if (typeSelect) typeSelect.value = 'all';
   if (searchInput) searchInput.value = '';
   if (dateFromInput) dateFromInput.value = '';
   if (dateToInput) dateToInput.value = '';
 
+  updateUahResponsesQuickBtn();
   setActiveUahPeriodButton('all');
   loadAdminActivityHistory();
 }
@@ -9246,10 +9351,11 @@ function openUahDetailsModal(itemId) {
   const modal = document.getElementById('modalUahDetails');
   if (!modal) return;
 
+  const formattedDate = formatUahDateTime(item.created_at);
   document.getElementById('uahModalTitle').textContent = `Détail de l'Action #${item.id}`;
-  document.getElementById('uahModalSubtitle').textContent = `Type : ${item.action_type || 'Général'} &bull; Enregistré le ${item.created_at}`;
+  document.getElementById('uahModalSubtitle').textContent = `Type : ${item.action_type || 'Général'} • Enregistré le ${formattedDate}`;
 
-  document.getElementById('uahModalDate').textContent = item.created_at || '-';
+  document.getElementById('uahModalDate').textContent = formattedDate;
   document.getElementById('uahModalUser').textContent = `${item.pseudo || 'Inconnu'} (${item.code_profil || `ID ${item.profile_id}`})`;
   
   // Nature de l'action
@@ -9392,6 +9498,9 @@ function exportAdminHistoryCsv() {
   }
   if (uahState.category && uahState.category !== 'all') {
     params.append('category', uahState.category);
+  }
+  if (uahState.actionType && uahState.actionType !== 'all') {
+    params.append('action_type', uahState.actionType);
   }
   if (uahState.dateFrom) {
     params.append('date_from', uahState.dateFrom);
@@ -9745,6 +9854,1991 @@ window.selectUahPurgeMode = selectUahPurgeMode;
 window.updateUahPurgeEstimate = updateUahPurgeEstimate;
 window.checkUahPurgeConfirmInput = checkUahPurgeConfirmInput;
 window.confirmExecuteUahPurge = confirmExecuteUahPurge;
+
+// ==========================================================================
+// PERSONNAGE VIRTUEL FÉMININ : AVATAR "CLIO" (QUESTIONNAIRE & VOIX)
+// ==========================================================================
+
+const CLIO_SCALES_G = [
+  { val: 1, label: 'Un peu' },
+  { val: 2, label: 'Moyennement' },
+  { val: 3, label: 'Beaucoup' },
+  { val: 4, label: 'Passionnément' },
+  { val: 5, label: 'À la folie' },
+  { val: 9, label: 'Pas du tout' }
+];
+
+const CLIO_SCALES_VA = [
+  { val: 1, label: 'Peu' },
+  { val: 2, label: 'Régulièrement' },
+  { val: 3, label: 'Souvent' },
+  { val: 4, label: 'Très souvent' },
+  { val: 5, label: 'Accro' },
+  { val: 9, label: 'Jamais' }
+];
+
+const CLIO_SCALES_DP = [
+  { val: 1, label: 'Me gêne' },
+  { val: 2, label: 'Faire plaisir' },
+  { val: 3, label: 'Ne gêne pas' },
+  { val: 4, label: "J'en ai envie" },
+  { val: 5, label: 'Obligatoire' },
+  { val: 9, label: 'Impossible' }
+];
+
+const CLIO_AXIS_DESCRIPTIONS = {
+  G: { tag: 'G • Goûts', prompt: 'Quel est votre degré de goût ou d’affinité sur ce sujet ?' },
+  V: { tag: 'V • Vécu (Passé)', prompt: 'Quel a été votre vécu passé sur ce point ?' },
+  A: { tag: 'A • Actuel (Présent)', prompt: 'Actuellement, à quelle fréquence cela fait-il partie de votre vie ?' },
+  D: { tag: 'D • Découverte / Futur', prompt: 'Souhaitez-vous découvrir ou poursuivre cela à l’avenir ?' },
+  P: { tag: 'P • Partage (L’autre)', prompt: 'Quelle importance accordez-vous à le partager avec l’autre ?' }
+};
+
+const clioState = {
+  enabled: false,
+  voiceEnabled: true,
+  autoNext: false, // Par défaut : Clio dit si c'est OK et demande avant de passer à la question suivante
+  unansweredOnly: true,
+  autoListen: true,
+  preferredVoiceURI: '',
+  isOpen: false,
+  minimized: false,
+  expanded: false,
+  awaitingNextConfirmation: false,
+  mode: 'questionnaire', // 'questionnaire' | 'identity-self' | 'identity-partner'
+  steps: [],
+  currentIndex: 0,
+  answeredInSession: 0,
+  isListening: false,
+  recognition: null,
+  autoAdvanceTimer: null,
+  speakFallbackTimer: null,
+  countdownTimer: null,
+  promptStartedAt: 0,
+  adminTargetProfileId: null // null = mode démo sans écriture en base
+};
+
+function getClioStorageKey(profileId) {
+  return `affinity_clio_prefs_${profileId || 'default'}`;
+}
+
+function loadClioPreferencesForProfile(profileId) {
+  const pid = profileId || state.activeProfileId || 'default';
+  try {
+    const raw = localStorage.getItem(getClioStorageKey(pid));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      clioState.enabled = !!parsed.enabled;
+      clioState.voiceEnabled = parsed.voiceEnabled !== undefined ? !!parsed.voiceEnabled : true;
+      clioState.autoNext = parsed.prefsVersion >= 3 && parsed.autoNext !== undefined ? !!parsed.autoNext : false;
+      clioState.unansweredOnly = parsed.unansweredOnly !== undefined ? !!parsed.unansweredOnly : true;
+      clioState.autoListen = parsed.autoListen !== undefined ? !!parsed.autoListen : true;
+      clioState.preferredVoiceURI = parsed.preferredVoiceURI || '';
+    } else {
+      clioState.enabled = false;
+      clioState.voiceEnabled = true;
+      clioState.autoNext = false;
+      clioState.unansweredOnly = true;
+      clioState.autoListen = true;
+      clioState.preferredVoiceURI = '';
+    }
+  } catch (e) {
+    clioState.enabled = false;
+  }
+
+  // Si on change de profil et que l'option est désactivée, fermer le dock proprement
+  if (!clioState.enabled && clioState.isOpen) {
+    closeClioDock(false);
+  }
+  syncClioOptionUi();
+}
+
+function saveClioPreferences() {
+  const pid = state.activeProfileId || 'default';
+  try {
+    localStorage.setItem(getClioStorageKey(pid), JSON.stringify({
+      prefsVersion: 3,
+      enabled: clioState.enabled,
+      voiceEnabled: clioState.voiceEnabled,
+      autoNext: clioState.autoNext,
+      unansweredOnly: clioState.unansweredOnly,
+      autoListen: clioState.autoListen,
+      preferredVoiceURI: clioState.preferredVoiceURI
+    }));
+  } catch (e) {
+    console.warn('Impossible de sauvegarder les préférences Clio :', e);
+  }
+}
+
+function syncClioOptionUi() {
+  const curProf = getActiveProfile();
+  const isAdmin = !!(curProf && curProf.role === 'admin');
+
+  const sidebarToggle = document.getElementById('sidebarToggleClioAvatar');
+  const sidebarRow = document.getElementById('apClioToggleRow');
+  const sidebarStatus = document.getElementById('sidebarClioStatus');
+  const btnSidebarOpen = document.getElementById('btnSidebarOpenClio');
+
+  const ckpToggle = document.getElementById('ckpToggleClioAvatar');
+  const qToggle = document.getElementById('qToggleClioAvatar');
+  const ckpSub = document.getElementById('ckpClioSubOptions');
+  const qPill = document.getElementById('qClioOptionPill');
+  const qStatus = document.getElementById('qClioStatusLabel');
+  const btnOpen = document.getElementById('btnOpenClioWidget');
+  const btnIdLaunch = document.getElementById('btnLaunchClioIdentity');
+  const btnProfLaunchLbl = document.getElementById('btnLaunchClioProfileLabel');
+
+  const optVoice = document.getElementById('ckpClioOptVoice');
+  const optAutoNext = document.getElementById('ckpClioOptAutoNext');
+  const optUnans = document.getElementById('ckpClioOptUnansweredOnly');
+  const quickUnans = document.getElementById('clioQuickUnanswered');
+  const quickAuto = document.getElementById('clioQuickAutoNext');
+  const quickListen = document.getElementById('clioQuickAutoListen');
+  const btnVoiceToggle = document.getElementById('btnClioVoiceToggle');
+
+  if (sidebarToggle) sidebarToggle.checked = clioState.enabled;
+  if (sidebarRow) sidebarRow.classList.toggle('active', clioState.enabled);
+  if (sidebarStatus) sidebarStatus.textContent = clioState.enabled ? 'Activée' : 'Désactivée';
+  if (btnSidebarOpen) btnSidebarOpen.style.display = clioState.enabled ? 'inline-flex' : 'none';
+
+  if (ckpToggle) ckpToggle.checked = clioState.enabled;
+  if (qToggle) qToggle.checked = clioState.enabled;
+  if (ckpSub) ckpSub.style.display = clioState.enabled ? 'flex' : 'none';
+  if (qPill) {
+    qPill.classList.toggle('active', clioState.enabled);
+    qPill.style.display = isAdmin ? 'none' : 'flex';
+  }
+  if (qStatus) qStatus.textContent = clioState.enabled ? 'Activée' : 'Désactivée';
+  if (btnOpen) btnOpen.style.display = (clioState.enabled && !isAdmin) ? 'inline-flex' : 'none';
+  if (btnIdLaunch) btnIdLaunch.style.display = (clioState.enabled && !isAdmin) ? 'inline-flex' : 'none';
+  if (btnProfLaunchLbl) {
+    btnProfLaunchLbl.textContent = isAdmin ? 'Lancer Voix (Aperçu / Membre)' : 'Ouvrir le questionnaire avec Voix';
+  }
+
+  if (optVoice) optVoice.checked = clioState.voiceEnabled;
+  if (optAutoNext) optAutoNext.checked = clioState.autoNext;
+  if (optUnans) optUnans.checked = clioState.unansweredOnly;
+  if (quickUnans) quickUnans.checked = clioState.unansweredOnly;
+  if (quickAuto) quickAuto.checked = clioState.autoNext;
+  if (quickListen) quickListen.checked = clioState.autoListen;
+  if (btnVoiceToggle) {
+    btnVoiceToggle.textContent = clioState.voiceEnabled ? '🔊' : '🔇';
+    btnVoiceToggle.title = clioState.voiceEnabled ? 'Couper le son de Voix' : 'Activer le son de Voix';
+  }
+  populateClioVoicesDropdown();
+}
+
+function onClioOptionToggle(checked) {
+  clioState.enabled = !!checked;
+  saveClioPreferences();
+  syncClioOptionUi();
+
+  if (clioState.enabled) {
+    const idModal = document.getElementById('modalIdentityDeck');
+    const qTab = document.getElementById('tab-questionnaire');
+    if (idModal && idModal.style.display === 'flex') {
+      const mode = state.identityDeckMode === 'partner' ? 'identity-partner' : 'identity-self';
+      openClioAssistant(mode);
+    } else if (qTab && qTab.classList.contains('active')) {
+      openClioAssistant('questionnaire');
+    } else {
+      openClioAssistant('questionnaire');
+      showToast('🎭 Option « Voix » activée !');
+    }
+  } else {
+    closeClioDock(true);
+    showToast('Option « Voix » désactivée.');
+  }
+}
+
+function onClioSubOptionChange() {
+  const optVoice = document.getElementById('ckpClioOptVoice');
+  const optAutoNext = document.getElementById('ckpClioOptAutoNext');
+  const optUnans = document.getElementById('ckpClioOptUnansweredOnly');
+  if (optVoice) clioState.voiceEnabled = !!optVoice.checked;
+  if (optAutoNext) clioState.autoNext = !!optAutoNext.checked;
+  if (optUnans) clioState.unansweredOnly = !!optUnans.checked;
+  saveClioPreferences();
+  syncClioOptionUi();
+}
+
+function onClioQuickFilterChange(checked) {
+  clioState.unansweredOnly = !!checked;
+  saveClioPreferences();
+  syncClioOptionUi();
+  clioRestartSession();
+}
+
+function onClioQuickAutoNextChange(checked) {
+  clioState.autoNext = !!checked;
+  saveClioPreferences();
+  syncClioOptionUi();
+}
+
+function onClioQuickAutoListenChange(checked) {
+  clioState.autoListen = !!checked;
+  saveClioPreferences();
+  syncClioOptionUi();
+  if (!clioState.autoListen) {
+    cancelClioAutoListenCountdown();
+  }
+}
+
+function onClioVoiceSelectChange(voiceUri) {
+  clioState.preferredVoiceURI = voiceUri || '';
+  saveClioPreferences();
+  if (clioState.voiceEnabled && clioState.isOpen) {
+    clioSpeakCurrentPrompt();
+  }
+}
+
+function launchClioFromProfile() {
+  if (!clioState.enabled) {
+    clioState.enabled = true;
+    saveClioPreferences();
+    syncClioOptionUi();
+  }
+  if (!isCurrentAdmin()) {
+    switchTab('questionnaire');
+  }
+  openClioAssistant('questionnaire');
+}
+
+function launchClioForIdentityDeck() {
+  const mode = state.identityDeckMode === 'partner' ? 'identity-partner' : 'identity-self';
+  openClioAssistant(mode);
+}
+
+function buildClioSteps(mode) {
+  const steps = [];
+
+  if (mode === 'questionnaire') {
+    const eligible = getActiveProfileEligibleQuestions();
+    const themaFilter = document.getElementById('qFilterThematique')?.value || 'ALL';
+    const sujetFilter = document.getElementById('qFilterSujet')?.value || 'ALL';
+    const packFilter = document.getElementById('qFilterPack')?.value || 'ALL';
+    const classeFilter = document.getElementById('qFilterClasse')?.value || 'ALL';
+    const cibleFilter = document.getElementById('qFilterCible')?.value || 'ALL';
+    const hierarchieFilter = document.getElementById('qFilterHierarchie')?.value || 'ALL';
+
+    const filtered = eligible.filter(q => {
+      if (themaFilter !== 'ALL' && normalizeThematique(q.thematique) !== themaFilter) return false;
+      if (sujetFilter !== 'ALL' && String(q.sujet) !== String(sujetFilter)) return false;
+      if (packFilter !== 'ALL' && String(q.pack_id) !== String(packFilter)) return false;
+      if (classeFilter !== 'ALL' && String(q.classe) !== String(classeFilter)) return false;
+      if (cibleFilter !== 'ALL' && String(q.cible) !== String(cibleFilter)) return false;
+      if (hierarchieFilter === 'MAIN') {
+        if (q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8) return false;
+      } else if (hierarchieFilter === 'SUB') {
+        if (!q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || q.classe === 8) return false;
+      }
+      return true;
+    });
+
+    filtered.forEach(q => {
+      const isMulti = (q.type === 'M' || q.type === 'MULTI');
+      if (!isMulti) {
+        const curVal = state.answersMap[`${q.id}_G`] || 0;
+        if (clioState.unansweredOnly && curVal) return;
+        steps.push({
+          kind: 'questionnaire',
+          question: q,
+          axis: 'G',
+          scales: CLIO_SCALES_G
+        });
+      } else {
+        const axes = [
+          { axis: 'V', scales: CLIO_SCALES_VA },
+          { axis: 'A', scales: CLIO_SCALES_VA },
+          { axis: 'D', scales: CLIO_SCALES_DP },
+          { axis: 'P', scales: CLIO_SCALES_DP }
+        ];
+        axes.forEach(ax => {
+          const curVal = state.answersMap[`${q.id}_${ax.axis}`] || 0;
+          if (clioState.unansweredOnly && curVal) return;
+          steps.push({
+            kind: 'questionnaire',
+            question: q,
+            axis: ax.axis,
+            scales: ax.scales
+          });
+        });
+      }
+    });
+  } else if (mode === 'identity-self') {
+    const questions = (state.identityQuestionsSelf && state.identityQuestionsSelf.length > 0)
+      ? state.identityQuestionsSelf
+      : (state.identityQuestions || []);
+    const selfAns = state.identityAnswersSelf || {};
+    questions.forEach(q => {
+      const a = selfAns[q.id] || selfAns[String(q.id)] || {};
+      const hasAns = (a.valeur_num !== null && a.valeur_num !== undefined) || (a.valeur_text && a.valeur_text.trim().length > 0);
+      if (clioState.unansweredOnly && hasAns) return;
+      steps.push({ kind: 'identity-self', question: q });
+    });
+  } else if (mode === 'identity-partner') {
+    const questions = (state.identityQuestionsPartner && state.identityQuestionsPartner.length > 0)
+      ? state.identityQuestionsPartner
+      : (state.identityQuestions || []);
+    const partnerAns = state.identityAnswersPartner || {};
+    questions.forEach(q => {
+      const p = partnerAns[q.id] || partnerAns[String(q.id)] || {};
+      const isIndiff = !!p.indifferent;
+      const opts = Array.isArray(p.options) ? p.options : [];
+      const hasAns = isIndiff || (q.kind === 'numeric' ? (p.min_val !== null && p.max_val !== null) : opts.length > 0);
+      if (clioState.unansweredOnly && hasAns) return;
+      steps.push({ kind: 'identity-partner', question: q });
+    });
+  }
+
+  return steps;
+}
+
+function openClioAssistant(mode = 'questionnaire') {
+  if (!state.activeProfileId) {
+    showToast('⚠️ Sélectionnez d’abord un profil pour utiliser Voix.');
+    return;
+  }
+
+  clioState.enabled = true;
+  clioState.mode = mode;
+  clioState.isOpen = true;
+  clioState.minimized = false;
+  clioState.answeredInSession = 0;
+  saveClioPreferences();
+  syncClioOptionUi();
+
+  // Barre cible membre si Admin (pré-sélectionne un profil membre si non défini pour enregistrer en base)
+  const adminBar = document.getElementById('clioAdminTargetBar');
+  const adminSel = document.getElementById('clioAdminTargetProfile');
+  if (adminBar && adminSel) {
+    if (isCurrentAdmin() && mode === 'questionnaire') {
+      const members = (state.profiles || []).filter(p => p.role !== 'admin');
+      if (!clioState.adminTargetProfileId && members.length > 0) {
+        const testProf = members.find(p => (p.pseudo || '').toLowerCase() === 'test') || members[0];
+        clioState.adminTargetProfileId = testProf.id;
+      }
+      adminSel.innerHTML = `<option value="">Mode démonstration (sans enregistrement)</option>` +
+        members.map(p => `<option value="${p.id}" ${String(clioState.adminTargetProfileId) === String(p.id) ? 'selected' : ''}>Enregistrer pour : ${escapeHtml(p.pseudo)} (${formatAffId(p.id)})</option>`).join('');
+      adminBar.style.display = 'flex';
+    } else {
+      adminBar.style.display = 'none';
+    }
+  }
+
+  const dock = document.getElementById('clioAvatarDock');
+  const card = document.getElementById('clioCard');
+  const pill = document.getElementById('clioMinimizedPill');
+  if (dock) dock.style.display = 'block';
+  if (card) card.style.display = 'flex';
+  if (pill) pill.style.display = 'none';
+
+  startClioAvatarAnimation();
+  clioRestartSession();
+}
+
+function onClioAdminTargetChange(val) {
+  clioState.adminTargetProfileId = val ? parseInt(val, 10) : null;
+}
+
+function clioRestartSession() {
+  clearTimeout(clioState.autoAdvanceTimer);
+  cancelClioAutoListenCountdown();
+  stopClioSpeaking();
+  stopClioMic();
+
+  clioState.steps = buildClioSteps(clioState.mode);
+  clioState.currentIndex = 0;
+  renderClioCurrentStep(true);
+}
+
+function closeClioDock(stopAudio = true) {
+  clearTimeout(clioState.autoAdvanceTimer);
+  cancelClioAutoListenCountdown();
+  if (stopAudio) {
+    stopClioSpeaking();
+    stopClioMic();
+  }
+  stopClioAvatarAnimation();
+  clioState.isOpen = false;
+  const dock = document.getElementById('clioAvatarDock');
+  if (dock) dock.style.display = 'none';
+  clearClioCardHighlight();
+}
+
+function toggleClioMinimize(minimize) {
+  clioState.minimized = !!minimize;
+  const card = document.getElementById('clioCard');
+  const pill = document.getElementById('clioMinimizedPill');
+  if (card) card.style.display = clioState.minimized ? 'none' : 'flex';
+  if (pill) pill.style.display = clioState.minimized ? 'flex' : 'none';
+  if (clioState.minimized) {
+    cancelClioAutoListenCountdown();
+    stopClioSpeaking();
+    stopClioMic();
+    stopClioAvatarAnimation();
+    const minSub = document.getElementById('clioMinSub');
+    if (minSub) {
+      const total = clioState.steps.length;
+      minSub.textContent = total > 0
+        ? `Question ${Math.min(clioState.currentIndex + 1, total)} / ${total}`
+        : 'Session terminée';
+    }
+  } else if (clioState.isOpen) {
+    startClioAvatarAnimation();
+  }
+}
+
+function toggleClioExpandedMode() {
+  clioState.expanded = !clioState.expanded;
+  const card = document.getElementById('clioCard');
+  if (card) card.classList.toggle('expanded', clioState.expanded);
+}
+
+function toggleClioVoice() {
+  clioState.voiceEnabled = !clioState.voiceEnabled;
+  saveClioPreferences();
+  syncClioOptionUi();
+  if (!clioState.voiceEnabled) {
+    stopClioSpeaking();
+    showToast('🔇 Son coupé.');
+  } else {
+    showToast('🔊 Son activé.');
+    clioSpeakCurrentPrompt();
+  }
+}
+
+function setClioVisualState(mode, labelText) {
+  const card = document.getElementById('clioCard');
+  const label = document.getElementById('clioStateLabel');
+  if (card) {
+    card.classList.remove('state-idle', 'state-speaking', 'state-listening', 'state-saved');
+    card.classList.add(`state-${mode}`);
+  }
+  if (label) label.textContent = labelText || 'Prête';
+
+  clioAnimState.mode = mode || 'idle';
+  if (mode === 'saved') {
+    clioAnimState.nodUntil = performance.now() + 720;
+  }
+  if (mode !== 'listening') {
+    clioAnimState.micRms = 0;
+  }
+}
+
+function handleClioImageError(imgEl) {
+  if (imgEl) imgEl.style.display = 'none';
+  const cv = document.getElementById('clioAnimatedCanvas');
+  if (cv) cv.style.display = 'none';
+  const fb = document.getElementById('clioSvgFallback');
+  if (fb) fb.style.display = 'block';
+}
+
+function clearClioCardHighlight() {
+  document.querySelectorAll('.clio-focused-card').forEach(el => el.classList.remove('clio-focused-card'));
+}
+
+function highlightCorrespondingQuestionCard(qid) {
+  clearClioCardHighlight();
+  const card = document.getElementById(`qcard-${qid}`)
+    || document.getElementById(`card_id_q_${qid}`)
+    || document.getElementById(`card_partner_q_${qid}`);
+  if (card) {
+    card.classList.add('clio-focused-card');
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+function renderClioCurrentStep(shouldSpeak = true) {
+  const chipProg = document.getElementById('clioChipProgress');
+  const chipTheme = document.getElementById('clioChipTheme');
+  const chipAxis = document.getElementById('clioChipAxis');
+  const greetEl = document.getElementById('clioGreetingLine');
+  const qTextEl = document.getElementById('clioQuestionText');
+  const hintEl = document.getElementById('clioAxisHint');
+  const ansArea = document.getElementById('clioAnswersArea');
+  const saveEl = document.getElementById('clioSaveStatus');
+  const btnPrev = document.getElementById('btnClioPrev');
+  const btnNext = document.getElementById('btnClioNext');
+
+  if (saveEl) saveEl.style.display = 'none';
+  clioState.awaitingNextConfirmation = false;
+  cancelClioAutoListenCountdown();
+  stopClioMic();
+  const textRow = document.getElementById('clioTextInputRow');
+  const textInp = document.getElementById('clioTextAnswerInput');
+  if (textInp) {
+    textInp.value = '';
+    textInp.placeholder = 'Répondre par chiffre (1 à 6) ou par texte...';
+  }
+  if (!ansArea || !qTextEl) return;
+
+  const total = clioState.steps.length;
+  const curProf = getActiveProfile();
+  const pseudo = curProf ? curProf.pseudo : 'vous';
+
+  if (total === 0) {
+    if (chipProg) chipProg.textContent = '0 / 0';
+    if (chipTheme) chipTheme.textContent = clioState.mode === 'questionnaire' ? 'Questionnaires' : 'Identité';
+    if (chipAxis) chipAxis.style.display = 'none';
+    if (greetEl) greetEl.textContent = `Bravo ${pseudo} !`;
+    qTextEl.textContent = clioState.unansweredOnly
+      ? 'Toutes les questions correspondant à vos filtres actuels ont déjà une réponse !'
+      : 'Aucune question disponible dans ce filtre.';
+    if (hintEl) hintEl.style.display = 'none';
+    ansArea.classList.add('single-col');
+    ansArea.innerHTML = `
+      <button type="button" class="clio-answer-btn" onclick="onClioQuickFilterChange(false)">
+        <span>🔁 Revoir toutes les questions (y compris déjà répondues)</span>
+      </button>
+    `;
+    if (btnPrev) btnPrev.disabled = true;
+    if (btnNext) btnNext.disabled = true;
+    if (textRow) textRow.style.display = 'none';
+    setClioVisualState('idle', 'À jour');
+    if (shouldSpeak && clioState.voiceEnabled) {
+      speakAsClio(`Bravo ${pseudo} ! Toutes les questions de cette sélection ont déjà reçu une réponse.`);
+    }
+    return;
+  }
+
+  if (clioState.currentIndex >= total) {
+    if (chipProg) chipProg.textContent = `${total} / ${total}`;
+    if (chipAxis) chipAxis.style.display = 'none';
+    if (greetEl) greetEl.textContent = `Session terminée avec succès, ${pseudo} !`;
+    qTextEl.textContent = `Vous venez d'enregistrer ${clioState.answeredInSession} réponse${clioState.answeredInSession > 1 ? 's' : ''} ensemble. Souhaitez-vous continuer ?`;
+    if (hintEl) hintEl.style.display = 'none';
+    ansArea.classList.add('single-col');
+    ansArea.innerHTML = `
+      <button type="button" class="clio-answer-btn" onclick="clioRestartSession()">
+        <span>🔄 Recommencer / Vérifier les questions restantes</span>
+      </button>
+      <button type="button" class="clio-answer-btn" onclick="switchTab('affinity'); closeClioDock(true);">
+        <span>🔮 Découvrir mes affinités maintenant</span>
+      </button>
+    `;
+    if (btnPrev) btnPrev.disabled = false;
+    if (btnNext) btnNext.disabled = true;
+    if (textRow) textRow.style.display = 'none';
+    setClioVisualState('saved', 'Terminé');
+    if (shouldSpeak && clioState.voiceEnabled) {
+      speakAsClio(`Bravo ${pseudo}, nous avons terminé cette série de questions !`);
+    }
+    return;
+  }
+
+  const step = clioState.steps[clioState.currentIndex];
+  const q = step.question;
+  if (btnPrev) btnPrev.disabled = clioState.currentIndex <= 0;
+  if (btnNext) btnNext.disabled = false;
+  if (textRow) textRow.style.display = 'flex';
+
+  if (chipProg) chipProg.textContent = `${clioState.currentIndex + 1} / ${total}`;
+  if (chipTheme) {
+    const themeLabel = [normalizeThematique(q.thematique), q.sujet].filter(Boolean).join(' • ');
+    chipTheme.textContent = themeLabel || 'Question';
+  }
+
+  highlightCorrespondingQuestionCard(q.id);
+
+  if (step.kind === 'questionnaire') {
+    const axInfo = CLIO_AXIS_DESCRIPTIONS[step.axis] || { tag: step.axis, prompt: '' };
+    if (chipAxis) {
+      chipAxis.textContent = axInfo.tag;
+      chipAxis.style.display = 'inline-block';
+    }
+    if (greetEl) {
+      greetEl.textContent = clioState.currentIndex === 0
+        ? `Enchantée ${pseudo} ! Je commence par cette question :`
+        : `Question #${q.id} — Dites-moi ou choisissez votre réponse :`;
+    }
+    qTextEl.textContent = q.texte || '';
+    if (hintEl) {
+      hintEl.textContent = axInfo.prompt;
+      hintEl.style.display = 'block';
+    }
+
+    const currentVal = state.answersMap[`${q.id}_${step.axis}`] || 0;
+    ansArea.classList.remove('single-col');
+    ansArea.innerHTML = step.scales.map((s, idx) => `
+      <button type="button" class="clio-answer-btn ${currentVal === s.val ? 'selected' : ''}"
+              onclick="clioSubmitQuestionnaireAnswerByIndex(${idx})">
+        <span>${escapeHtml(s.label)}</span>
+        <span class="clio-answer-key">${idx + 1}</span>
+      </button>
+    `).join('');
+
+    if (shouldSpeak) {
+      clioSpeakCurrentPrompt();
+    }
+  } else if (step.kind === 'identity-self') {
+    if (chipAxis) {
+      chipAxis.textContent = '+ sur moi';
+      chipAxis.style.display = 'inline-block';
+    }
+    if (greetEl) greetEl.textContent = `${pseudo}, précisons votre profil :`;
+    qTextEl.textContent = q.texte || '';
+    if (hintEl) hintEl.style.display = 'none';
+
+    const a = (state.identityAnswersSelf && (state.identityAnswersSelf[q.id] || state.identityAnswersSelf[String(q.id)])) || {};
+    if (q.kind === 'numeric') {
+      const minV = (q.min !== undefined && q.min !== null) ? q.min : 0;
+      const maxV = (q.max !== undefined && q.max !== null) ? q.max : 100;
+      const stepV = q.step || 1;
+      ansArea.classList.add('single-col');
+      ansArea.innerHTML = `
+        <div class="clio-identity-input-box">
+          <div class="clio-identity-row">
+            <input type="number" id="clioIdentityNumInput" value="${a.valeur_num ?? ''}" min="${minV}" max="${maxV}" step="${stepV}" placeholder="Valeur (${minV}-${maxV})">
+            <span style="font-size:12px; color:var(--text-muted);">${escapeHtml(q.unit || '')}</span>
+            <button type="button" class="btn btn-sm btn-primary" onclick="clioSubmitIdentitySelfNumeric(${q.id})">Enregistrer</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const opts = Array.isArray(q.options) ? q.options : [];
+      ansArea.classList.toggle('single-col', opts.length <= 3);
+      ansArea.innerHTML = opts.map((opt, idx) => `
+        <button type="button" class="clio-answer-btn ${a.valeur_text === opt ? 'selected' : ''}"
+                onclick="clioSubmitIdentitySelfOptionByIndex(${idx})">
+          <span>${escapeHtml(opt)}</span>
+          <span class="clio-answer-key">${idx + 1}</span>
+        </button>
+      `).join('');
+    }
+    if (shouldSpeak) clioSpeakCurrentPrompt();
+  } else if (step.kind === 'identity-partner') {
+    if (chipAxis) {
+      chipAxis.textContent = "+ sur l'autre";
+      chipAxis.style.display = 'inline-block';
+    }
+    if (greetEl) greetEl.textContent = `${pseudo}, quels sont vos critères chez l'autre ?`;
+    qTextEl.textContent = q.texte || '';
+    if (hintEl) {
+      hintEl.textContent = 'Choisissez « Indifférent » ou vos tolérances.';
+      hintEl.style.display = 'block';
+    }
+
+    const p = (state.identityAnswersPartner && (state.identityAnswersPartner[q.id] || state.identityAnswersPartner[String(q.id)])) || {};
+    ansArea.classList.add('single-col');
+    if (q.kind === 'numeric') {
+      const minB = (q.min !== undefined && q.min !== null) ? q.min : 0;
+      const maxB = (q.max !== undefined && q.max !== null) ? q.max : 100;
+      const curMin = (p.min_val !== null && p.min_val !== undefined) ? p.min_val : minB;
+      const curMax = (p.max_val !== null && p.max_val !== undefined) ? p.max_val : maxB;
+      ansArea.innerHTML = `
+        <div class="clio-identity-input-box">
+          <div class="clio-identity-row">
+            <input type="number" id="clioPartnerMinInput" value="${curMin}" min="${minB}" max="${maxB}" placeholder="Min">
+            <span>à</span>
+            <input type="number" id="clioPartnerMaxInput" value="${curMax}" min="${minB}" max="${maxB}" placeholder="Max">
+            <span style="font-size:12px; color:var(--text-muted);">${escapeHtml(q.unit || '')}</span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-xs btn-primary" style="flex:1;" onclick="clioSubmitIdentityPartnerNumeric(${q.id}, false)">Enregistrer plage</button>
+            <button type="button" class="btn btn-xs btn-outline" onclick="clioSubmitIdentityPartnerNumeric(${q.id}, true)">Indifférent</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const opts = Array.isArray(q.options) ? q.options : [];
+      const selectedOpts = Array.isArray(p.options) ? p.options : [];
+      ansArea.innerHTML = `
+        <div class="clio-identity-input-box">
+          <div style="display:flex; flex-wrap:wrap; gap:6px;" id="clioPartnerOptsWrap">
+            ${opts.map(opt => `
+              <label class="id-checkbox-pill ${!p.indifferent && selectedOpts.includes(opt) ? 'checked' : ''}" style="font-size:11.5px; padding:5px 9px;">
+                <input type="checkbox" value="${escapeHtml(opt)}" ${!p.indifferent && selectedOpts.includes(opt) ? 'checked' : ''} onchange="this.parentElement.classList.toggle('checked', this.checked)">
+                <span>${escapeHtml(opt)}</span>
+              </label>
+            `).join('')}
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-xs btn-primary" style="flex:1;" onclick="clioSubmitIdentityPartnerOptions(${q.id}, false)">Enregistrer sélection</button>
+            <button type="button" class="btn btn-xs btn-outline" onclick="clioSubmitIdentityPartnerOptions(${q.id}, true)">Indifférent</button>
+          </div>
+        </div>
+      `;
+    }
+    if (shouldSpeak) clioSpeakCurrentPrompt();
+  }
+}
+
+function clioSubmitQuestionnaireAnswerByIndex(idx) {
+  const step = clioState.steps[clioState.currentIndex];
+  if (!step || !step.scales || !step.scales[idx]) return;
+  const chosen = step.scales[idx];
+  return clioSubmitQuestionnaireAnswer(step.question.id, step.axis, chosen.val, chosen.label);
+}
+
+function clioSubmitIdentitySelfOptionByIndex(idx) {
+  const step = clioState.steps[clioState.currentIndex];
+  if (!step || !step.question || !Array.isArray(step.question.options)) return;
+  const optValue = step.question.options[idx];
+  if (optValue === undefined) return;
+  return clioSubmitIdentitySelfOption(step.question.id, optValue);
+}
+
+async function clioSubmitQuestionnaireAnswer(questionId, axis, value, labelText) {
+  clearTimeout(clioState.autoAdvanceTimer);
+  cancelClioAutoListenCountdown();
+  stopClioMic(false);
+  const curProf = getActiveProfile();
+  let statusMsg = `✅ Réponse enregistrée (« ${labelText} » • axe ${axis})`;
+  let spokenMsg = `Réponse enregistrée.`;
+
+  if (curProf && curProf.role === 'admin') {
+    if (clioState.adminTargetProfileId) {
+      const targetProf = (state.profiles || []).find(p => p.id === clioState.adminTargetProfileId);
+      const res = await fetch(`${API_BASE}/api/answers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profile_id: clioState.adminTargetProfileId,
+          source: 'voix',
+          answers: [{ question_id: questionId, axis, value }]
+        })
+      });
+      if (!res.ok) {
+        setClioListeningIndicator('state-retry', '❌ Erreur lors de l’enregistrement en base');
+        showToast('⚠️ Erreur lors de l’enregistrement pour le membre sélectionné.');
+        return;
+      }
+      const pseudoTarget = targetProf ? targetProf.pseudo : 'le membre';
+      statusMsg = `✅ Réponse enregistrée : « ${labelText} » (pour ${pseudoTarget} • axe ${axis})`;
+      spokenMsg = `Réponse enregistrée.`;
+      loadStats();
+      loadProfiles();
+    } else {
+      statusMsg = `🎭 Mode démo : « ${labelText} » (sélectionnez un membre dans « Cible » pour enregistrer en base)`;
+      spokenMsg = `Réponse prise en compte en mode démonstration.`;
+    }
+  } else {
+    const savedOk = await recordAnswer(questionId, axis, value, 'voix');
+    if (!savedOk) {
+      setClioListeningIndicator('state-retry', '❌ Échec de l’enregistrement en base de données');
+      return;
+    }
+    statusMsg = `✅ Réponse enregistrée : « ${labelText} » (axe ${axis})`;
+  }
+
+  clioState.answeredInSession += 1;
+
+  // Met à jour la surbrillance sur le bouton choisi
+  document.querySelectorAll('#clioAnswersArea .clio-answer-btn').forEach(btn => {
+    const spanTxt = btn.querySelector('span')?.textContent;
+    btn.classList.toggle('selected', spanTxt === labelText);
+  });
+
+  clioNotifySaved(statusMsg, spokenMsg, labelText);
+}
+
+async function clioSubmitIdentitySelfNumeric(qid) {
+  const inp = document.getElementById('clioIdentityNumInput');
+  const val = inp && inp.value !== '' ? parseFloat(inp.value) : null;
+  if (val === null || isNaN(val)) {
+    showToast('⚠️ Veuillez saisir une valeur numérique.');
+    return;
+  }
+  const curProf = getActiveProfile();
+  if (!curProf) return;
+
+  const res = await fetch(`${API_BASE}/api/profiles/${curProf.id}/identity-answers/self`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question_id: qid, valeur_num: val, valeur_text: null, source: 'voix' })
+  });
+  const data = await res.json();
+  if (data.ok) {
+    if (!state.identityAnswersSelf) state.identityAnswersSelf = {};
+    state.identityAnswersSelf[qid] = { valeur_num: val, valeur_text: null };
+    state.selfCompletionPct = data.self_completion_pct;
+    updateIdentityCompletionBadge();
+    renderIdentityDeckQuestions();
+    clioState.answeredInSession += 1;
+    clioNotifySaved(`✅ Réponse enregistrée (${val})`, 'Réponse enregistrée.');
+  }
+}
+
+async function clioSubmitIdentitySelfOption(qid, optValue) {
+  const curProf = getActiveProfile();
+  if (!curProf) return;
+
+  const res = await fetch(`${API_BASE}/api/profiles/${curProf.id}/identity-answers/self`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question_id: qid, valeur_num: null, valeur_text: optValue, source: 'voix' })
+  });
+  const data = await res.json();
+  if (data.ok) {
+    if (!state.identityAnswersSelf) state.identityAnswersSelf = {};
+    state.identityAnswersSelf[qid] = { valeur_num: null, valeur_text: optValue };
+    state.selfCompletionPct = data.self_completion_pct;
+    updateIdentityCompletionBadge();
+    renderIdentityDeckQuestions();
+    clioState.answeredInSession += 1;
+    clioNotifySaved(`✅ Réponse enregistrée (« ${optValue} »)`, 'Réponse enregistrée.');
+  }
+}
+
+async function clioSubmitIdentityPartnerNumeric(qid, indifferent) {
+  const minInp = document.getElementById('clioPartnerMinInput');
+  const maxInp = document.getElementById('clioPartnerMaxInput');
+  const minV = minInp && minInp.value !== '' ? parseFloat(minInp.value) : null;
+  const maxV = maxInp && maxInp.value !== '' ? parseFloat(maxInp.value) : null;
+  await savePartnerAnswer(qid, minV, maxV, [], !!indifferent, 'voix');
+  renderIdentityDeckQuestions();
+  clioState.answeredInSession += 1;
+  clioNotifySaved(indifferent ? '✅ Réponse enregistrée (Indifférent)' : `✅ Réponse enregistrée (${minV}–${maxV})`, 'Réponse enregistrée.');
+}
+
+async function clioSubmitIdentityPartnerOptions(qid, indifferent) {
+  let options = [];
+  if (!indifferent) {
+    const boxes = document.querySelectorAll('#clioPartnerOptsWrap input[type="checkbox"]:checked');
+    options = Array.from(boxes).map(b => b.value);
+    if (options.length === 0) {
+      showToast('⚠️ Cochez au moins une option ou cliquez sur Indifférent.');
+      return;
+    }
+  }
+  await savePartnerAnswer(qid, null, null, options, !!indifferent, 'voix');
+  renderIdentityDeckQuestions();
+  clioState.answeredInSession += 1;
+  clioNotifySaved(indifferent ? '✅ Réponse enregistrée (Indifférent)' : `✅ Réponse enregistrée (${options.length} option(s))`, 'Réponse enregistrée.');
+}
+
+function clioNotifySaved(message, spokenConfirmation = '', chosenSummary = '') {
+  const saveEl = document.getElementById('clioSaveStatus');
+  if (saveEl) {
+    saveEl.textContent = message;
+    saveEl.style.display = 'block';
+  }
+  setClioVisualState('saved', 'Réponse enregistrée');
+  setClioListeningIndicator('state-received', message);
+
+  if (clioState.autoNext) {
+    clioState.awaitingNextConfirmation = false;
+    clioState.autoAdvanceTimer = setTimeout(() => {
+      clioState.currentIndex += 1;
+      renderClioCurrentStep(true);
+    }, 850);
+    return;
+  }
+
+  // Demande explicite avant de passer à la question suivante
+  clioState.awaitingNextConfirmation = true;
+  const greetEl = document.getElementById('clioGreetingLine');
+  const ansArea = document.getElementById('clioAnswersArea');
+  const textInp = document.getElementById('clioTextAnswerInput');
+  if (textInp) {
+    textInp.placeholder = 'Tapez « oui » (suivant) ou « modifier »...';
+  }
+  if (greetEl) {
+    greetEl.textContent = 'Réponse enregistrée. Voulez-vous passer à la question suivante ?';
+  }
+  if (ansArea) {
+    ansArea.classList.add('single-col');
+    const summaryLine = chosenSummary
+      ? `<div class="clio-confirm-next-title">✅ Réponse enregistrée : « ${escapeHtml(chosenSummary)} »</div>`
+      : `<div class="clio-confirm-next-title">✅ Réponse enregistrée</div>`;
+    ansArea.innerHTML = `
+      <div class="clio-confirm-next-box">
+        ${summaryLine}
+        <div class="clio-confirm-next-sub">Voulez-vous passer à la question suivante ? (Dites « Oui » / « Suivant » ou cliquez)</div>
+        <div class="clio-confirm-next-actions">
+          <button type="button" class="btn btn-sm btn-primary" id="btnClioConfirmNext" onclick="clioConfirmNextStep()">
+            <span>➡️</span> Oui, question suivante
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" id="btnClioStayModify" onclick="clioStayAndModifyAnswer()">
+            <span>🔄</span> Modifier
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  const askNextSentence = `${spokenConfirmation || 'Réponse enregistrée.'} Voulez-vous passer à la question suivante ?`;
+  if (clioState.voiceEnabled && 'speechSynthesis' in window) {
+    speakAsClio(askNextSentence, () => {
+      if (clioState.awaitingNextConfirmation && clioState.autoListen) {
+        triggerClioImmediateListen(150);
+      }
+    });
+  } else if (clioState.autoListen) {
+    triggerClioImmediateListen(250);
+  }
+}
+
+function clioConfirmNextStep() {
+  clearTimeout(clioState.autoAdvanceTimer);
+  cancelClioAutoListenCountdown();
+  stopClioSpeaking();
+  stopClioMic(true);
+  clioState.awaitingNextConfirmation = false;
+  if (clioState.currentIndex < clioState.steps.length) {
+    clioState.currentIndex += 1;
+    renderClioCurrentStep(true);
+  }
+}
+
+function clioStayAndModifyAnswer() {
+  clearTimeout(clioState.autoAdvanceTimer);
+  cancelClioAutoListenCountdown();
+  stopClioSpeaking();
+  stopClioMic(true);
+  clioState.awaitingNextConfirmation = false;
+  renderClioCurrentStep(false);
+}
+
+function clioNextStep() {
+  clearTimeout(clioState.autoAdvanceTimer);
+  if (clioState.currentIndex < clioState.steps.length) {
+    clioState.currentIndex += 1;
+    renderClioCurrentStep(true);
+  }
+}
+
+function clioPrevStep() {
+  clearTimeout(clioState.autoAdvanceTimer);
+  if (clioState.currentIndex > 0) {
+    clioState.currentIndex -= 1;
+    renderClioCurrentStep(true);
+  }
+}
+
+function scoreClioFrenchVoice(v) {
+  const name = (v.name || '').toLowerCase();
+  const lang = (v.lang || '').toLowerCase();
+  let score = 0;
+  if (lang === 'fr-fr') score += 25;
+  else if (lang.startsWith('fr')) score += 10;
+
+  // Éviter absolument les voix masculines pour un personnage féminin
+  const maleHints = ['paul', 'henri', 'remi', 'rémi', 'alain', 'thomas', 'claude', 'jerome', 'jérôme', 'antoine', 'nicolas', 'daniel', 'gerard', 'gérard', 'mathieu', 'sylvain', 'jeremy'];
+  const isMale = maleHints.some(h => name.includes(h));
+  if (isMale) score -= 200;
+
+  // Priorité maximale aux voix féminines neuronales / naturelles (douces et non métalliques)
+  const isNatural = name.includes('natural') || name.includes('online') || name.includes('neural') || name.includes('wavenet') || name.includes('studio');
+  if (isNatural && !isMale) {
+    score += 150;
+  }
+  if (name.includes('google français') || name.includes('google french')) {
+    score += 95;
+  }
+
+  // Voix féminines réputées douces et chaleureuses
+  const softFemaleHints = ['denise', 'vivienne', 'eloise', 'éloïse', 'brigitte', 'charline', 'charlotte', 'camille', 'celine', 'céline', 'aurelie', 'aurélie', 'amelie', 'amélie', 'claire', 'lea', 'léa', 'marie', 'audrey'];
+  if (softFemaleHints.some(h => name.includes(h))) score += 65;
+
+  // Julie est généralement plus douce qu'Hortense sur Windows SAPI
+  if (name.includes('julie')) score += 45;
+  if (name.includes('hortense')) score += 10;
+
+  return score;
+}
+
+function getSortedClioFrenchVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  const voices = window.speechSynthesis.getVoices() || [];
+  return voices
+    .filter(v => (v.lang || '').toLowerCase().startsWith('fr'))
+    .sort((a, b) => scoreClioFrenchVoice(b) - scoreClioFrenchVoice(a));
+}
+
+function populateClioVoicesDropdown() {
+  const sel = document.getElementById('clioVoiceSelect');
+  if (!sel) return;
+  const frVoices = getSortedClioFrenchVoices();
+  if (frVoices.length === 0) {
+    sel.innerHTML = '<option value="">Voix système par défaut</option>';
+    return;
+  }
+  const best = getClioFrenchFemaleVoice();
+  const targetUri = clioState.preferredVoiceURI || (best ? best.voiceURI : frVoices[0].voiceURI);
+  sel.innerHTML = frVoices.map(v => {
+    const isNatural = /natural|online|neural|google/i.test(v.name);
+    const label = isNatural ? `✨ ${v.name}` : v.name;
+    const selected = v.voiceURI === targetUri ? 'selected' : '';
+    return `<option value="${escapeHtml(v.voiceURI)}" ${selected}>${escapeHtml(label)}</option>`;
+  }).join('');
+}
+
+function getClioFrenchFemaleVoice() {
+  const frVoices = getSortedClioFrenchVoices();
+  if (frVoices.length === 0) return null;
+  if (clioState.preferredVoiceURI) {
+    const chosen = frVoices.find(v => v.voiceURI === clioState.preferredVoiceURI);
+    if (chosen) return chosen;
+  }
+  return frVoices[0];
+}
+
+function setClioListeningIndicator(stateClass, labelText, opts = {}) {
+  const box = document.getElementById('clioListeningIndicator');
+  const lbl = document.getElementById('clioListenLabel');
+  const actions = document.getElementById('clioListenActions');
+  const track = document.getElementById('clioCountdownTrack');
+  const fill = document.getElementById('clioCountdownFill');
+  const txt = document.getElementById('clioTranscriptText');
+  if (!box) return;
+
+  if (stateClass === 'hidden') {
+    box.style.display = 'none';
+    return;
+  }
+
+  box.style.display = 'block';
+  box.className = `clio-listening-indicator ${stateClass}`;
+  if (lbl) lbl.textContent = labelText || '';
+  if (actions) actions.style.display = opts.showCountdownActions ? 'flex' : 'none';
+  if (track) track.style.display = opts.showProgress ? 'block' : 'none';
+  if (fill && typeof opts.progressPct === 'number') {
+    fill.style.width = `${Math.max(0, Math.min(100, opts.progressPct))}%`;
+  }
+  if (txt) {
+    if (opts.transcript) {
+      txt.textContent = opts.transcript;
+      txt.style.display = 'block';
+    } else {
+      txt.textContent = '';
+      txt.style.display = 'none';
+    }
+  }
+}
+
+function cancelClioAutoListenCountdown() {
+  if (clioState.countdownTimer) {
+    clearTimeout(clioState.countdownTimer);
+    clearInterval(clioState.countdownTimer);
+    clioState.countdownTimer = null;
+  }
+  if (!clioState.isListening) {
+    const box = document.getElementById('clioListeningIndicator');
+    if (box && box.classList.contains('state-countdown')) {
+      setClioListeningIndicator('hidden');
+    }
+  }
+}
+
+function triggerClioImmediateListen(delayMs = 150) {
+  cancelClioAutoListenCountdown();
+  if (!clioState.isOpen || clioState.minimized || !clioState.autoListen) return;
+  if (clioState.currentIndex >= clioState.steps.length) return;
+  if (clioState.isListening) return;
+
+  clioState.countdownTimer = setTimeout(() => {
+    clioState.countdownTimer = null;
+    if (clioState.isOpen && !clioState.minimized && clioState.autoListen && !clioState.isListening) {
+      startClioMic();
+    }
+  }, Math.max(0, delayMs));
+}
+
+function scheduleClioAutoListenCountdown() {
+  triggerClioImmediateListen(150);
+}
+
+function clioStartListeningNow() {
+  cancelClioAutoListenCountdown();
+  stopClioSpeaking();
+  startClioMic();
+}
+
+function clioSpeakCurrentPrompt() {
+  if (clioState.currentIndex >= clioState.steps.length) return;
+  cancelClioAutoListenCountdown();
+  clioState.promptStartedAt = Date.now();
+  const step = clioState.steps[clioState.currentIndex];
+  const q = step.question;
+  let sentence = q.texte || '';
+
+  if (step.kind === 'questionnaire') {
+    const axInfo = CLIO_AXIS_DESCRIPTIONS[step.axis];
+    if (axInfo) {
+      sentence = `${q.texte}. ${axInfo.prompt}`;
+    }
+  } else if (step.kind === 'identity-partner') {
+    sentence = `Pour votre partenaire : ${q.texte}`;
+  }
+
+  if (clioState.voiceEnabled && 'speechSynthesis' in window) {
+    speakAsClio(sentence, () => {
+      triggerClioImmediateListen(150);
+    });
+  } else {
+    // Activation immédiate de l'écoute même lorsque le son est coupé
+    setClioVisualState('speaking', 'Pose la question');
+    clearTimeout(clioState.speakFallbackTimer);
+    clioState.speakFallbackTimer = setTimeout(() => {
+      if (!clioState.isListening) setClioVisualState('idle', 'En attente');
+      triggerClioImmediateListen(100);
+    }, 250);
+  }
+}
+
+function speakAsClio(text, onDoneCallback = null) {
+  if (!('speechSynthesis' in window) || !text) {
+    if (typeof onDoneCallback === 'function') onDoneCallback();
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    // Légères pauses naturelles pour rendre l'élocution plus douce et moins mécanique
+    const softenedText = String(text).replace(/\s*\.\s+/g, '... ');
+    const utter = new SpeechSynthesisUtterance(softenedText);
+    utter.lang = 'fr-FR';
+    const voice = getClioFrenchFemaleVoice();
+    if (voice) utter.voice = voice;
+    const isNatural = !!(voice && /natural|online|neural|google/i.test(voice.name || ''));
+    // Débit posé, volume modéré et hauteur féminine douce sans dureté métallique
+    utter.rate = 0.91;
+    utter.pitch = isNatural ? 1.03 : 1.00;
+    utter.volume = 0.92;
+
+    let doneFired = false;
+    const finishOnce = (label) => {
+      if (!clioState.isListening) setClioVisualState('idle', label);
+      if (!doneFired) {
+        doneFired = true;
+        if (typeof onDoneCallback === 'function') onDoneCallback();
+      }
+    };
+
+    utter.onstart = () => {
+      if (!clioState.isListening) setClioVisualState('speaking', 'Parle...');
+      clioAnimPulseWord(0.95);
+    };
+    utter.onboundary = () => {
+      clioAnimPulseWord(1.0);
+    };
+    utter.onend = () => finishOnce('À vous');
+    utter.onerror = () => finishOnce('Prête');
+
+    window.speechSynthesis.speak(utter);
+  } catch (e) {
+    console.warn('Synthèse vocale indisponible :', e);
+    if (typeof onDoneCallback === 'function') onDoneCallback();
+  }
+}
+
+function stopClioSpeaking() {
+  clearTimeout(clioState.speakFallbackTimer);
+  if ('speechSynthesis' in window) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+}
+
+function buildVoiceChoicesForCurrentStep() {
+  if (clioState.awaitingNextConfirmation) {
+    return [
+      'oui', 'ouais', 'oui oui', 'ok', 'd accord', 'c est bon', 'bien sûr',
+      'suivant', 'suivante', 'question suivante', 'passer', 'vas-y', 'continue',
+      'non', 'non merci', 'modifier', 'changer', 'un', 'deux'
+    ];
+  }
+  const baseNums = [
+    'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'neuf', 'zéro',
+    'le un', 'le deux', 'le trois', 'le quatre', 'le cinq', 'le six',
+    'la une', 'la deux', 'la trois', 'la quatre', 'la cinq', 'la six',
+    'numéro un', 'numéro deux', 'numéro trois', 'numéro quatre', 'numéro cinq', 'numéro six',
+    'réponse un', 'réponse deux', 'réponse trois', 'réponse quatre', 'réponse cinq', 'réponse six',
+    'choix un', 'choix deux', 'choix trois', 'choix quatre', 'choix cinq', 'choix six',
+    'suivant', 'passer', 'précédent', 'répéter'
+  ];
+  const step = clioState.steps[clioState.currentIndex];
+  if (!step) return baseNums;
+
+  if (step.kind === 'questionnaire' && Array.isArray(step.scales)) {
+    const scalePhrases = step.scales.map(s => s.label.toLowerCase());
+    const extraPhrases = [
+      'très peu', 'un petit peu', 'pas beaucoup', 'un tout petit peu',
+      'ça me gêne', 'ça ne me gêne pas', 'ne me gêne pas', 'pour faire plaisir',
+      'j ai envie', 'envie', 'aucun', 'rien'
+    ];
+    return Array.from(new Set([...scalePhrases, ...extraPhrases, ...baseNums]));
+  }
+  if (step.kind === 'identity-self' && step.question && Array.isArray(step.question.options)) {
+    const opts = step.question.options.map(o => String(o).toLowerCase());
+    return Array.from(new Set([...opts, ...baseNums]));
+  }
+  if (step.kind === 'identity-partner') {
+    return Array.from(new Set(['indifférent', 'peu importe', ...baseNums]));
+  }
+  return baseNums;
+}
+
+function encodeWav16kPcmBase64(chunks, inputSampleRate) {
+  let totalLen = 0;
+  for (const c of chunks) totalLen += c.length;
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+
+  // Normalisation douce du niveau micro pour éviter les voix trop faibles
+  let peak = 0;
+  for (let i = 0; i < merged.length; i++) {
+    const a = Math.abs(merged[i]);
+    if (a > peak) peak = a;
+  }
+  const gain = (peak > 0.002 && peak < 0.82) ? Math.min(12.0, 0.82 / peak) : 1.0;
+
+  const targetRate = 16000;
+  const ratio = inputSampleRate / targetRate;
+  const speechSamples = Math.max(1, Math.floor(merged.length / ratio));
+  const padStart = 3200; // 200 ms de silence initial
+  const padEnd = 4800;   // 300 ms de silence final pour clore le mot
+  const outLen = padStart + speechSamples + padEnd;
+
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < speechSamples; i++) {
+    const srcPos = i * ratio;
+    const i0 = Math.floor(srcPos);
+    const i1 = Math.min(merged.length - 1, i0 + 1);
+    const frac = srcPos - i0;
+    const sample = (merged[i0] * (1 - frac) + merged[i1] * frac) * gain;
+    const clamped = Math.max(-1, Math.min(1, sample));
+    pcm[padStart + i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+  }
+
+  const wavBuf = new ArrayBuffer(44 + pcm.length * 2);
+  const view = new DataView(wavBuf);
+  const writeStr = (pos, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + pcm.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) {
+    view.setInt16(44 + i * 2, pcm[i], true);
+  }
+
+  const bytes = new Uint8Array(wavBuf);
+  let bin = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(bin);
+}
+
+function toggleClioMic() {
+  if (clioState.isListening) {
+    if (typeof clioState.finishMicNow === 'function') {
+      clioState.finishMicNow();
+    } else {
+      stopClioMic();
+    }
+    return;
+  }
+  cancelClioAutoListenCountdown();
+  startClioMic();
+}
+
+async function startClioMic() {
+  if (clioState.isListening) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setClioListeningIndicator('state-retry', 'ℹ️ Micro indisponible — Répondez par chiffre (1-6) ou texte ci-dessous');
+    return;
+  }
+
+  stopClioSpeaking();
+
+  let stream = null;
+  let audioCtx = null;
+  let processor = null;
+  let source = null;
+  let muteGain = null;
+  let closed = false;
+
+  const cleanupAudioNodes = () => {
+    closed = true;
+    clioState.finishMicNow = null;
+    clioState.abortMicNow = null;
+    try { if (processor) processor.disconnect(); } catch (e) {}
+    try { if (source) source.disconnect(); } catch (e) {}
+    try { if (muteGain) muteGain.disconnect(); } catch (e) {}
+    try {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    } catch (e) {}
+    try {
+      if (audioCtx && audioCtx.state !== 'closed') audioCtx.close();
+    } catch (e) {}
+  };
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+  } catch (err) {
+    const textInp = document.getElementById('clioTextAnswerInput');
+    if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+      setClioListeningIndicator('state-retry', '❌ Accès au microphone refusé — Autorisez le micro ou tapez un chiffre (1-6)');
+    } else {
+      setClioListeningIndicator('state-retry', '❌ Aucun microphone accessible — Tapez un chiffre (1-6) ou cliquez un choix');
+    }
+    if (textInp) textInp.focus();
+    return;
+  }
+
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+    const sampleRate = audioCtx.sampleRate || 48000;
+    source = audioCtx.createMediaStreamSource(stream);
+    processor = audioCtx.createScriptProcessor(4096, 1, 1);
+    muteGain = audioCtx.createGain();
+    muteGain.gain.value = 0;
+
+    source.connect(processor);
+    processor.connect(muteGain);
+    muteGain.connect(audioCtx.destination);
+
+    clioState.isListening = true;
+    const btnMic = document.getElementById('btnClioMic');
+    const micLbl = document.getElementById('clioMicBtnLabel');
+    if (btnMic) btnMic.classList.add('listening');
+    if (micLbl) micLbl.textContent = 'Écoute... (Valider)';
+    setClioVisualState('listening', 'À l’écoute');
+    setClioListeningIndicator('state-listening', '🟢 Bonne écoute en cours — Parlez maintenant...', {
+      transcript: clioState.awaitingNextConfirmation
+        ? 'Dites « Oui » / « Suivant » ou « Modifier »'
+        : 'Dites un chiffre (1 à 6) ou votre réponse...'
+    });
+
+    const preRollChunks = [];
+    const maxPreRollChunks = 6; // ~500ms de pré-parole pour ne jamais couper le début
+    const recordedChunks = [];
+    let speechDetected = false;
+    let speechStartedAt = 0;
+    let lastSoundAt = 0;
+    const listenStartedAt = Date.now();
+    let maxNoSpeechTimer = null;
+    let silenceWatcherTimer = null;
+    let calibrationCount = 0;
+    let noiseFloorSum = 0;
+    let speechThreshold = 0.008;
+
+    const finalizeCapture = async (shouldAnalyze) => {
+      if (closed) return;
+      clearTimeout(maxNoSpeechTimer);
+      clearInterval(silenceWatcherTimer);
+      cleanupAudioNodes();
+      clioState.isListening = false;
+      if (btnMic) btnMic.classList.remove('listening');
+      if (micLbl) micLbl.textContent = 'Répondre à la voix';
+
+      if (!shouldAnalyze || recordedChunks.length === 0) {
+        setClioVisualState('idle', 'Prête');
+        setClioListeningIndicator('state-retry', '⚠️ Aucune voix captée — Cliquez sur 🎙️ ou tapez un chiffre (1-6)');
+        return;
+      }
+
+      setClioVisualState('listening', 'Analyse...');
+      setClioListeningIndicator('state-speech-detected', '⏳ Réception terminée — Analyse de votre réponse...');
+      try {
+        const audioB64 = encodeWav16kPcmBase64(recordedChunks, sampleRate);
+        const choices = buildVoiceChoicesForCurrentStep();
+        const res = await fetch(`${API_BASE}/api/voice/recognize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ audio_b64: audioB64, choices })
+        });
+        const data = await res.json();
+        const alts = (data && Array.isArray(data.alternatives) && data.alternatives.length > 0)
+          ? data.alternatives
+          : (data && data.text ? [data.text] : []);
+        if (data && data.ok && alts.length > 0) {
+          handleClioVoiceInput(alts);
+        } else {
+          clioNotifyNotUnderstood('');
+        }
+      } catch (e) {
+        setClioListeningIndicator('state-retry', '⚠️ Erreur d’analyse vocale — Tapez un chiffre (1-6) ou cliquez un choix');
+        setClioVisualState('idle', 'Prête');
+      }
+    };
+
+    clioState.finishMicNow = () => finalizeCapture(speechDetected);
+    clioState.abortMicNow = () => {
+      if (closed) return;
+      clearTimeout(maxNoSpeechTimer);
+      clearInterval(silenceWatcherTimer);
+      cleanupAudioNodes();
+      clioState.isListening = false;
+      if (btnMic) btnMic.classList.remove('listening');
+      if (micLbl) micLbl.textContent = 'Répondre à la voix';
+      setClioVisualState('idle', 'Prête');
+    };
+
+    processor.onaudioprocess = (ev) => {
+      if (closed) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      const copy = new Float32Array(input);
+
+      // Calcul niveau RMS
+      let sumSq = 0;
+      for (let i = 0; i < copy.length; i++) sumSq += copy[i] * copy[i];
+      const rms = Math.sqrt(sumSq / copy.length);
+      clioAnimState.micRms = Math.min(1, rms * 14);
+
+      if (!speechDetected) {
+        if (calibrationCount < 2) {
+          noiseFloorSum += rms;
+          calibrationCount += 1;
+          if (calibrationCount === 2) {
+            const avgNoise = noiseFloorSum / 2;
+            speechThreshold = Math.max(0.006, Math.min(0.025, avgNoise * 2.5));
+          }
+        }
+        preRollChunks.push(copy);
+        if (preRollChunks.length > maxPreRollChunks) preRollChunks.shift();
+        if (rms > speechThreshold) {
+          speechDetected = true;
+          speechStartedAt = Date.now();
+          lastSoundAt = speechStartedAt;
+          preRollChunks.forEach(c => recordedChunks.push(c));
+          setClioListeningIndicator('state-speech-detected', '🎙️ Voix détectée ! Réception en cours...');
+        }
+      } else {
+        recordedChunks.push(copy);
+        if (rms > Math.max(0.005, speechThreshold * 0.75)) {
+          lastSoundAt = Date.now();
+        }
+      }
+    };
+
+    maxNoSpeechTimer = setTimeout(() => {
+      if (!speechDetected && !closed) {
+        finalizeCapture(false);
+      }
+    }, 9000);
+
+    silenceWatcherTimer = setInterval(() => {
+      if (closed || !speechDetected) return;
+      const now = Date.now();
+      const silenceMs = now - lastSoundAt;
+      const speechDurationMs = now - speechStartedAt;
+      if ((silenceMs >= 950 && speechDurationMs >= 300) || speechDurationMs >= 4500 || (now - listenStartedAt) >= 12000) {
+        finalizeCapture(true);
+      }
+    }, 120);
+  } catch (e) {
+    cleanupAudioNodes();
+    clioState.isListening = false;
+    setClioListeningIndicator('state-retry', '⚠️ Impossible de démarrer le microphone — Utilisez chiffre/texte ou boutons');
+    setClioVisualState('idle', 'Prête');
+  }
+}
+
+function stopClioMic(hideIndicator = true) {
+  if (typeof clioState.abortMicNow === 'function') {
+    clioState.abortMicNow();
+  }
+  clioState.isListening = false;
+  const btnMic = document.getElementById('btnClioMic');
+  const micLbl = document.getElementById('clioMicBtnLabel');
+  if (btnMic) btnMic.classList.remove('listening');
+  if (micLbl) micLbl.textContent = 'Répondre à la voix';
+  if (hideIndicator) {
+    setClioListeningIndicator('hidden');
+  }
+  setClioVisualState('idle', 'Prête');
+}
+
+function normalizeVoiceText(str) {
+  return stripAccents(String(str || ''))
+    .toLowerCase()
+    .replace(/[.,!?;:'"«»\-()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function clioNotifyNotUnderstood(rawTranscript) {
+  const msg = rawTranscript
+    ? `❌ Réponse non comprise (« ${rawTranscript} ») — Dites un choix affiché ou cliquez`
+    : '❌ Je n’ai pas bien compris — Pouvez-vous répéter ou cliquer sur un choix ?';
+  setClioListeningIndicator('state-retry', msg);
+  setClioVisualState('idle', 'Pas compris');
+  if (clioState.voiceEnabled && 'speechSynthesis' in window) {
+    speakAsClio('Je n’ai pas compris votre réponse. Pouvez-vous répéter ou cliquer sur un choix ?', () => {
+      if (clioState.autoListen && clioState.isOpen && !clioState.minimized) {
+        triggerClioImmediateListen(150);
+      }
+    });
+  } else if (clioState.autoListen && clioState.isOpen && !clioState.minimized) {
+    triggerClioImmediateListen(250);
+  }
+}
+
+function matchClioScaleFromAlternatives(alternatives, scales) {
+  const synonymsByVal = {
+    1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
+    2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'regulierement', 'regulier', 'reguliere', 'pour faire plaisir', 'faire plaisir', 'plaisir', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
+    3: ['beaucoup', 'pas mal', 'souvent', 'ca ne me gene pas', 'ne me gene pas', 'ne gene pas', 'pas genant', 'gene pas', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
+    4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
+    5: ['a la folie', 'folie', 'follement', 'enormement', 'accro', 'accroc', 'a cro', 'a croc', 'tout le temps', 'toujours', 'obligatoire', 'oblige', 'indispensable', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
+    9: ['pas du tout', 'pas tout', 'du tout', 'aucun', 'rien', 'jamais', 'j aimais', 'jaimais', 'aucunement', 'impossible', 'hors de question', 'impensable', 'non', 'zero', '6', 'six', 'le six', 'la six', 'sixieme', 'neuf']
+  };
+
+  // Construit les candidats (libellés officiels + synonymes correspondants) triés du plus long au plus court
+  const candidates = [];
+  scales.forEach((s, idx) => {
+    candidates.push({ scale: s, phrase: normalizeVoiceText(s.label) });
+    // Associer également le numéro d'ordre affiché (1 à 6) à l'option correspondante
+    candidates.push({ scale: s, phrase: String(idx + 1) });
+    (synonymsByVal[s.val] || []).forEach(syn => {
+      candidates.push({ scale: s, phrase: syn });
+    });
+  });
+  candidates.sort((a, b) => b.phrase.length - a.phrase.length);
+
+  for (const raw of alternatives) {
+    const norm = normalizeVoiceText(raw);
+    if (!norm) continue;
+    // 0. Extraction directe d'un chiffre isolé (ex: "3", "réponse 4", "numéro 2", "choix 6", "9")
+    const numMatch = norm.match(/\b([1-69])\b/);
+    if (numMatch) {
+      const n = parseInt(numMatch[1], 10);
+      if (n === 9) {
+        const s9 = scales.find(s => s.val === 9);
+        if (s9) return s9;
+      } else if (n >= 1 && n <= scales.length) {
+        return scales[n - 1];
+      }
+    }
+    // 1. Correspondance exacte d'abord
+    const exact = candidates.find(c => norm === c.phrase);
+    if (exact) return exact.scale;
+    // 2. Correspondance par mot/expression incluse
+    const partial = candidates.find(c => {
+      if (c.phrase.length <= 2) {
+        return norm.split(' ').includes(c.phrase);
+      }
+      return norm.includes(c.phrase);
+    });
+    if (partial) return partial.scale;
+  }
+  return null;
+}
+
+function submitClioTextOrNumberAnswer(event) {
+  if (event) event.preventDefault();
+  const inp = document.getElementById('clioTextAnswerInput');
+  if (!inp) return;
+  const val = inp.value.trim();
+  if (!val) return;
+  inp.value = '';
+  handleClioVoiceInput([val]);
+}
+
+function handleClioVoiceInput(rawInput) {
+  const alternatives = Array.isArray(rawInput) ? rawInput : [String(rawInput || '')];
+  const primaryRaw = alternatives[0] || '';
+  const norms = alternatives.map(normalizeVoiceText).filter(Boolean);
+  const norm = norms[0] || '';
+
+  // 1. Si Voix attend confirmation pour passer à la question suivante
+  if (clioState.awaitingNextConfirmation) {
+    const yesWords = ['oui', 'ouais', 'oui oui', 'ok', 'okay', 'd accord', 'daccord', 'dac', 'suivant', 'suivante', 'question suivante', 'passe', 'passer', 'vas y', 'vazy', 'continue', 'continuer', 'c est bon', 'parfait', 'go', 'oui merci', 'bien sur', '1', 'un', 'une'];
+    const noWords = ['non', 'attend', 'attends', 'modifier', 'changer', 'reprendre', 'recommencer', 'pas encore', 'non merci', '2', 'deux'];
+
+    if (norms.some(n => yesWords.some(w => n === w || n.includes(w)))) {
+      setClioListeningIndicator('state-received', '✅ OK, passage à la question suivante !', { transcript: `« ${primaryRaw} »` });
+      clioConfirmNextStep();
+      return;
+    }
+    if (norms.some(n => noWords.some(w => n === w || n.includes(w)))) {
+      setClioListeningIndicator('state-received', '🔄 D’accord, modifiez votre réponse :', { transcript: `« ${primaryRaw} »` });
+      clioStayAndModifyAnswer();
+      return;
+    }
+    clioNotifyNotUnderstood(primaryRaw);
+    return;
+  }
+
+  // 2. Commandes de navigation générales
+  if (norms.some(n => n.includes('suivant') || n.includes('passer') || n.includes('autre question'))) {
+    setClioListeningIndicator('state-received', '✅ Commande reçue : Question suivante', { transcript: `« ${primaryRaw} »` });
+    clioNextStep();
+    return;
+  }
+  if (norms.some(n => n.includes('precedent') || n.includes('retour'))) {
+    setClioListeningIndicator('state-received', '✅ Commande reçue : Question précédente', { transcript: `« ${primaryRaw} »` });
+    clioPrevStep();
+    return;
+  }
+  if (norms.some(n => n.includes('repeter') || n.includes('relire'))) {
+    setClioListeningIndicator('state-received', '✅ Commande reçue : Relecture', { transcript: `« ${primaryRaw} »` });
+    clioSpeakCurrentPrompt();
+    return;
+  }
+  if (norms.some(n => n.includes('fermer') || n.includes('arreter') || n === 'stop')) {
+    onClioOptionToggle(false);
+    return;
+  }
+
+  const step = clioState.steps[clioState.currentIndex];
+  if (!step) return;
+
+  if (step.kind === 'questionnaire') {
+    const matched = matchClioScaleFromAlternatives(alternatives, step.scales);
+    if (matched) {
+      setClioListeningIndicator('state-received', `✅ Réponse bien reçue : « ${matched.label} »`, {
+        transcript: `Entendu : « ${primaryRaw} »`
+      });
+      clioSubmitQuestionnaireAnswer(step.question.id, step.axis, matched.val, matched.label);
+    } else {
+      clioNotifyNotUnderstood(primaryRaw);
+    }
+  } else if (step.kind === 'identity-self') {
+    if (step.question.kind === 'numeric') {
+      const digits = norm.match(/\d+([.,]\d+)?/);
+      if (digits) {
+        const inp = document.getElementById('clioIdentityNumInput');
+        if (inp) inp.value = digits[0].replace(',', '.');
+        setClioListeningIndicator('state-received', `✅ Valeur bien reçue : ${digits[0]}`, { transcript: `« ${primaryRaw} »` });
+        clioSubmitIdentitySelfNumeric(step.question.id);
+      } else {
+        clioNotifyNotUnderstood(primaryRaw);
+      }
+    } else {
+      const opts = Array.isArray(step.question.options) ? step.question.options : [];
+      let foundOpt = null;
+      const numMatch = norm.match(/\b(\d+)\b/);
+      if (numMatch) {
+        const idx = parseInt(numMatch[1], 10) - 1;
+        if (idx >= 0 && idx < opts.length) foundOpt = opts[idx];
+      }
+      if (!foundOpt) {
+        foundOpt = opts.find(o => norms.some(n => n.includes(normalizeVoiceText(o))));
+      }
+      if (foundOpt) {
+        setClioListeningIndicator('state-received', `✅ Réponse bien reçue : « ${foundOpt} »`, { transcript: `« ${primaryRaw} »` });
+        clioSubmitIdentitySelfOption(step.question.id, foundOpt);
+      } else {
+        clioNotifyNotUnderstood(primaryRaw);
+      }
+    }
+  } else if (step.kind === 'identity-partner') {
+    if (norms.some(n => n.includes('indifferent') || n.includes('peu importe'))) {
+      setClioListeningIndicator('state-received', '✅ Réponse bien reçue : « Indifférent »', { transcript: `« ${primaryRaw} »` });
+      if (step.question.kind === 'numeric') {
+        clioSubmitIdentityPartnerNumeric(step.question.id, true);
+      } else {
+        clioSubmitIdentityPartnerOptions(step.question.id, true);
+      }
+    } else {
+      clioNotifyNotUnderstood(primaryRaw);
+    }
+  }
+}
+
+// Raccourcis clavier directs quand Voix est ouverte (chiffres 1-6, 9 et Entrée pour suivant)
+document.addEventListener('keydown', (e) => {
+  if (!clioState.isOpen || clioState.minimized) return;
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+  if (clioState.awaitingNextConfirmation && e.key === 'Enter') {
+    e.preventDefault();
+    clioConfirmNextStep();
+    return;
+  }
+  if (/^[1-69]$/.test(e.key)) {
+    e.preventDefault();
+    handleClioVoiceInput([e.key]);
+  }
+});
+
+// ==========================================================================
+// MOTEUR D'ANIMATION FACIALE AVATAR (YEUX, LÈVRES, RESPIRATION & EXPRESSION)
+// ==========================================================================
+
+const clioAnimState = {
+  rafId: null,
+  mode: 'idle',
+  mouthOpen: 0,
+  wordPulse: 0,
+  micRms: 0,
+  blinkProgress: 0,
+  nextBlinkAt: 0,
+  nodUntil: 0,
+  patchCanvas: null,
+  patchCtx: null
+};
+
+function clioAnimPulseWord(strength = 1.0) {
+  clioAnimState.wordPulse = Math.max(clioAnimState.wordPulse, strength);
+}
+
+function startClioAvatarAnimation() {
+  if (clioAnimState.rafId) return;
+  const now = performance.now();
+  if (!clioAnimState.nextBlinkAt || clioAnimState.nextBlinkAt < now) {
+    clioAnimState.nextBlinkAt = now + 1400 + Math.random() * 2000;
+  }
+  const tick = (ts) => {
+    if (!clioState.isOpen || clioState.minimized) {
+      clioAnimState.rafId = null;
+      return;
+    }
+    renderClioAvatarFrame(ts);
+    clioAnimState.rafId = requestAnimationFrame(tick);
+  };
+  clioAnimState.rafId = requestAnimationFrame(tick);
+}
+
+function stopClioAvatarAnimation() {
+  if (clioAnimState.rafId) {
+    cancelAnimationFrame(clioAnimState.rafId);
+    clioAnimState.rafId = null;
+  }
+}
+
+function renderClioAvatarFrame(nowMs) {
+  const canvas = document.getElementById('clioAnimatedCanvas');
+  const img = document.getElementById('clioPortraitImg');
+  if (!canvas || !img || !img.complete || img.naturalWidth === 0) return;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const W = canvas.width;
+  const H = canvas.height;
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  const t = nowMs * 0.001;
+
+  // 1. Calcul du clignement naturel des yeux
+  if (nowMs >= clioAnimState.nextBlinkAt) {
+    const elapsedBlink = nowMs - clioAnimState.nextBlinkAt;
+    const blinkDur = 170;
+    if (elapsedBlink <= blinkDur) {
+      clioAnimState.blinkProgress = Math.sin((elapsedBlink / blinkDur) * Math.PI);
+    } else {
+      clioAnimState.blinkProgress = 0;
+      clioAnimState.nextBlinkAt = nowMs + 2800 + Math.random() * 2600;
+    }
+  } else {
+    clioAnimState.blinkProgress = 0;
+  }
+
+  // 2. Calcul de l'ouverture de bouche (synchronisation labiale)
+  let targetMouth = 0;
+  if (clioAnimState.mode === 'speaking') {
+    const syllabic = Math.abs(Math.sin(t * 10.2) * 0.65 + Math.sin(t * 17.3) * 0.35);
+    const modulation = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 4.1));
+    targetMouth = Math.min(1, (0.22 + syllabic * 0.72 * modulation) + clioAnimState.wordPulse * 0.28);
+  }
+  clioAnimState.wordPulse *= 0.86;
+  clioAnimState.mouthOpen += (targetMouth - clioAnimState.mouthOpen) * 0.36;
+
+  // 3. Mouvement naturel de respiration / tête / acquiescement
+  let rotAngle = 0.011 * Math.sin(t * 0.95);
+  let breathScale = 1.025 + 0.008 * Math.sin(t * 1.45);
+  let shiftY = 0.004 * H * Math.sin(t * 1.45);
+  let shiftX = 0;
+
+  if (clioAnimState.mode === 'speaking') {
+    rotAngle = 0.022 * Math.sin(t * 1.9) + 0.008 * Math.cos(t * 3.4);
+    breathScale = 1.038 + 0.01 * Math.sin(t * 2.2);
+    shiftY = 0.007 * H * Math.sin(t * 2.8);
+    shiftX = 0.004 * W * Math.sin(t * 1.5);
+  } else if (clioAnimState.mode === 'listening') {
+    const micBoost = clioAnimState.micRms * 0.015;
+    rotAngle = 0.024 + 0.009 * Math.sin(t * 1.2);
+    breathScale = 1.032 + micBoost;
+    shiftY = -0.003 * H;
+  }
+
+  if (nowMs < clioAnimState.nodUntil) {
+    const p = 1 - (clioAnimState.nodUntil - nowMs) / 720;
+    const nod = Math.sin(p * Math.PI * 2) * (1 - p);
+    shiftY += nod * 0.028 * H;
+  }
+
+  // 4. Dessin sur canvas avec transformation centrée sur le cou
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(W * 0.52 + shiftX, H * 0.82 + shiftY);
+  ctx.rotate(rotAngle);
+  ctx.scale(breathScale, breathScale);
+  ctx.translate(-W * 0.52, -H * 0.82);
+
+  // Image de base
+  ctx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
+
+  // 5. Paupières animées (copie texturée de la peau au-dessus de chaque œil)
+  if (clioAnimState.blinkProgress > 0.04) {
+    const b = clioAnimState.blinkProgress;
+    const eyes = [
+      { cx: 0.440, cy: 0.378, rx: 0.043, ry: 0.020 },
+      { cx: 0.625, cy: 0.380, rx: 0.043, ry: 0.020 }
+    ];
+    eyes.forEach(eye => {
+      const ecx = eye.cx * W;
+      const ecy = eye.cy * H;
+      const erx = eye.rx * W;
+      const ery = eye.ry * H;
+      const lidTop = ecy - ery * 1.05;
+      const coverBottom = lidTop + b * (ery * 2.1);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(ecx, ecy, erx, ery, 0, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.beginPath();
+      ctx.rect(ecx - erx - 2, lidTop - 2, erx * 2 + 4, coverBottom - lidTop + 2);
+      ctx.clip();
+
+      // Échantillon lisse de la paupière supérieure juste au-dessus des cils + léger ombrage naturel
+      const srcX = (eye.cx - eye.rx * 0.9) * iw;
+      const srcY = (eye.cy - eye.ry * 2.15) * ih;
+      const srcW = (eye.rx * 1.8) * iw;
+      const srcH = (eye.ry * 0.75) * ih;
+      ctx.drawImage(img, srcX, srcY, srcW, srcH, ecx - erx, lidTop, erx * 2, Math.max(1, coverBottom - lidTop));
+      ctx.fillStyle = `rgba(65, 32, 30, ${0.26 * b})`;
+      ctx.fillRect(ecx - erx, lidTop, erx * 2, Math.max(1, coverBottom - lidTop));
+
+      // Ombre douce sous le pli et ligne fine de cils fermés
+      ctx.strokeStyle = `rgba(24, 12, 14, ${0.85 * b})`;
+      ctx.lineWidth = Math.max(1.3, W * 0.007);
+      ctx.beginPath();
+      ctx.moveTo(ecx - erx * 0.85, coverBottom - 1);
+      ctx.quadraticCurveTo(ecx, coverBottom + ery * 0.22 * b, ecx + erx * 0.85, coverBottom - 1);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  // 6. Bouche animée (cavité buccale + descente souple de la vraie lèvre inférieure)
+  const mo = clioAnimState.mouthOpen;
+  if (mo > 0.04) {
+    const mCx = 0.535 * W;
+    const mCy = 0.577 * H;
+    const mRx = 0.055 * W;
+    const mRy = Math.max(1.2, mo * 0.024 * H);
+    const lipShiftPx = mo * 0.022 * H;
+
+    if (!clioAnimState.patchCanvas) {
+      clioAnimState.patchCanvas = document.createElement('canvas');
+      clioAnimState.patchCanvas.width = W;
+      clioAnimState.patchCanvas.height = H;
+      clioAnimState.patchCtx = clioAnimState.patchCanvas.getContext('2d');
+    }
+    const pCtx = clioAnimState.patchCtx;
+    if (pCtx) {
+      pCtx.clearRect(0, 0, W, H);
+      pCtx.save();
+      pCtx.globalCompositeOperation = 'source-over';
+      pCtx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
+
+      pCtx.globalCompositeOperation = 'destination-in';
+      const patchCy = 0.608 * H;
+      const patchR = 0.088 * W;
+      const grad = pCtx.createRadialGradient(mCx, patchCy, patchR * 0.35, mCx, patchCy, patchR);
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(0.65, 'rgba(0,0,0,0.85)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      pCtx.fillStyle = grad;
+      pCtx.fillRect(mCx - patchR, patchCy - patchR * 0.52, patchR * 2, patchR * 1.55);
+      pCtx.restore();
+    }
+
+    // Cavité intérieure naturelle de la bouche
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(mCx - mRx, mCy);
+    ctx.quadraticCurveTo(mCx, mCy - mRy * 0.28, mCx + mRx, mCy);
+    ctx.quadraticCurveTo(mCx, mCy + mRy * 1.45, mCx - mRx, mCy);
+    ctx.closePath();
+    const innerGrad = ctx.createRadialGradient(mCx, mCy + mRy * 0.25, 1, mCx, mCy + mRy * 0.25, mRx);
+    innerGrad.addColorStop(0, '#1e0508');
+    innerGrad.addColorStop(0.75, '#3b0c13');
+    innerGrad.addColorStop(1, 'rgba(90, 22, 30, 0.85)');
+    ctx.fillStyle = innerGrad;
+    ctx.fill();
+
+    if (mo > 0.35) {
+      ctx.clip();
+      ctx.fillStyle = `rgba(242, 232, 230, ${Math.min(0.65, (mo - 0.35) * 0.9)})`;
+      ctx.beginPath();
+      ctx.ellipse(mCx, mCy + mRy * 0.08, mRx * 0.6, mRy * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (clioAnimState.patchCanvas) {
+      ctx.drawImage(
+        clioAnimState.patchCanvas,
+        0, 0.578 * H, W, 0.14 * H,
+        0, 0.578 * H + lipShiftPx, W, 0.14 * H
+      );
+    }
+  }
+
+  ctx.restore();
+}
+
+// Préchargement de la liste des voix du navigateur si disponible
+if ('speechSynthesis' in window && typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+  window.speechSynthesis.onvoiceschanged = () => {
+    window.speechSynthesis.getVoices();
+    populateClioVoicesDropdown();
+  };
+}
+
+window.onClioOptionToggle = onClioOptionToggle;
+window.onClioAdminTargetChange = onClioAdminTargetChange;
+window.onClioSubOptionChange = onClioSubOptionChange;
+window.onClioQuickFilterChange = onClioQuickFilterChange;
+window.onClioQuickAutoNextChange = onClioQuickAutoNextChange;
+window.onClioQuickAutoListenChange = onClioQuickAutoListenChange;
+window.onClioVoiceSelectChange = onClioVoiceSelectChange;
+window.cancelClioAutoListenCountdown = cancelClioAutoListenCountdown;
+window.clioStartListeningNow = clioStartListeningNow;
+window.clioConfirmNextStep = clioConfirmNextStep;
+window.clioStayAndModifyAnswer = clioStayAndModifyAnswer;
+window.launchClioFromProfile = launchClioFromProfile;
+window.launchClioForIdentityDeck = launchClioForIdentityDeck;
+window.openClioAssistant = openClioAssistant;
+window.clioRestartSession = clioRestartSession;
+window.closeClioDock = closeClioDock;
+window.toggleClioMinimize = toggleClioMinimize;
+window.toggleClioExpandedMode = toggleClioExpandedMode;
+window.toggleClioVoice = toggleClioVoice;
+window.handleClioImageError = handleClioImageError;
+window.clioSubmitQuestionnaireAnswer = clioSubmitQuestionnaireAnswer;
+window.clioSubmitQuestionnaireAnswerByIndex = clioSubmitQuestionnaireAnswerByIndex;
+window.clioSubmitIdentitySelfOptionByIndex = clioSubmitIdentitySelfOptionByIndex;
+window.clioSubmitIdentitySelfNumeric = clioSubmitIdentitySelfNumeric;
+window.clioSubmitIdentitySelfOption = clioSubmitIdentitySelfOption;
+window.clioSubmitIdentityPartnerNumeric = clioSubmitIdentityPartnerNumeric;
+window.clioSubmitIdentityPartnerOptions = clioSubmitIdentityPartnerOptions;
+window.clioNextStep = clioNextStep;
+window.clioPrevStep = clioPrevStep;
+window.clioSpeakCurrentPrompt = clioSpeakCurrentPrompt;
+window.toggleClioMic = toggleClioMic;
+window.submitClioTextOrNumberAnswer = submitClioTextOrNumberAnswer;
+
 
 
 

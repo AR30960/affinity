@@ -1,0 +1,46 @@
+# Blueprint Render : Séparation stricte Environnement de Test et Environnement de Production
+# Doc : https://render.com/docs/blueprint-spec
+#
+# - Production (affinity)      : branche `main`, disque `affinity-prod-data`, APP_ENV=production
+# - Test / Pré-prod (affinity-test) : branche `test`, disque `affinity-test-data`, APP_ENV=test
+
+services:
+  - type: web
+    name: affinity
+    runtime: python
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /api/health
+    disk:
+      name: affinity-prod-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: AFFINITY_DATA_DIR
+        value: /var/data
+      - key: PYTHON_VERSION
+        value: 3.11.9
+
+  - type: web
+    name: affinity-test
+    runtime: python
+    branch: test
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /api/health
+    disk:
+      name: affinity-test-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: test
+      - key: AFFINITY_DATA_DIR
+        value: /var/data
+      - key: PYTHON_VERSION
+        value: 3.11.9

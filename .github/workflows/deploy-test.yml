@@ -1,0 +1,38 @@
+name: Publication Automatique Environnement Test (Render)
+
+on:
+  push:
+    branches:
+      - test
+  workflow_dispatch:
+
+jobs:
+  verify-and-deploy-test:
+    name: Vérification et Publication sur Test (onrender.com)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupération du dépôt
+        uses: actions/checkout@v4
+
+      - name: Configuration de Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Vérification syntaxique du serveur et du frontend
+        run: |
+          python -m py_compile server.py
+          python -c "from html.parser import HTMLParser; HTMLParser().feed(open('frontend/index.html', encoding='utf-8').read()); print('HTML OK')"
+          python -c "css = open('frontend/style.css', encoding='utf-8').read(); assert css.count('{') == css.count('}'), 'CSS desynchronise'; print('CSS OK')"
+
+      - name: Déclenchement automatique du déploiement Render (Environnement de Test)
+        env:
+          RENDER_TEST_DEPLOY_HOOK_URL: ${{ secrets.RENDER_TEST_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_TEST_DEPLOY_HOOK_URL" ]; then
+            echo "Déclenchement du Deploy Hook Render pour l'environnement de test..."
+            curl -fsS -X POST "$RENDER_TEST_DEPLOY_HOOK_URL"
+            echo "Déploiement déclenché avec succès."
+          else
+            echo "Aucun secret RENDER_TEST_DEPLOY_HOOK_URL défini : Render déploiera automatiquement via l'intégration Git de la branche test."
+          fi

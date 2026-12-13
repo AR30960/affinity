@@ -9,6 +9,10 @@ import math
 import hashlib
 import secrets
 import shutil
+import subprocess
+import threading
+import tempfile
+import base64
 from datetime import datetime, timedelta, timezone
 
 # Sécurisation des flux sous Windows avec pythonw (évite les crashs si stdout/stderr sont None)
@@ -24,6 +28,7 @@ if sys.stderr is None:
         pass
 
 PORT = int(os.environ.get("PORT", 8765))
+APP_ENV = os.environ.get("APP_ENV", "local").strip().lower() or "local"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "frontend")
 SEED_DB_PATH = os.path.join(BASE_DIR, "affinity.db")
@@ -1115,11 +1120,12 @@ def log_user_action(conn_or_c, profile_id, pseudo=None, action_category="reponse
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (profile_id, pseudo, action_category, action_type, nature, target_id, target_label_str, summary_str, details_str, created_at))
         else:
+            now_utc_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             c.execute("""
                 INSERT INTO user_actions_history 
                 (profile_id, pseudo, action_category, action_type, nature, target_id, target_label, summary, details_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            """, (profile_id, pseudo, action_category, action_type, nature, target_id, target_label_str, summary_str, details_str))
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (profile_id, pseudo, action_category, action_type, nature, target_id, target_label_str, summary_str, details_str, now_utc_iso))
 
         if should_commit:
             conn_or_c.commit()
@@ -1841,6 +1847,16 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         path = parsed.path
         
         if path.startswith("/api/"):
+            # Diagnostic de santé et d'environnement (Render Prod / Test / Local)
+            if path == "/api/health":
+                return self._send_json({
+                    "ok": True,
+                    "env": APP_ENV,
+                    "is_test": APP_ENV == "test",
+                    "is_production": APP_ENV == "production",
+                    "database_exists": os.path.exists(DB_PATH)
+                })
+
             # Session actuelle de l'utilisateur connecté
             if path == "/api/auth/me":
                 user = self.get_current_user()
@@ -2527,7 +2543,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"requests": requests_list, "total": len(requests_list)})
 
             # --- Historique complet des réponses et modifications utilisateurs (Audit Admin) ---
-            elif path == "/api/admin/user-actions-history":
+            elif path in ("/api/admin/user-actions-history", "/api/admin/answers-history"):
+                curr_user = self.get_current_user()
+                if curr_user and curr_user.get("role") != "admin":
+                    conn.close()
+                    return self._send_json({"error": "Consultation réservée aux administrateurs."}, 403)
+
                 query_params = urllib.parse.parse_qs(parsed.query)
                 filter_pseudo = query_params.get("pseudo", [None])[0]
                 filter_profile_id = query_params.get("profile_id", [None])[0]
@@ -2535,6 +2556,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 filter_date_to = query_params.get("date_to", [None])[0]
                 filter_category = query_params.get("category", [None])[0]
                 filter_action_type = query_params.get("action_type", [None])[0]
+                if path == "/api/admin/answers-history" and (not filter_action_type or filter_action_type == "all"):
+                    filter_action_type = "ALL_ANSWERS"
                 filter_search = query_params.get("search", [None])[0]
                 limit_val = min(int(query_params.get("limit", [100])[0]), 1000)
                 offset_val = max(int(query_params.get("offset", [0])[0]), 0)
@@ -2553,15 +2576,21 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
                 if filter_date_from and filter_date_from.strip():
                     df = filter_date_from.strip()
-                    if len(df) == 10: df += " 00:00:00"
-                    conditions.append("h.created_at >= ?")
-                    params.append(df)
+                    if len(df) == 10:
+                        conditions.append("substr(h.created_at, 1, 10) >= ?")
+                        params.append(df)
+                    else:
+                        conditions.append("h.created_at >= ?")
+                        params.append(df)
 
                 if filter_date_to and filter_date_to.strip():
                     dt = filter_date_to.strip()
-                    if len(dt) == 10: dt += " 23:59:59"
-                    conditions.append("h.created_at <= ?")
-                    params.append(dt)
+                    if len(dt) == 10:
+                        conditions.append("substr(h.created_at, 1, 10) <= ?")
+                        params.append(dt)
+                    else:
+                        conditions.append("h.created_at <= ?")
+                        params.append(dt)
 
                 filter_nature = query_params.get("nature", [None])[0]
                 if not filter_nature and filter_category:
@@ -2580,8 +2609,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     params.append(filter_category.strip().lower())
 
                 if filter_action_type and filter_action_type.strip() and filter_action_type.strip().lower() not in ("all", "tous"):
-                    conditions.append("h.action_type = ?")
-                    params.append(filter_action_type.strip())
+                    at_val = filter_action_type.strip()
+                    if at_val == "ALL_ANSWERS":
+                        conditions.append("h.action_type IN ('QUESTION_ANSWER', 'IDENTITY_SELF', 'IDENTITY_PARTNER')")
+                    else:
+                        conditions.append("h.action_type = ?")
+                        params.append(at_val)
 
                 if filter_search and filter_search.strip():
                     s_term = f"%{filter_search.strip().lower()}%"
@@ -2652,11 +2685,17 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
             # --- Export CSV de l'historique filtré ---
             elif path == "/api/admin/user-actions-history/export":
+                curr_user = self.get_current_user()
+                if curr_user and curr_user.get("role") != "admin":
+                    conn.close()
+                    return self._send_json({"error": "Export réservé aux administrateurs."}, 403)
+
                 query_params = urllib.parse.parse_qs(parsed.query)
                 filter_pseudo = query_params.get("pseudo", [None])[0]
                 filter_date_from = query_params.get("date_from", [None])[0]
                 filter_date_to = query_params.get("date_to", [None])[0]
                 filter_category = query_params.get("category", [None])[0]
+                filter_action_type = query_params.get("action_type", [None])[0]
                 filter_search = query_params.get("search", [None])[0]
 
                 conditions = ["1=1"]
@@ -2669,19 +2708,33 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
                 if filter_date_from and filter_date_from.strip():
                     df = filter_date_from.strip()
-                    if len(df) == 10: df += " 00:00:00"
-                    conditions.append("h.created_at >= ?")
-                    params.append(df)
+                    if len(df) == 10:
+                        conditions.append("substr(h.created_at, 1, 10) >= ?")
+                        params.append(df)
+                    else:
+                        conditions.append("h.created_at >= ?")
+                        params.append(df)
 
                 if filter_date_to and filter_date_to.strip():
                     dt = filter_date_to.strip()
-                    if len(dt) == 10: dt += " 23:59:59"
-                    conditions.append("h.created_at <= ?")
-                    params.append(dt)
+                    if len(dt) == 10:
+                        conditions.append("substr(h.created_at, 1, 10) <= ?")
+                        params.append(dt)
+                    else:
+                        conditions.append("h.created_at <= ?")
+                        params.append(dt)
 
                 if filter_category and filter_category.strip() and filter_category.strip().lower() not in ("all", "toutes"):
                     conditions.append("h.action_category = ?")
                     params.append(filter_category.strip().lower())
+
+                if filter_action_type and filter_action_type.strip() and filter_action_type.strip().lower() not in ("all", "tous"):
+                    at_val = filter_action_type.strip()
+                    if at_val == "ALL_ANSWERS":
+                        conditions.append("h.action_type IN ('QUESTION_ANSWER', 'IDENTITY_SELF', 'IDENTITY_PARTNER')")
+                    else:
+                        conditions.append("h.action_type = ?")
+                        params.append(at_val)
 
                 if filter_search and filter_search.strip():
                     s_term = f"%{filter_search.strip().lower()}%"
@@ -2836,7 +2889,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({
                     "profiles_count": nb_p,
                     "questions_count": nb_q,
-                    "answers_count": nb_a
+                    "answers_count": nb_a,
+                    "app_env": APP_ENV
                 })
 
             conn.close()
@@ -3297,11 +3351,18 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 answers_list = []
 
+            input_mode = str(data.get("source") or "manuel").strip().lower()
             for ans in answers_list:
                 qid = ans.get("question_id")
                 v_num = ans.get("valeur_num")
                 v_txt = ans.get("valeur_text")
                 if qid:
+                    c.execute("SELECT valeur_num, valeur_text FROM identity_answers_self WHERE profile_id = ? AND question_id = ?", (pid, qid))
+                    prev_self = c.fetchone()
+                    is_mod_self = prev_self is not None and (prev_self["valeur_num"] is not None or (prev_self["valeur_text"] or "").strip() != "")
+                    nat_self = "Modification" if is_mod_self else "1ère saisie"
+                    cat_self = "modification" if is_mod_self else "reponse"
+
                     c.execute("""
                         INSERT INTO identity_answers_self (profile_id, question_id, valeur_num, valeur_text, updated_at)
                         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -3316,8 +3377,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     q_suj = q_inf["sujet"] if q_inf else f"Question #{qid}"
                     q_txt = q_inf["texte"] if q_inf else ""
                     val_disp = str(int(float(v_num))) if (v_num is not None and float(v_num) == int(float(v_num))) else (str(v_num) if v_num is not None else (v_txt or ""))
-                    summ = f"+ sur vous ({q_suj}) : {val_disp}"
-                    log_user_action(c, pid, None, action_category="reponse", action_type="IDENTITY_SELF", summary=summ, target_id=qid, target_label=q_txt, details={"question_id": qid, "sujet": q_suj, "valeur_num": v_num, "valeur_text": v_txt})
+                    summ = f"+ sur vous ({q_suj}) : {val_disp}" + (" [via Voix]" if input_mode == "voix" else "")
+                    log_user_action(c, pid, None, action_category=cat_self, action_type="IDENTITY_SELF", summary=summ, target_id=qid, target_label=q_txt, details={"question_id": qid, "sujet": q_suj, "valeur_num": v_num, "valeur_text": v_txt, "input_mode": input_mode}, nature=nat_self)
             conn.commit()
 
             # Sexe du profil pour déterminer exactement les questions éligibles (identique au GET)
@@ -3376,6 +3437,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 criteria_list = []
 
+            input_mode = str(data.get("source") or "manuel").strip().lower()
             for crit in criteria_list:
                 qid = crit.get("question_id")
                 min_v = crit.get("min_val")
@@ -3383,6 +3445,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 opts = crit.get("options", [])
                 indiff = 1 if crit.get("indifferent") else 0
                 if qid:
+                    c.execute("SELECT min_val, max_val, options_json, indifferent FROM identity_answers_partner WHERE profile_id = ? AND question_id = ?", (pid, qid))
+                    prev_partner = c.fetchone()
+                    is_mod_part = prev_partner is not None
+                    nat_part = "Modification" if is_mod_part else "1ère saisie"
+                    cat_part = "modification" if is_mod_part else "reponse"
+
                     opts_json = json.dumps(opts) if isinstance(opts, list) else json.dumps([])
                     c.execute("""
                         INSERT INTO identity_answers_partner (profile_id, question_id, min_val, max_val, options_json, indifferent, updated_at)
@@ -3409,7 +3477,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         summ = f"+ sur l'autre ({q_suj}) : Options {opts}"
                     else:
                         summ = f"+ sur l'autre ({q_suj}) : Critère renseigné"
-                    log_user_action(c, pid, None, action_category="reponse", action_type="IDENTITY_PARTNER", summary=summ, target_id=qid, target_label=q_txt, details={"question_id": qid, "sujet": q_suj, "min_val": min_v, "max_val": max_v, "options": opts, "indifferent": bool(indiff)})
+                    if input_mode == "voix":
+                        summ += " [via Voix]"
+                    log_user_action(c, pid, None, action_category=cat_part, action_type="IDENTITY_PARTNER", summary=summ, target_id=qid, target_label=q_txt, details={"question_id": qid, "sujet": q_suj, "min_val": min_v, "max_val": max_v, "options": opts, "indifferent": bool(indiff), "input_mode": input_mode}, nature=nat_part)
             conn.commit()
 
             # Sexe du profil pour déterminer exactement les questions éligibles partenaire (identique au GET)
@@ -3481,6 +3551,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json({"success": True, "id": req_id, "action_type": action_type, "message": msg}, 201)
 
         # Enregistrement de réponses au questionnaire
+        elif path == "/api/voice/recognize":
+            conn.close()
+            audio_b64 = data.get("audio_b64", "")
+            choices_list = data.get("choices", [])
+            res = self._recognize_voice_wav(audio_b64, choices_list)
+            return self._send_json(res, 200 if res.get("ok") or "text" in res else 400)
+
         elif path == "/api/answers":
             profile_id = data.get("profile_id")
             answers_list = data.get("answers", [])
@@ -3528,9 +3605,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "G": "Goût"
             }
             axis_order = {"V": 1, "A": 2, "D": 3, "P": 4, "G": 5}
+            input_mode = str(data.get("source") or "manuel").strip().lower()
             for qid, ax_vals in grouped_by_q.items():
                 old_ax_vals = old_answers_by_q.get(qid, {})
-                is_modification = bool(old_ax_vals)
+                is_modification = any(k in old_ax_vals for k in ax_vals.keys())
                 nature = "Modification" if is_modification else "1ère saisie"
                 action_category = "modification" if is_modification else "reponse"
 
@@ -3574,12 +3652,16 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     vals_str = " · ".join(vals_desc)
                     summ = f"Question #{qid} ({q_suj}) : {vals_str}" if q_suj else f"Question #{qid} : {vals_str}"
 
+                if input_mode == "voix":
+                    summ += " [via Voix]"
+
                 det = {
                     "question_id": qid,
                     "sujet": q_suj,
                     "classe": q_info["classe"] if q_info else None,
                     "type": q_info["type"] if q_info else None,
                     "nature": nature,
+                    "input_mode": input_mode,
                     "axes": ax_vals,
                     "old_axes": old_ax_vals if is_modification else None,
                     "changes": changes if is_modification else None
@@ -4066,6 +4148,28 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         conn.close()
         return self._send_json({"error": "Endpoint non trouvé"}, 404)
 
+    def _recognize_voice_wav(self, audio_b64, choices_list=None):
+        """Reconnaît la parole française dans un flux WAV PCM via System.Speech (Windows fr-FR)."""
+        if not audio_b64:
+            return {"ok": False, "error": "Audio vide"}
+        try:
+            raw_wav = base64.b64decode(audio_b64)
+        except Exception:
+            return {"ok": False, "error": "Encodage audio invalide"}
+
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".wav", prefix="affinity_voice_")
+        try:
+            with os.fdopen(tmp_fd, "wb") as f:
+                f.write(raw_wav)
+
+            return recognize_wav_with_windows_worker(tmp_path, choices_list or [])
+        finally:
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+
     def do_PUT(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -4440,6 +4544,28 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         conn.close()
         return self._send_json({"error": "Endpoint non trouvé"}, 404)
 
+    def _recognize_voice_wav(self, audio_b64, choices_list=None):
+        """Reconnaît la parole française dans un flux WAV PCM via System.Speech (Windows fr-FR)."""
+        if not audio_b64:
+            return {"ok": False, "error": "Audio vide"}
+        try:
+            raw_wav = base64.b64decode(audio_b64)
+        except Exception:
+            return {"ok": False, "error": "Encodage audio invalide"}
+
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".wav", prefix="affinity_voice_")
+        try:
+            with os.fdopen(tmp_fd, "wb") as f:
+                f.write(raw_wav)
+
+            return recognize_wav_with_windows_worker(tmp_path, choices_list or [])
+        finally:
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+
     def do_DELETE(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -4527,6 +4653,135 @@ def backup_local_db():
     except Exception as err:
         print(f"[BACKUP] Erreur sauvegarde automatique : {err}")
         return None
+
+_VOICE_WORKER_LOCK = threading.Lock()
+_VOICE_WORKER_PROC = None
+
+_VOICE_PS_SCRIPT = r'''
+Add-Type -AssemblyName System.Speech
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$culture = New-Object System.Globalization.CultureInfo("fr-FR")
+
+while ($true) {
+    $line = [Console]::In.ReadLine()
+    if ($null -eq $line) { break }
+    if ([string]::IsNullOrWhiteSpace($line)) { continue }
+    try {
+        $req = $line | ConvertFrom-Json
+        $wavPath = $req.wav
+        $choicesArr = @()
+        if ($req.choices) {
+            foreach ($c in $req.choices) {
+                $s = [string]$c
+                if (-not [string]::IsNullOrWhiteSpace($s)) { $choicesArr += $s.Trim() }
+            }
+        }
+        if ($choicesArr.Count -eq 0) {
+            $choicesArr = @("oui", "non", "un", "deux", "trois", "quatre", "cinq", "six")
+        }
+
+        $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($culture)
+        $rec.InitialSilenceTimeout = [TimeSpan]::FromSeconds(0)
+        $rec.BabbleTimeout = [TimeSpan]::FromSeconds(0)
+        $rec.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(350)
+        $rec.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(450)
+        $rec.MaxAlternates = 4
+
+        $choices = New-Object System.Speech.Recognition.Choices($choicesArr)
+        $gb = New-Object System.Speech.Recognition.GrammarBuilder($choices)
+        $gb.Culture = $culture
+        $grammar = New-Object System.Speech.Recognition.Grammar($gb)
+        $rec.LoadGrammar($grammar)
+        $rec.SetInputToWaveFile($wavPath)
+        $result = $rec.Recognize()
+        $rec.Dispose()
+
+        if ($result -and $result.Confidence -ge 0.14) {
+            $alts = @()
+            foreach ($alt in $result.Alternates) {
+                if ($alt.Text -and ($alts -notcontains $alt.Text)) {
+                    $alts += $alt.Text
+                }
+            }
+            if ($alts.Count -eq 0) { $alts = @($result.Text) }
+            $out = @{ ok = $true; text = $result.Text; alternatives = $alts; confidence = [Math]::Round($result.Confidence, 3); source = "grammar" } | ConvertTo-Json -Compress
+            [Console]::Out.WriteLine($out)
+        } else {
+            # Deuxième passe libre (DictationGrammar) si l'utilisateur a prononcé une phrase libre
+            $recFree = New-Object System.Speech.Recognition.SpeechRecognitionEngine($culture)
+            $recFree.MaxAlternates = 3
+            $dictGrammar = New-Object System.Speech.Recognition.DictationGrammar
+            $recFree.LoadGrammar($dictGrammar)
+            $recFree.SetInputToWaveFile($wavPath)
+            $resFree = $recFree.Recognize()
+            $recFree.Dispose()
+
+            if ($resFree -and -not [string]::IsNullOrWhiteSpace($resFree.Text)) {
+                $altsFree = @()
+                foreach ($alt in $resFree.Alternates) {
+                    if ($alt.Text -and ($altsFree -notcontains $alt.Text)) {
+                        $altsFree += $alt.Text
+                    }
+                }
+                if ($altsFree.Count -eq 0) { $altsFree = @($resFree.Text) }
+                $out = @{ ok = $true; text = $resFree.Text; alternatives = $altsFree; confidence = [Math]::Round($resFree.Confidence, 3); source = "dictation" } | ConvertTo-Json -Compress
+                [Console]::Out.WriteLine($out)
+            } else {
+                $out = @{ ok = $true; text = ""; alternatives = @(); confidence = 0; source = "none" } | ConvertTo-Json -Compress
+                [Console]::Out.WriteLine($out)
+            }
+        }
+        [Console]::Out.Flush()
+    } catch {
+        $errObj = @{ ok = $false; text = ""; alternatives = @(); error = $_.Exception.Message } | ConvertTo-Json -Compress
+        [Console]::Out.WriteLine($errObj)
+        [Console]::Out.Flush()
+    }
+}
+'''
+
+def _ensure_voice_worker():
+    global _VOICE_WORKER_PROC
+    if _VOICE_WORKER_PROC is not None and _VOICE_WORKER_PROC.poll() is None:
+        return _VOICE_WORKER_PROC
+    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    encoded_cmd = base64.b64encode(_VOICE_PS_SCRIPT.encode("utf-16le")).decode("ascii")
+    _VOICE_WORKER_PROC = subprocess.Popen(
+        ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded_cmd],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        bufsize=1,
+        creationflags=creation_flags
+    )
+    return _VOICE_WORKER_PROC
+
+def recognize_wav_with_windows_worker(wav_path, choices_list):
+    with _VOICE_WORKER_LOCK:
+        for attempt in range(2):
+            try:
+                proc = _ensure_voice_worker()
+                payload = json.dumps({"wav": wav_path, "choices": choices_list}, ensure_ascii=False)
+                proc.stdin.write(payload + "\n")
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+                if not line:
+                    raise RuntimeError("Worker vocal fermé")
+                return json.loads(line.strip())
+            except Exception as err:
+                global _VOICE_WORKER_PROC
+                try:
+                    if _VOICE_WORKER_PROC:
+                        _VOICE_WORKER_PROC.kill()
+                except Exception:
+                    pass
+                _VOICE_WORKER_PROC = None
+                if attempt == 1:
+                    return {"ok": False, "text": "", "error": str(err)}
+    return {"ok": False, "text": "", "error": "Échec reconnaissance vocale"}
 
 class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     daemon_threads = True
