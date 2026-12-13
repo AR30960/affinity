@@ -1338,6 +1338,9 @@ function initEventListeners() {
       ? document.getElementById('editQSujetCustom').value.trim()
       : (sjSel ? sjSel.value : document.getElementById('editQSujet').value.trim());
 
+    const nQuestLieVal = parseInt(document.getElementById('editQNQuestLie')?.value || 0, 10);
+    const parentQObj = nQuestLieVal > 0 ? (state.questions || []).find(pq => Number(pq.id) === Number(nQuestLieVal)) : null;
+
     const qData = {
       thematique: thVal || (classeVal === 8 ? 'Identité' : 'Divers'),
       sujet: sjVal || (classeVal === 8 ? 'Identité' : 'Général'),
@@ -1345,7 +1348,8 @@ function initEventListeners() {
       type: typeVal,
       cible: parseInt(document.getElementById('editQCible').value, 10),
       texte: document.getElementById('editQTexte').value.trim(),
-      n_quest_lie: parseInt(document.getElementById('editQNQuestLie')?.value || 0, 10),
+      n_quest_lie: nQuestLieVal,
+      pack_id: parentQObj ? parentQObj.pack_id : undefined,
       config_reponses: configReponses
     };
 
@@ -8114,8 +8118,9 @@ function updateEditQParentUi(currentQid = null, hasAttachedChildren = false) {
   if (searchWrap) searchWrap.style.display = 'block';
   if (parentId > 0 && parentId !== currentQid) {
     const parentObj = (state.questions || []).find(p => Number(p.id) === Number(parentId));
+    const packTxt = parentObj ? (parentObj.pack_nom || `Jeu ${parentObj.pack_id || 1}`) : '';
     if (statusEl) {
-      statusEl.innerHTML = `<span style="color:#34d399;">↳ Actuellement attachée à <strong>#${parentId}</strong> : ${escapeHtml(parentObj ? parentObj.texte : '')}</span>`;
+      statusEl.innerHTML = `<span style="color:#34d399;">↳ Attachée à <strong>#${parentId}</strong> (${escapeHtml(packTxt)}) : ${escapeHtml(parentObj ? parentObj.texte : '')}</span>`;
     }
     if (btnDetach) btnDetach.style.display = 'inline-flex';
   } else {

@@ -729,6 +729,19 @@ def init_db():
         c.execute("ALTER TABLE questions ADD COLUMN n_quest_lie INTEGER DEFAULT 0")
         conn.commit()
 
+    # Cohérence hiérarchique : toute question attachée doit appartenir au même jeu (pack_id) que sa question parente
+    c.execute("""
+        UPDATE questions
+        SET pack_id = (SELECT p.pack_id FROM questions p WHERE p.id = questions.n_quest_lie)
+        WHERE n_quest_lie > 0
+          AND n_quest_lie != id
+          AND EXISTS (
+              SELECT 1 FROM questions p
+              WHERE p.id = questions.n_quest_lie AND p.pack_id != questions.pack_id
+          )
+    """)
+    conn.commit()
+
     # Amorçage des questions de classe 8 (Identité) sans sujets fictifs (Thematique=Identite, Sujet=Identite)
     c.execute("SELECT count(*) as nb FROM questions WHERE classe = 8")
     if c.fetchone()["nb"] == 0:
@@ -3909,7 +3922,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     conn.close()
                     return self._send_json({"error": "Cette question possède déjà des questions attachées : détachez-les d'abord avant de la rattacher à une autre question."}, 400)
 
-                c.execute("SELECT id, texte, classe, n_quest_lie FROM questions WHERE id = ?", (parent_id,))
+                c.execute("SELECT id, texte, classe, n_quest_lie, pack_id FROM questions WHERE id = ?", (parent_id,))
                 parent_q = c.fetchone()
                 if not parent_q:
                     conn.close()
@@ -3920,12 +3933,15 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if parent_q["n_quest_lie"] and parent_q["n_quest_lie"] != 0 and parent_q["n_quest_lie"] != parent_id:
                     conn.close()
                     return self._send_json({"error": "Vous ne pouvez rattacher qu'à une question principale (et non à une question déjà attachée)."}, 400)
-
-            c.execute("UPDATE questions SET n_quest_lie = ? WHERE id = ?", (parent_id, qid))
+                target_pack_id = parent_q["pack_id"]
+                c.execute("UPDATE questions SET n_quest_lie = ?, pack_id = ? WHERE id = ?", (parent_id, target_pack_id, qid))
+            else:
+                target_pack_id = None
+                c.execute("UPDATE questions SET n_quest_lie = 0 WHERE id = ?", (qid,))
             conn.commit()
             conn.close()
-            msg = f"Question #{qid} rattachée à la question #{parent_id}." if parent_id > 0 else f"Question #{qid} détachée (redevenue question principale)."
-            return self._send_json({"success": True, "id": qid, "n_quest_lie": parent_id, "message": msg})
+            msg = f"Question #{qid} rattachée à la question #{parent_id} (même Jeu #{target_pack_id})." if parent_id > 0 else f"Question #{qid} détachée (redevenue question principale)."
+            return self._send_json({"success": True, "id": qid, "n_quest_lie": parent_id, "pack_id": target_pack_id, "message": msg})
 
         # Modification d'une question existante (POST fallback)
         elif path.startswith("/api/questions/") and len(path.split("/")) == 4:
@@ -3939,7 +3955,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if c.fetchone()[0] > 0:
                     conn.close()
                     return self._send_json({"error": "Cette question possède déjà des questions attachées et ne peut pas être rattachée à une autre question."}, 400)
-                c.execute("SELECT id, n_quest_lie FROM questions WHERE id = ?", (n_quest_lie,))
+                c.execute("SELECT id, n_quest_lie, pack_id FROM questions WHERE id = ?", (n_quest_lie,))
                 pq = c.fetchone()
                 if not pq:
                     conn.close()
@@ -3947,26 +3963,58 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-            c.execute("""
-                UPDATE questions SET
-                    thematique = ?,
-                    sujet = ?,
-                    classe = ?,
-                    type = ?,
-                    cible = ?,
-                    texte = ?,
-                    n_quest_lie = ?
-                WHERE id = ?
-            """, (
-                data.get("thematique", "").strip(),
-                data.get("sujet", "").strip(),
-                int(data.get("classe", 1)),
-                data.get("type", "MULTI"),
-                int(data.get("cible", 0)),
-                data.get("texte", "").strip(),
-                n_quest_lie,
-                qid
-            ))
+                forced_pack_id = pq["pack_id"]
+            else:
+                forced_pack_id = data.get("pack_id")
+
+            if forced_pack_id is not None:
+                c.execute("""
+                    INSERT OR IGNORE INTO questions (id) VALUES (-999999)
+                """)
+                c.execute("DELETE FROM questions WHERE id = -999999")
+                c.execute("""
+                    UPDATE questions SET
+                        thematique = ?,
+                        sujet = ?,
+                        classe = ?,
+                        type = ?,
+                        cible = ?,
+                        texte = ?,
+                        n_quest_lie = ?,
+                        pack_id = ?
+                    WHERE id = ?
+                """, (
+                    data.get("thematique", "").strip(),
+                    data.get("sujet", "").strip(),
+                    int(data.get("classe", 1)),
+                    data.get("type", "MULTI"),
+                    int(data.get("cible", 0)),
+                    data.get("texte", "").strip(),
+                    n_quest_lie,
+                    int(forced_pack_id),
+                    qid
+                ))
+            else:
+                c.execute("""
+                    UPDATE questions SET
+                        thematique = ?,
+                        sujet = ?,
+                        classe = ?,
+                        type = ?,
+                        cible = ?,
+                        texte = ?,
+                        n_quest_lie = ?
+                    WHERE id = ?
+                """, (
+                    data.get("thematique", "").strip(),
+                    data.get("sujet", "").strip(),
+                    int(data.get("classe", 1)),
+                    data.get("type", "MULTI"),
+                    int(data.get("cible", 0)),
+                    data.get("texte", "").strip(),
+                    n_quest_lie,
+                    qid
+                ))
             conn.commit()
             conn.close()
             return self._send_json({"success": True, "message": "Question modifiée avec succès."})
@@ -3981,8 +4029,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if type_val == "MULTI":
                 type_val = "M"
             n_quest_lie = int(data.get("n_quest_lie", 0))
+            pack_id_val = data.get("pack_id", 1)
             if n_quest_lie > 0:
-                c.execute("SELECT id, n_quest_lie FROM questions WHERE id = ?", (n_quest_lie,))
+                c.execute("SELECT id, n_quest_lie, pack_id FROM questions WHERE id = ?", (n_quest_lie,))
                 pq = c.fetchone()
                 if not pq:
                     conn.close()
@@ -3990,12 +4039,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
+                pack_id_val = pq["pack_id"]
 
             c.execute("""
                 INSERT INTO questions (pack_id, cible, classe, thematique, sujet, type, texte, config_reponses, n_quest_lie)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
-                data.get("pack_id", 1),
+                pack_id_val,
                 int(data.get("cible", 0)),
                 classe_val,
                 data.get("thematique", "Identité" if classe_val == 8 else "").strip(),
@@ -4581,8 +4631,16 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if type_val == "MULTI":
                 type_val = "M"
             n_quest_lie = int(data.get("n_quest_lie", 0))
+            forced_put_pack = None
+            if n_quest_lie == qid:
+                conn.close()
+                return self._send_json({"error": "Une question ne peut pas être rattachée à elle-même."}, 400)
             if n_quest_lie > 0:
-                c.execute("SELECT id, n_quest_lie FROM questions WHERE id = ?", (n_quest_lie,))
+                c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ?", (qid, qid))
+                if c.fetchone()[0] > 0:
+                    conn.close()
+                    return self._send_json({"error": "Cette question possède déjà des questions attachées et ne peut pas être rattachée à une autre question."}, 400)
+                c.execute("SELECT id, n_quest_lie, pack_id FROM questions WHERE id = ?", (n_quest_lie,))
                 pq = c.fetchone()
                 if not pq:
                     conn.close()
@@ -4590,29 +4648,60 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
+                forced_put_pack = pq["pack_id"]
+            elif data.get("pack_id") is not None:
+                forced_put_pack = int(data.get("pack_id"))
 
-            c.execute("""
-                UPDATE questions SET
-                    thematique = ?,
-                    sujet = ?,
-                    classe = ?,
-                    type = ?,
-                    cible = ?,
-                    texte = ?,
-                    config_reponses = ?,
-                    n_quest_lie = ?
-                WHERE id = ?
-            """, (
-                data.get("thematique", "Identité" if classe_val == 8 else "").strip(),
-                data.get("sujet", "Identité" if classe_val == 8 else "").strip(),
-                classe_val,
-                type_val,
-                int(data.get("cible", 0)),
-                data.get("texte", "").strip(),
-                cfg_str,
-                n_quest_lie,
-                qid
-            ))
+            if forced_put_pack is not None:
+                c.execute("""
+                    UPDATE questions SET
+                        thematique = ?,
+                        sujet = ?,
+                        classe = ?,
+                        type = ?,
+                        cible = ?,
+                        texte = ?,
+                        config_reponses = ?,
+                        n_quest_lie = ?,
+                        pack_id = ?
+                    WHERE id = ?
+                """, (
+                    data.get("thematique", "Identité" if classe_val == 8 else "").strip(),
+                    data.get("sujet", "Identité" if classe_val == 8 else "").strip(),
+                    classe_val,
+                    type_val,
+                    int(data.get("cible", 0)),
+                    data.get("texte", "").strip(),
+                    cfg_str,
+                    n_quest_lie,
+                    forced_put_pack,
+                    qid
+                ))
+                if n_quest_lie == 0:
+                    c.execute("UPDATE questions SET pack_id = ? WHERE n_quest_lie = ? AND id != ?", (forced_put_pack, qid, qid))
+            else:
+                c.execute("""
+                    UPDATE questions SET
+                        thematique = ?,
+                        sujet = ?,
+                        classe = ?,
+                        type = ?,
+                        cible = ?,
+                        texte = ?,
+                        config_reponses = ?,
+                        n_quest_lie = ?
+                    WHERE id = ?
+                """, (
+                    data.get("thematique", "Identité" if classe_val == 8 else "").strip(),
+                    data.get("sujet", "Identité" if classe_val == 8 else "").strip(),
+                    classe_val,
+                    type_val,
+                    int(data.get("cible", 0)),
+                    data.get("texte", "").strip(),
+                    cfg_str,
+                    n_quest_lie,
+                    qid
+                ))
             conn.commit()
             conn.close()
             return self._send_json({"success": True, "message": "Question modifiée avec succès."})
