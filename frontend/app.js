@@ -1283,6 +1283,7 @@ function initEventListeners() {
   document.getElementById('bankFilterClasse')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('bankFilterSujet')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('bankFilterCible')?.addEventListener('change', () => renderQuestionsTable());
+  document.getElementById('bankFilterHierarchie')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('btnResetBankFilters')?.addEventListener('click', resetBankFilters);
 
   // Filtres arbitrage (Jeu 3 / Propositions en attente)
@@ -7612,7 +7613,7 @@ function toggleBankSubquestions(mainQId) {
 }
 window.toggleBankSubquestions = toggleBankSubquestions;
 
-// Carte sous-question dans le deck de la banque
+// Carte sous-question (question attachée) dans le deck de la banque
 function renderBankSubCard(sq) {
   const classeLabels = {
     0: '0 - Non définies', 1: '1 - Standards', 2: '2 - Personnelles', 3: '3 - Intimes',
@@ -7636,6 +7637,13 @@ function renderBankSubCard(sq) {
         ? '<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">Homme (1)</span>'
         : '<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;">Femme (2)</span>');
 
+  const parentObj = (state.questions || []).find(p => p.id === sq.n_quest_lie);
+  const rawParentTxt = (parentObj && parentObj.texte) || sq.parent_texte || '';
+  const shortParent = rawParentTxt.length > 42 ? `${rawParentTxt.slice(0, 42)}…` : rawParentTxt;
+  const attachedBadgeHtml = sq.n_quest_lie && sq.n_quest_lie !== sq.id
+    ? `<span class="badge-tag subquestion-tag" title="Question attachée à #${sq.n_quest_lie} : ${escapeHtml(rawParentTxt)}">↳ Attachée à #${sq.n_quest_lie}${shortParent ? ' • ' + escapeHtml(shortParent) : ''}</span>`
+    : '';
+
   return `
     <div class="question-card is-subquestion" id="bank-qcard-${sq.id}">
       <div class="q-card-header">
@@ -7645,9 +7653,13 @@ function renderBankSubCard(sq) {
           <span class="badge-tag classe">${classeLabels[sq.classe] || `Classe ${sq.classe}`}</span>
           ${typeBadgeHtml}
           ${cibleBadgeHtml}
+          ${attachedBadgeHtml}
         </div>
-        <div>
+        <div style="display: flex; align-items: center; gap: 6px;">
           ${isCurrentAdmin() ? `
+            <button class="btn btn-sm btn-outline" onclick="openAttachQuestionModal(${sq.id})" title="Changer la question parente ou détacher cette question" style="color: #c084fc; border-color: rgba(168,85,247,0.4); font-size: 11.5px; padding: 4px 9px;">
+              🔗 Rattacher / Détacher
+            </button>
             <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${sq.id})" title="Modifier cette question attachée" style="font-size: 11.5px; padding: 4px 9px;">
               ✏️ Modifier
             </button>
@@ -7667,12 +7679,13 @@ function renderBankDeck() {
   if (!deck) return;
 
   try {
-    // 5 Filtres sur une seule ligne : Jeu -> Thématique -> Classes -> Sujets -> Cible
+    // 6 Filtres sur une seule ligne : Jeu -> Thématique -> Classes -> Sujets -> Cible -> Hiérarchie
     const filterPack = document.getElementById('bankFilterPack')?.value || 'ALL';
     const filterThema = document.getElementById('bankFilterThematique')?.value || 'ALL';
     const filterClasse = document.getElementById('bankFilterClasse')?.value || 'ALL';
     const filterSujet = document.getElementById('bankFilterSujet')?.value || 'ALL';
     const filterCible = document.getElementById('bankFilterCible')?.value || 'ALL';
+    const filterHier = document.getElementById('bankFilterHierarchie')?.value || 'ALL';
 
     const questionsList = Array.isArray(state.questions) ? state.questions : [];
 
@@ -7687,6 +7700,10 @@ function renderBankDeck() {
       if (filterSujet !== 'ALL' && String(q.sujet) !== String(filterSujet)) return false;
       // 4. Cible
       if (filterCible !== 'ALL' && String(q.cible) !== String(filterCible)) return false;
+      // 5. Hiérarchie (Questions principales vs Questions attachées)
+      const isAttachedSub = Boolean(q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
+      if (filterHier === 'MAIN' && isAttachedSub) return false;
+      if (filterHier === 'SUB' && !isAttachedSub) return false;
 
       return true;
     });
@@ -7711,18 +7728,26 @@ function renderBankDeck() {
       4: '4 - Privées', 5: '5 - A caractère sexuel', 8: '8 - Identité', 9: '9 - Amorales / Interdits'
     };
 
-    // Séparation des questions principales et des sous-questions
+    // Séparation des questions principales et des questions attachées
     const mainQuestions = filtered.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || q.classe === 8);
     const subQuestions = filtered.filter(q => q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
 
     const renderedSubIds = new Set();
     let deckHtml = '';
 
+    if (filterHier === 'SUB') {
+      deckHtml = subQuestions.map(sq => renderBankSubCard(sq)).join('');
+      deck.innerHTML = deckHtml;
+      return;
+    }
+
     mainQuestions.forEach(mainQ => {
-      // Questions attachées à cette question mère
+      // Questions attachées à cette question principale (sur toute la banque, comme pour le Jeu 1)
       const attachedSubs = subQuestions.filter(sq => sq.n_quest_lie === mainQ.id);
-      const totalAttachedSubs = questionsList.filter(sq => sq.n_quest_lie === mainQ.id && sq.classe !== 8);
-      const subsToDisplay = attachedSubs.length > 0 ? attachedSubs : (filterClasse === 'ALL' && filterCible === 'ALL' ? totalAttachedSubs : []);
+      const totalAttachedSubs = questionsList.filter(sq => sq.n_quest_lie === mainQ.id && sq.classe !== 8 && sq.id !== mainQ.id);
+      const subsToDisplay = (filterHier === 'MAIN')
+        ? []
+        : (attachedSubs.length > 0 ? attachedSubs : (filterClasse === 'ALL' && filterCible === 'ALL' ? totalAttachedSubs : []));
 
       subsToDisplay.forEach(sq => renderedSubIds.add(sq.id));
 
@@ -7744,6 +7769,11 @@ function renderBankDeck() {
             : '<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;">Femme (2)</span>');
 
       const hasSubs = (subsToDisplay.length > 0);
+      const totalChildrenCount = totalAttachedSubs.length;
+      const canAttachAsSub = (!hasSubs && totalChildrenCount === 0 && Number(mainQ.classe) !== 8 && Number(mainQ.id) !== 0);
+      const parentCountBadge = totalChildrenCount > 0
+        ? `<span class="badge-tag parent-tag" title="Question principale regroupant ${totalChildrenCount} question(s) attachée(s)">📂 Question principale (${totalChildrenCount})</span>`
+        : '';
 
       deckHtml += `
         <div class="question-card" id="bank-qcard-${mainQ.id}">
@@ -7754,20 +7784,28 @@ function renderBankDeck() {
               <span class="badge-tag classe">${classeLabels[mainQ.classe] || `Classe ${mainQ.classe}`}</span>
               ${typeBadgeHtml}
               ${cibleBadgeHtml}
+              ${parentCountBadge}
             </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               ${isCurrentAdmin() ? `
                 ${hasSubs ? `
                   <button class="btn btn-sm btn-outline btn-toggle-subs" onclick="toggleBankSubquestions(${mainQ.id})" id="btn-toggle-subs-${mainQ.id}" title="Afficher ou masquer les questions attachées" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); font-size: 12px; font-weight: 600; padding: 5px 11px; display: inline-flex; align-items: center; gap: 5px;">
                     <span style="font-weight:bold; font-size:14px;">▼</span> Questions attachées (${subsToDisplay.length})
                   </button>
-                  <button class="btn btn-sm btn-outline" onclick="openAddAttachedQuestionModal(${mainQ.id})" title="Ajouter une question attachée à cette question" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); font-size: 12px; font-weight: 600; padding: 5px 10px; display: inline-flex; align-items: center; gap: 3px;">
+                  <button class="btn btn-sm btn-outline" onclick="openAddAttachedQuestionModal(${mainQ.id})" title="Créer une nouvelle question attachée à cette question" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); font-size: 12px; font-weight: 600; padding: 5px 10px; display: inline-flex; align-items: center; gap: 3px;">
                     <span>+</span>
                   </button>
                 ` : `
-                  <button class="btn btn-sm btn-outline" onclick="openAddAttachedQuestionModal(${mainQ.id})" title="Créer une question attachée" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); font-size: 12px; font-weight: 600; padding: 5px 11px; display: inline-flex; align-items: center; gap: 4px;">
-                    <span style="font-weight:bold; font-size:14px;">+</span> Question attachée
-                  </button>
+                  ${canAttachAsSub ? `
+                    <button class="btn btn-sm btn-outline" onclick="openAttachQuestionModal(${mainQ.id})" title="Attacher cette question principale à une autre question existante (rechercher par les premières lettres)" style="color: #c084fc; border-color: rgba(168,85,247,0.45); font-size: 12px; font-weight: 600; padding: 5px 10px; display: inline-flex; align-items: center; gap: 4px;">
+                      <span>🔗</span> Rattacher à...
+                    </button>
+                  ` : ''}
+                  ${Number(mainQ.classe) !== 8 && Number(mainQ.id) !== 0 ? `
+                    <button class="btn btn-sm btn-outline" onclick="openAddAttachedQuestionModal(${mainQ.id})" title="Créer une question attachée à cette question" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); font-size: 12px; font-weight: 600; padding: 5px 11px; display: inline-flex; align-items: center; gap: 4px;">
+                      <span style="font-weight:bold; font-size:14px;">+</span> Question attachée
+                    </button>
+                  ` : ''}
                 `}
                 <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${mainQ.id})" title="Modifier cette question" style="font-size: 12px; padding: 5px 10px;">
                   ✏️ Modifier
@@ -7836,9 +7874,309 @@ function resetBankFilters() {
   if (sujetSel) sujetSel.value = 'ALL';
   const cibleSel = document.getElementById('bankFilterCible');
   if (cibleSel) cibleSel.value = 'ALL';
+  const hierSel = document.getElementById('bankFilterHierarchie');
+  if (hierSel) hierSel.value = 'ALL';
   renderBankDeck();
 }
 window.resetBankFilters = resetBankFilters;
+
+// ==========================================================================
+// RATTACHEMENT D'UNE QUESTION PRINCIPALE EXISTANTE À UNE AUTRE QUESTION
+// (RECHERCHE PAR SAISIE DES PREMIÈRES LETTRES)
+// ==========================================================================
+
+let attachModalState = {
+  sourceQid: null,
+  selectedParentId: 0
+};
+
+function normalizeQuestionSearchStr(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function searchCandidateParentQuestions(query, excludeQid = null, limit = 30) {
+  const normQuery = normalizeQuestionSearchStr(query);
+  const rawList = Array.isArray(state.questions) ? state.questions : [];
+  const candidates = rawList.filter(q => {
+    if (!q || q.id === 0) return false;
+    if (excludeQid !== null && Number(q.id) === Number(excludeQid)) return false;
+    if (Number(q.classe) === 8 || q.type === 'P' || q.type === 'T') return false;
+    // Seules les questions principales autonomes peuvent recevoir une question attachée
+    if (q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id) return false;
+    return true;
+  });
+
+  if (!normQuery) {
+    return candidates.slice(0, limit);
+  }
+
+  const queryCleanId = normQuery.replace(/^#/, '');
+  const scored = [];
+  candidates.forEach(q => {
+    const normText = normalizeQuestionSearchStr(q.texte);
+    const normMeta = normalizeQuestionSearchStr(`${q.thematique || ''} ${q.sujet || ''}`);
+    const idStr = String(q.id);
+    let rank = 999;
+
+    if (normText.startsWith(normQuery)) {
+      rank = 1; // Priorité absolue : commence exactement par les lettres saisies
+    } else if (normText.includes(` ${normQuery}`) || normText.includes(`'${normQuery}`) || normText.includes(`-${normQuery}`)) {
+      rank = 2; // Mot commençant par les lettres saisies
+    } else if (idStr.startsWith(queryCleanId) && /^\d+$/.test(queryCleanId)) {
+      rank = 2;
+    } else if (normText.includes(normQuery)) {
+      rank = 3; // Contient la suite de lettres dans l'intitulé
+    } else if (normMeta.includes(normQuery)) {
+      rank = 4; // Correspondance sur thématique / sujet
+    }
+
+    if (rank < 999) {
+      scored.push({ q, rank });
+    }
+  });
+
+  scored.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    return (a.q.texte || '').localeCompare(b.q.texte || '');
+  });
+
+  return scored.slice(0, limit).map(s => s.q);
+}
+
+function highlightPrefixMatchHtml(text, query) {
+  const safeText = escapeHtml(text || '');
+  const rawQuery = String(query || '').trim();
+  if (!rawQuery) return safeText;
+  const escapedRe = rawQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  try {
+    const re = new RegExp(`(${escapedRe})`, 'gi');
+    return safeText.replace(re, '<span class="parent-match-hl">$1</span>');
+  } catch (e) {
+    return safeText;
+  }
+}
+
+function openAttachQuestionModal(qid) {
+  const q = (state.questions || []).find(item => Number(item.id) === Number(qid));
+  if (!q) return;
+
+  const hasChildren = (state.questions || []).some(sq => Number(sq.n_quest_lie) === Number(qid) && Number(sq.id) !== Number(qid));
+  if (hasChildren) {
+    showToast('⚠️ Cette question possède déjà des questions attachées : détachez-les d’abord.');
+    return;
+  }
+
+  attachModalState.sourceQid = q.id;
+  attachModalState.selectedParentId = (q.n_quest_lie && q.n_quest_lie !== q.id) ? q.n_quest_lie : 0;
+
+  document.getElementById('attachModalQBadge').textContent = `#${q.id}`;
+  document.getElementById('attachModalSourceText').textContent = q.texte || `Question #${q.id}`;
+
+  const curInfo = document.getElementById('attachModalCurrentInfo');
+  const btnDetach = document.getElementById('btnConfirmDetachParent');
+  const btnConfirm = document.getElementById('btnConfirmAttachParent');
+  const selBadge = document.getElementById('attachParentSelectedBadge');
+
+  if (attachModalState.selectedParentId > 0) {
+    const curParent = (state.questions || []).find(p => Number(p.id) === Number(attachModalState.selectedParentId));
+    if (curInfo) {
+      curInfo.style.display = 'block';
+      curInfo.innerHTML = `Actuellement attachée à <strong>#${attachModalState.selectedParentId}</strong> : ${escapeHtml(curParent ? curParent.texte : '')}`;
+    }
+    if (btnDetach) btnDetach.style.display = 'inline-flex';
+    if (selBadge) {
+      selBadge.style.display = 'inline-flex';
+      selBadge.textContent = `Cible actuelle : #${attachModalState.selectedParentId}`;
+    }
+    if (btnConfirm) btnConfirm.disabled = false;
+  } else {
+    if (curInfo) curInfo.style.display = 'none';
+    if (btnDetach) btnDetach.style.display = 'none';
+    if (selBadge) selBadge.style.display = 'none';
+    if (btnConfirm) btnConfirm.disabled = true;
+  }
+
+  const searchInp = document.getElementById('attachParentSearchInput');
+  if (searchInp) searchInp.value = '';
+
+  filterAttachParentModalList();
+  document.getElementById('modalAttachQuestionParent').style.display = 'flex';
+  if (searchInp) setTimeout(() => searchInp.focus(), 50);
+}
+window.openAttachQuestionModal = openAttachQuestionModal;
+
+function filterAttachParentModalList() {
+  const listEl = document.getElementById('attachParentResultsList');
+  const countEl = document.getElementById('attachParentResultsCount');
+  const searchInp = document.getElementById('attachParentSearchInput');
+  if (!listEl) return;
+
+  const query = searchInp ? searchInp.value : '';
+  const matches = searchCandidateParentQuestions(query, attachModalState.sourceQid, 35);
+
+  if (countEl) {
+    countEl.textContent = query.trim()
+      ? `${matches.length} question(s) principale(s) trouvée(s) pour « ${query.trim()} »`
+      : `Saisissez les premières lettres ci-dessus (${matches.length} premières questions principales affichées)`;
+  }
+
+  if (matches.length === 0) {
+    listEl.innerHTML = `<div style="padding: 14px; text-align: center; color: var(--text-dim); font-size: 12.5px;">Aucune question principale trouvée pour « ${escapeHtml(query)} ».</div>`;
+    return;
+  }
+
+  listEl.innerHTML = matches.map(p => {
+    const isSel = Number(attachModalState.selectedParentId) === Number(p.id);
+    return `
+      <button type="button" class="parent-result-item ${isSel ? 'selected' : ''}" onclick="selectAttachParentCandidate(${p.id})">
+        <div class="parent-result-meta">
+          <span class="badge-tag" style="font-size:10.5px; padding:1px 6px;">#${p.id}</span>
+          <span>🎮 ${escapeHtml(p.pack_nom || ('Jeu ' + (p.pack_id || 1)))}</span>
+          <span>&bull; ${escapeHtml(p.thematique || '')} &bull; ${escapeHtml(p.sujet || '')}</span>
+        </div>
+        <div class="parent-result-text">${highlightPrefixMatchHtml(p.texte || '', query)}</div>
+      </button>
+    `;
+  }).join('');
+}
+window.filterAttachParentModalList = filterAttachParentModalList;
+
+function selectAttachParentCandidate(parentId) {
+  attachModalState.selectedParentId = Number(parentId);
+  const selBadge = document.getElementById('attachParentSelectedBadge');
+  const btnConfirm = document.getElementById('btnConfirmAttachParent');
+  if (selBadge) {
+    selBadge.style.display = 'inline-flex';
+    selBadge.textContent = `Cible choisie : #${parentId}`;
+  }
+  if (btnConfirm) btnConfirm.disabled = false;
+  filterAttachParentModalList();
+}
+window.selectAttachParentCandidate = selectAttachParentCandidate;
+
+async function submitQuestionAttachment(qid, parentId) {
+  const res = await fetch(`${API_BASE}/api/questions/${qid}/attach`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ n_quest_lie: Number(parentId) || 0 })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Erreur lors du rattachement');
+  }
+  showToast(data.message || 'Rattachement mis à jour !');
+  closeModals();
+  await loadQuestions();
+  renderQuestionsTable();
+  renderQuestionsDeck();
+}
+
+async function confirmAttachQuestionToParent() {
+  if (!attachModalState.sourceQid || !attachModalState.selectedParentId) return;
+  try {
+    await submitQuestionAttachment(attachModalState.sourceQid, attachModalState.selectedParentId);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+window.confirmAttachQuestionToParent = confirmAttachQuestionToParent;
+
+async function detachQuestionFromModal() {
+  if (!attachModalState.sourceQid) return;
+  try {
+    await submitQuestionAttachment(attachModalState.sourceQid, 0);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+window.detachQuestionFromModal = detachQuestionFromModal;
+
+function updateEditQParentUi(currentQid = null, hasAttachedChildren = false) {
+  const hiddenLie = document.getElementById('editQNQuestLie');
+  const statusEl = document.getElementById('editQParentCurrentStatus');
+  const btnDetach = document.getElementById('btnEditQDetachParent');
+  const searchWrap = document.getElementById('editQParentSearchWrap');
+  const searchInp = document.getElementById('editQParentSearchInput');
+  const resultsEl = document.getElementById('editQParentResultsList');
+  const parentId = hiddenLie ? parseInt(hiddenLie.value || '0', 10) : 0;
+
+  if (hasAttachedChildren) {
+    if (statusEl) statusEl.innerHTML = `<span style="color:#38bdf8;">📂 Cette question est une <strong>question principale</strong> qui possède déjà des questions attachées.</span>`;
+    if (btnDetach) btnDetach.style.display = 'none';
+    if (searchWrap) searchWrap.style.display = 'none';
+    return;
+  }
+
+  if (searchWrap) searchWrap.style.display = 'block';
+  if (parentId > 0 && parentId !== currentQid) {
+    const parentObj = (state.questions || []).find(p => Number(p.id) === Number(parentId));
+    if (statusEl) {
+      statusEl.innerHTML = `<span style="color:#34d399;">↳ Actuellement attachée à <strong>#${parentId}</strong> : ${escapeHtml(parentObj ? parentObj.texte : '')}</span>`;
+    }
+    if (btnDetach) btnDetach.style.display = 'inline-flex';
+  } else {
+    if (statusEl) statusEl.textContent = 'Question principale autonome (aucun rattachement — vous pouvez la rattacher ci-dessous)';
+    if (btnDetach) btnDetach.style.display = 'none';
+  }
+  if (searchInp && !searchInp.value) {
+    if (resultsEl) resultsEl.style.display = 'none';
+  }
+}
+
+function onEditQParentSearchInput() {
+  const searchInp = document.getElementById('editQParentSearchInput');
+  const resultsEl = document.getElementById('editQParentResultsList');
+  const curIdRaw = document.getElementById('editQId')?.value;
+  const curId = curIdRaw ? parseInt(curIdRaw, 10) : null;
+  if (!resultsEl) return;
+
+  const query = searchInp ? searchInp.value : '';
+  const matches = searchCandidateParentQuestions(query, curId, 20);
+  resultsEl.style.display = 'flex';
+  if (matches.length === 0) {
+    resultsEl.innerHTML = `<div style="padding:10px; text-align:center; color:var(--text-dim); font-size:12px;">Aucune question principale trouvée pour « ${escapeHtml(query)} ».</div>`;
+    return;
+  }
+
+  const curLie = parseInt(document.getElementById('editQNQuestLie')?.value || '0', 10);
+  resultsEl.innerHTML = matches.map(p => `
+    <button type="button" class="parent-result-item ${curLie === p.id ? 'selected' : ''}" onclick="selectEditQParentCandidate(${p.id})">
+      <div class="parent-result-meta">
+        <span class="badge-tag" style="font-size:10px; padding:1px 5px;">#${p.id}</span>
+        <span>🎮 ${escapeHtml(p.pack_nom || ('Jeu ' + (p.pack_id || 1)))}</span>
+        <span>&bull; ${escapeHtml(p.thematique || '')}</span>
+      </div>
+      <div class="parent-result-text">${highlightPrefixMatchHtml(p.texte || '', query)}</div>
+    </button>
+  `).join('');
+}
+window.onEditQParentSearchInput = onEditQParentSearchInput;
+
+function selectEditQParentCandidate(parentId) {
+  const hiddenLie = document.getElementById('editQNQuestLie');
+  const resultsEl = document.getElementById('editQParentResultsList');
+  const searchInp = document.getElementById('editQParentSearchInput');
+  const curIdRaw = document.getElementById('editQId')?.value;
+  const curId = curIdRaw ? parseInt(curIdRaw, 10) : null;
+  if (hiddenLie) hiddenLie.value = String(parentId);
+  if (searchInp) searchInp.value = '';
+  if (resultsEl) resultsEl.style.display = 'none';
+  updateEditQParentUi(curId, false);
+}
+window.selectEditQParentCandidate = selectEditQParentCandidate;
+
+function detachEditQParent() {
+  const hiddenLie = document.getElementById('editQNQuestLie');
+  const curIdRaw = document.getElementById('editQId')?.value;
+  const curId = curIdRaw ? parseInt(curIdRaw, 10) : null;
+  if (hiddenLie) hiddenLie.value = '0';
+  updateEditQParentUi(curId, false);
+}
+window.detachEditQParent = detachEditQParent;
 
 function populateModalThematiques(selectedThema = 'Identité', selectedSujet = 'Identité') {
   const themaSel = document.getElementById('editQThematiqueSelect');
@@ -7962,6 +8300,9 @@ function openAddAttachedQuestionModal(parentQid) {
 
   const hiddenLie = document.getElementById('editQNQuestLie');
   if (hiddenLie) hiddenLie.value = String(parentQid);
+  const searchParentInp = document.getElementById('editQParentSearchInput');
+  if (searchParentInp) searchParentInp.value = '';
+  updateEditQParentUi(null, false);
 
   // Masquer la liste des questions attachées puisqu'on est en train d'en créer une
   const boxAttached = document.getElementById('boxEditQAttachedList');
@@ -7997,6 +8338,9 @@ function openAddQuestionModal() {
   // N_QUEST_LIE par défaut à 0 (question autonome)
   const hiddenLie = document.getElementById('editQNQuestLie');
   if (hiddenLie) hiddenLie.value = '0';
+  const searchParentInp = document.getElementById('editQParentSearchInput');
+  if (searchParentInp) searchParentInp.value = '';
+  updateEditQParentUi(null, false);
 
   // Masquer la liste des questions attachées en création
   const boxAttached = document.getElementById('boxEditQAttachedList');
@@ -8049,6 +8393,9 @@ function openEditQuestionModal(qid) {
   const btnAddAttached = document.getElementById('btnModalAddAttached');
 
   const attachedList = state.questions.filter(sq => sq.n_quest_lie === q.id && sq.classe !== 8 && sq.id !== q.id);
+  const searchParentInp = document.getElementById('editQParentSearchInput');
+  if (searchParentInp) searchParentInp.value = '';
+  updateEditQParentUi(q.id, attachedList.length > 0);
 
   if (boxAttached) {
     boxAttached.style.display = 'block';

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <div class="app-container">
@@ -1432,6 +1432,15 @@
               </select>
             </div>
 
+            <!-- 6. Niveau hiérarchique (Questions principales vs attachées) -->
+            <div class="bank-filter-item">
+              <select id="bankFilterHierarchie" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par rattachement (Questions principales / Questions attachées)">
+                <option value="ALL">Tous les niveaux</option>
+                <option value="MAIN">Questions principales</option>
+                <option value="SUB">Questions attachées</option>
+              </select>
+            </div>
+
             <!-- Réinitialisation rapide des filtres -->
             <button id="btnResetBankFilters" class="btn btn-outline btn-sm" onclick="resetBankFilters()" title="Réinitialiser les filtres" style="padding: 7px 11px; font-size: 12px; white-space: nowrap;">
               🔄 Effacer
@@ -2430,6 +2439,25 @@
 
         <input type="hidden" id="editQNQuestLie" value="0">
 
+        <!-- Panneau de rattachement : devenir une question attachée ou détacher -->
+        <div id="boxEditQParentAttach" class="parent-picker-box" style="margin-bottom: 14px;">
+          <div class="parent-picker-header">
+            <label style="font-size: 0.85rem; font-weight: 700; color: #c084fc; margin: 0; display: flex; align-items: center; gap: 6px;">
+              <span>🔗</span> Rattachement (Question attachée)
+            </label>
+            <button type="button" id="btnEditQDetachParent" class="btn btn-xs btn-outline" onclick="detachEditQParent()" style="display: none; font-size: 11px; padding: 2px 8px; color: #f87171; border-color: rgba(248,113,113,0.4);">
+              ✕ Détacher (revenir principale)
+            </button>
+          </div>
+          <div id="editQParentCurrentStatus" style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 8px;">
+            Question principale autonome
+          </div>
+          <div id="editQParentSearchWrap">
+            <input type="text" id="editQParentSearchInput" class="form-control parent-search-input" placeholder="Tapez les premières lettres de la question à laquelle la rattacher (ou #ID)..." oninput="onEditQParentSearchInput()" onfocus="onEditQParentSearchInput()" autocomplete="off">
+            <div id="editQParentResultsList" class="parent-results-list" style="display: none;"></div>
+          </div>
+        </div>
+
         <!-- Liste des questions attachées à cette question -->
         <div id="boxEditQAttachedList" style="display: none; background: rgba(56, 189, 248, 0.05); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
@@ -2568,6 +2596,51 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4B : RATTACHER UNE QUESTION EXISTANTE À UNE AUTRE QUESTION (RECHERCHE PAR PREMIÈRES LETTRES) -->
+  <div class="modal-backdrop" id="modalAttachQuestionParent" style="display:none;">
+    <div class="modal-window modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3><span>🔗</span> Rattacher à une question principale <span id="attachModalQBadge" class="badge-tag">#0</span></h3>
+          <p class="modal-desc">Transformez cette question en <strong>question attachée</strong> en recherchant la question cible par ses premières lettres.</p>
+        </div>
+        <button class="modal-close" onclick="closeModals()">&times;</button>
+      </div>
+
+      <div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.28); border-radius: 10px; padding: 12px 14px;">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #7dd3fc; margin-bottom: 4px;">Question à rattacher</div>
+          <div id="attachModalSourceText" style="font-size: 14px; font-weight: 600; color: #ffffff;">-</div>
+          <div id="attachModalCurrentInfo" style="font-size: 12px; color: var(--text-muted); margin-top: 6px; display: none;"></div>
+        </div>
+
+        <div class="parent-picker-box">
+          <div class="parent-picker-header" style="margin-bottom: 8px;">
+            <label for="attachParentSearchInput" style="font-size: 13px; font-weight: 700; color: var(--text-main); margin: 0;">
+              🔍 Question cible à laquelle rattacher :
+            </label>
+            <span id="attachParentSelectedBadge" class="badge-tag" style="display: none; background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid rgba(16,185,129,0.4);"></span>
+          </div>
+          <input type="text" id="attachParentSearchInput" class="form-control parent-search-input" placeholder="Saisissez les premières lettres de la question cible (ou son #ID)..." oninput="filterAttachParentModalList()" autocomplete="off">
+          <div id="attachParentResultsCount" style="font-size: 11.5px; color: var(--text-muted); margin: 6px 0 4px 0;"></div>
+          <div id="attachParentResultsList" class="parent-results-list" style="max-height: 290px;"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button type="button" id="btnConfirmDetachParent" class="btn btn-outline" onclick="detachQuestionFromModal()" style="display: none; color: #f87171; border-color: rgba(248,113,113,0.4);">
+          <span>🔓</span> Détacher (revenir principale)
+        </button>
+        <div style="display:flex; gap:10px; margin-left: auto;">
+          <button type="button" class="btn btn-outline" onclick="closeModals()">Annuler</button>
+          <button type="button" id="btnConfirmAttachParent" class="btn btn-primary" onclick="confirmAttachQuestionToParent()" disabled>
+            <span>🔗</span> Rattacher comme question attachée
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3812,6 +3885,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

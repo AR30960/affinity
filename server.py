@@ -3882,10 +3882,71 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "message": "Match discret calculé et enregistré avec succès."
             }, 201)
 
+        # Rattachement ou détachement d'une question existante à une autre question (n_quest_lie)
+        elif path.startswith("/api/questions/") and path.endswith("/attach"):
+            try:
+                qid = int(path.split("/")[3])
+                raw_parent = data.get("n_quest_lie", 0)
+                parent_id = int(raw_parent) if raw_parent not in (None, "", False) else 0
+            except (ValueError, IndexError):
+                conn.close()
+                return self._send_json({"error": "Identifiant de question invalide."}, 400)
+
+            c.execute("SELECT id, texte, classe, n_quest_lie FROM questions WHERE id = ?", (qid,))
+            target_q = c.fetchone()
+            if not target_q:
+                conn.close()
+                return self._send_json({"error": "Question introuvable."}, 404)
+
+            if parent_id > 0:
+                if parent_id == qid:
+                    conn.close()
+                    return self._send_json({"error": "Une question ne peut pas être rattachée à elle-même."}, 400)
+
+                c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ?", (qid, qid))
+                has_children = c.fetchone()[0] > 0
+                if has_children:
+                    conn.close()
+                    return self._send_json({"error": "Cette question possède déjà des questions attachées : détachez-les d'abord avant de la rattacher à une autre question."}, 400)
+
+                c.execute("SELECT id, texte, classe, n_quest_lie FROM questions WHERE id = ?", (parent_id,))
+                parent_q = c.fetchone()
+                if not parent_q:
+                    conn.close()
+                    return self._send_json({"error": "La question cible sélectionnée est introuvable."}, 404)
+                if parent_q["classe"] == 8 or target_q["classe"] == 8:
+                    conn.close()
+                    return self._send_json({"error": "Les questions de classe Identité (8) ne peuvent pas être rattachées comme sous-questions."}, 400)
+                if parent_q["n_quest_lie"] and parent_q["n_quest_lie"] != 0 and parent_q["n_quest_lie"] != parent_id:
+                    conn.close()
+                    return self._send_json({"error": "Vous ne pouvez rattacher qu'à une question principale (et non à une question déjà attachée)."}, 400)
+
+            c.execute("UPDATE questions SET n_quest_lie = ? WHERE id = ?", (parent_id, qid))
+            conn.commit()
+            conn.close()
+            msg = f"Question #{qid} rattachée à la question #{parent_id}." if parent_id > 0 else f"Question #{qid} détachée (redevenue question principale)."
+            return self._send_json({"success": True, "id": qid, "n_quest_lie": parent_id, "message": msg})
+
         # Modification d'une question existante (POST fallback)
         elif path.startswith("/api/questions/") and len(path.split("/")) == 4:
             qid = int(path.split("/")[3])
             n_quest_lie = int(data.get("n_quest_lie", 0))
+            if n_quest_lie == qid:
+                conn.close()
+                return self._send_json({"error": "Une question ne peut pas être rattachée à elle-même."}, 400)
+            if n_quest_lie > 0:
+                c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ?", (qid, qid))
+                if c.fetchone()[0] > 0:
+                    conn.close()
+                    return self._send_json({"error": "Cette question possède déjà des questions attachées et ne peut pas être rattachée à une autre question."}, 400)
+                c.execute("SELECT id, n_quest_lie FROM questions WHERE id = ?", (n_quest_lie,))
+                pq = c.fetchone()
+                if not pq:
+                    conn.close()
+                    return self._send_json({"error": "Question parente introuvable."}, 404)
+                if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
+                    conn.close()
+                    return self._send_json({"error": "La question cible doit être une question principale."}, 400)
             c.execute("""
                 UPDATE questions SET
                     thematique = ?,
@@ -3920,6 +3981,15 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if type_val == "MULTI":
                 type_val = "M"
             n_quest_lie = int(data.get("n_quest_lie", 0))
+            if n_quest_lie > 0:
+                c.execute("SELECT id, n_quest_lie FROM questions WHERE id = ?", (n_quest_lie,))
+                pq = c.fetchone()
+                if not pq:
+                    conn.close()
+                    return self._send_json({"error": "Question parente introuvable."}, 404)
+                if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
+                    conn.close()
+                    return self._send_json({"error": "La question cible doit être une question principale."}, 400)
 
             c.execute("""
                 INSERT INTO questions (pack_id, cible, classe, thematique, sujet, type, texte, config_reponses, n_quest_lie)
@@ -4511,6 +4581,15 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if type_val == "MULTI":
                 type_val = "M"
             n_quest_lie = int(data.get("n_quest_lie", 0))
+            if n_quest_lie > 0:
+                c.execute("SELECT id, n_quest_lie FROM questions WHERE id = ?", (n_quest_lie,))
+                pq = c.fetchone()
+                if not pq:
+                    conn.close()
+                    return self._send_json({"error": "Question parente introuvable."}, 404)
+                if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
+                    conn.close()
+                    return self._send_json({"error": "La question cible doit être une question principale."}, 400)
 
             c.execute("""
                 UPDATE questions SET
