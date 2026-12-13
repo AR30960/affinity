@@ -10482,6 +10482,7 @@ function syncClioOptionUi() {
     btnVoiceToggle.title = clioState.voiceEnabled ? "Couper le son de l'Assistant" : "Activer le son de l'Assistant";
   }
   populateClioVoicesDropdown();
+  syncClioAvatarWithVoice();
 }
 
 function onClioOptionToggle(checked) {
@@ -10543,6 +10544,7 @@ function onClioQuickAutoListenChange(checked) {
 function onClioVoiceSelectChange(voiceUri) {
   clioState.preferredVoiceURI = voiceUri || '';
   saveClioPreferences();
+  syncClioAvatarWithVoice();
   if (clioState.voiceEnabled && clioState.isOpen) {
     clioSpeakCurrentPrompt();
   }
@@ -11274,6 +11276,124 @@ function clioPrevStep() {
   }
 }
 
+const CLIO_MALE_VOICE_HINTS = [
+  'paul', 'henri', 'remi', 'rémi', 'alain', 'thomas', 'claude', 'jerome', 'jérôme',
+  'antoine', 'nicolas', 'daniel', 'gerard', 'gérard', 'mathieu', 'sylvain',
+  'jeremy', 'jérémy', 'vivien', 'bernard', 'georges', 'benoit', 'benoît',
+  'lucas', 'hugo', 'guillaume', 'maxime', 'olivier', 'vincent', 'marc',
+  'louis', 'pierre', 'jean', 'arnaud', 'sebastien', 'sébastien', 'patrick',
+  'david', 'laurent', 'thierry', 'xavier', 'male', 'homme', 'masculin'
+];
+
+function isMaleFrenchVoiceName(name) {
+  const lower = String(name || '').toLowerCase();
+  if (!lower) return false;
+  return CLIO_MALE_VOICE_HINTS.some(h => lower.includes(h));
+}
+
+function detectClioVoiceGender(voiceOrUri) {
+  if (!voiceOrUri) {
+    const active = getClioFrenchFemaleVoice();
+    return (active && isMaleFrenchVoiceName(`${active.name} ${active.voiceURI}`)) ? 'male' : 'female';
+  }
+  if (typeof voiceOrUri === 'object') {
+    return isMaleFrenchVoiceName(`${voiceOrUri.name || ''} ${voiceOrUri.voiceURI || ''}`) ? 'male' : 'female';
+  }
+  const uriStr = String(voiceOrUri);
+  if ('speechSynthesis' in window) {
+    const matched = (window.speechSynthesis.getVoices() || []).find(v => v.voiceURI === uriStr || v.name === uriStr);
+    if (matched) {
+      return isMaleFrenchVoiceName(`${matched.name} ${matched.voiceURI}`) ? 'male' : 'female';
+    }
+  }
+  return isMaleFrenchVoiceName(uriStr) ? 'male' : 'female';
+}
+
+const CLIO_AVATAR_PROFILES = {
+  female: {
+    src: 'assets/avatar-clio.png?v=4',
+    alt: 'Avatar Assistant Féminin',
+    eyes: [
+      { cx: 0.405, cy: 0.402, rx: 0.049, ry: 0.022, irisR: 0.021 },
+      { cx: 0.592, cy: 0.401, rx: 0.049, ry: 0.022, irisR: 0.021 }
+    ],
+    blinkEyes: [
+      { cx: 0.405, cy: 0.405, rx: 0.035, ry: 0.0115, skinTop: 'rgba(128, 92, 78, 0.96)', skinMid: 'rgba(164, 122, 104, 0.98)', skinBot: 'rgba(104, 72, 60, 0.96)' },
+      { cx: 0.592, cy: 0.404, rx: 0.035, ry: 0.0115, skinTop: 'rgba(128, 92, 78, 0.96)', skinMid: 'rgba(164, 122, 104, 0.98)', skinBot: 'rgba(104, 72, 60, 0.96)' }
+    ],
+    brows: [
+      { cx: 0.402, cy: 0.348, rx: 0.068, ry: 0.024 },
+      { cx: 0.598, cy: 0.347, rx: 0.068, ry: 0.024 }
+    ],
+    mouth: { mCx: 0.500, mCy: 0.582, mRx: 0.052, patchCy: 0.616, patchRx: 0.076, patchRy: 0.058, patchTopY: 0.589 }
+  },
+  male: {
+    src: 'assets/avatar-homme.png?v=1',
+    alt: 'Avatar Assistant Masculin',
+    eyes: [
+      { cx: 0.409, cy: 0.404, rx: 0.046, ry: 0.019, irisR: 0.018 },
+      { cx: 0.585, cy: 0.404, rx: 0.046, ry: 0.019, irisR: 0.018 }
+    ],
+    blinkEyes: [
+      { cx: 0.409, cy: 0.406, rx: 0.036, ry: 0.0110, skinTop: 'rgba(138, 98, 82, 0.96)', skinMid: 'rgba(176, 132, 112, 0.98)', skinBot: 'rgba(112, 78, 66, 0.96)' },
+      { cx: 0.585, cy: 0.406, rx: 0.036, ry: 0.0110, skinTop: 'rgba(138, 98, 82, 0.96)', skinMid: 'rgba(176, 132, 112, 0.98)', skinBot: 'rgba(112, 78, 66, 0.96)' }
+    ],
+    brows: [
+      { cx: 0.402, cy: 0.365, rx: 0.068, ry: 0.022 },
+      { cx: 0.592, cy: 0.365, rx: 0.068, ry: 0.022 }
+    ],
+    mouth: { mCx: 0.500, mCy: 0.582, mRx: 0.056, patchCy: 0.615, patchRx: 0.078, patchRy: 0.058, patchTopY: 0.587 }
+  }
+};
+
+function applyClioAvatarGender(gender) {
+  const normGender = (gender === 'male') ? 'male' : 'female';
+  const cfg = CLIO_AVATAR_PROFILES[normGender] || CLIO_AVATAR_PROFILES.female;
+
+  clioAnimState.avatarGender = normGender;
+  clioAnimState.patchCanvas = null;
+  clioAnimState.patchCtx = null;
+  clioAnimState.irisPatchCanvas = null;
+  clioAnimState.irisPatchCtx = null;
+  clioAnimState.browPatchCanvas = null;
+  clioAnimState.browPatchCtx = null;
+
+  const mainImg = document.getElementById('clioPortraitImg');
+  if (mainImg) {
+    const currentSrcAttr = mainImg.getAttribute('src') || '';
+    if (currentSrcAttr !== cfg.src) {
+      mainImg.onload = () => {
+        mainImg.style.display = 'block';
+        const svgFb = document.getElementById('clioSvgFallback');
+        if (svgFb) svgFb.style.display = 'none';
+        renderClioAvatarFrame(performance.now());
+      };
+      mainImg.src = cfg.src;
+      mainImg.alt = cfg.alt;
+    } else if (mainImg.complete && mainImg.naturalWidth > 0) {
+      renderClioAvatarFrame(performance.now());
+    }
+  }
+
+  document.querySelectorAll('img.ap-clio-avatar, img.clio-mini-thumb, img.clio-pill-avatar, img.clio-min-avatar').forEach(thumb => {
+    if ((thumb.getAttribute('src') || '') !== cfg.src) {
+      thumb.src = cfg.src;
+      thumb.alt = 'Assistant';
+    }
+  });
+}
+window.applyClioAvatarGender = applyClioAvatarGender;
+
+function syncClioAvatarWithVoice() {
+  const sel = document.getElementById('clioVoiceSelect');
+  const selVal = (sel && sel.value) ? sel.value : '';
+  const targetVoice = clioState.preferredVoiceURI || selVal;
+  const gender = detectClioVoiceGender(targetVoice);
+  applyClioAvatarGender(gender);
+  return gender;
+}
+window.syncClioAvatarWithVoice = syncClioAvatarWithVoice;
+
 function scoreClioFrenchVoice(v) {
   const name = (v.name || '').toLowerCase();
   const lang = (v.lang || '').toLowerCase();
@@ -11281,15 +11401,16 @@ function scoreClioFrenchVoice(v) {
   if (lang === 'fr-fr') score += 25;
   else if (lang.startsWith('fr')) score += 10;
 
-  // Éviter absolument les voix masculines pour un personnage féminin
-  const maleHints = ['paul', 'henri', 'remi', 'rémi', 'alain', 'thomas', 'claude', 'jerome', 'jérôme', 'antoine', 'nicolas', 'daniel', 'gerard', 'gérard', 'mathieu', 'sylvain', 'jeremy'];
-  const isMale = maleHints.some(h => name.includes(h));
+  // Priorité par défaut aux voix féminines douces tout en conservant les voix masculines disponibles
+  const isMale = isMaleFrenchVoiceName(name);
   if (isMale) score -= 200;
 
-  // Priorité maximale aux voix féminines neuronales / naturelles (douces et non métalliques)
+  // Priorité maximale aux voix neuronales / naturelles (douces et non métalliques)
   const isNatural = name.includes('natural') || name.includes('online') || name.includes('neural') || name.includes('wavenet') || name.includes('studio');
   if (isNatural && !isMale) {
     score += 150;
+  } else if (isNatural && isMale) {
+    score += 40;
   }
   if (name.includes('google français') || name.includes('google french')) {
     score += 95;
@@ -11320,16 +11441,19 @@ function populateClioVoicesDropdown() {
   const frVoices = getSortedClioFrenchVoices();
   if (frVoices.length === 0) {
     sel.innerHTML = '<option value="">Voix système par défaut</option>';
+    syncClioAvatarWithVoice();
     return;
   }
   const best = getClioFrenchFemaleVoice();
   const targetUri = clioState.preferredVoiceURI || (best ? best.voiceURI : frVoices[0].voiceURI);
   sel.innerHTML = frVoices.map(v => {
     const isNatural = /natural|online|neural|google/i.test(v.name);
-    const label = isNatural ? `✨ ${v.name}` : v.name;
+    const genderIcon = isMaleFrenchVoiceName(v.name) ? '👨' : '👩';
+    const label = isNatural ? `${genderIcon} ✨ ${v.name}` : `${genderIcon} ${v.name}`;
     const selected = v.voiceURI === targetUri ? 'selected' : '';
     return `<option value="${escapeHtml(v.voiceURI)}" ${selected}>${escapeHtml(label)}</option>`;
   }).join('');
+  syncClioAvatarWithVoice();
 }
 
 function getClioFrenchFemaleVoice() {
@@ -12041,6 +12165,7 @@ document.addEventListener('keydown', (e) => {
 
 const clioAnimState = {
   rafId: null,
+  avatarGender: 'female',
   mode: 'idle',
   mouthOpen: 0,
   wordPulse: 0,
@@ -12165,15 +12290,10 @@ function renderClioAvatarFrame(nowMs) {
   ctx.fillRect(0, 0, W, H);
   ctx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
 
-  // Coordonnées anatomiques calibrées sur avatar-clio.png (portrait centré de face)
-  const eyes = [
-    { cx: 0.405, cy: 0.402, rx: 0.049, ry: 0.022, irisR: 0.021 },
-    { cx: 0.592, cy: 0.401, rx: 0.049, ry: 0.022, irisR: 0.021 }
-  ];
-  const brows = [
-    { cx: 0.402, cy: 0.348, rx: 0.068, ry: 0.024 },
-    { cx: 0.598, cy: 0.347, rx: 0.068, ry: 0.024 }
-  ];
+  // Coordonnées anatomiques calibrées selon l'avatar actif (femme ou homme)
+  const activeCfg = CLIO_AVATAR_PROFILES[clioAnimState.avatarGender === 'male' ? 'male' : 'female'] || CLIO_AVATAR_PROFILES.female;
+  const eyes = activeCfg.eyes;
+  const brows = activeCfg.brows;
 
   // 5. Micro-animation du regard à l'intérieur des yeux (iris + éclat lumineux discret)
   const irisOff = ensureClioOffscreenCanvas('irisPatchCanvas', 'irisPatchCtx', W, H);
@@ -12268,10 +12388,7 @@ function renderClioAvatarFrame(nowMs) {
   // 7. Paupières animées (clignement naturel avec dégradé 3D doux et cils fermés sans bord net)
   if (clioAnimState.blinkProgress > 0.04) {
     const b = clioAnimState.blinkProgress;
-    const blinkEyes = [
-      { cx: 0.405, cy: 0.405, rx: 0.035, ry: 0.0115, skinTop: 'rgba(128, 92, 78, 0.96)', skinMid: 'rgba(164, 122, 104, 0.98)', skinBot: 'rgba(104, 72, 60, 0.96)' },
-      { cx: 0.592, cy: 0.404, rx: 0.035, ry: 0.0115, skinTop: 'rgba(128, 92, 78, 0.96)', skinMid: 'rgba(164, 122, 104, 0.98)', skinBot: 'rgba(104, 72, 60, 0.96)' }
-    ];
+    const blinkEyes = activeCfg.blinkEyes;
     blinkEyes.forEach(eye => {
       const ecx = eye.cx * W;
       const ecy = eye.cy * H;
@@ -12320,9 +12437,10 @@ function renderClioAvatarFrame(nowMs) {
   // 8. Bouche et lèvres animées (ouverture buccale + descente souple de la vraie lèvre inférieure)
   const mo = clioAnimState.mouthOpen;
   if (mo > 0.03) {
-    const mCx = 0.500 * W;
-    const mCy = 0.582 * H;
-    const mRx = 0.052 * W;
+    const mCfg = activeCfg.mouth;
+    const mCx = mCfg.mCx * W;
+    const mCy = mCfg.mCy * H;
+    const mRx = mCfg.mRx * W;
     const mRy = Math.max(1.0, mo * 0.024 * H);
     const lipShiftPx = mo * 0.022 * H;
 
@@ -12335,9 +12453,9 @@ function renderClioAvatarFrame(nowMs) {
       pCtx.drawImage(img, 0, 0, iw, ih, 0, 0, W, H);
 
       pCtx.globalCompositeOperation = 'destination-in';
-      const patchCy = 0.616 * H;
-      const patchRx = 0.076 * W;
-      const patchRy = 0.058 * H;
+      const patchCy = mCfg.patchCy * H;
+      const patchRx = mCfg.patchRx * W;
+      const patchRy = mCfg.patchRy * H;
       const grad = pCtx.createRadialGradient(mCx, patchCy, patchRx * 0.30, mCx, patchCy, patchRx);
       grad.addColorStop(0, 'rgba(0,0,0,1)');
       grad.addColorStop(0.68, 'rgba(0,0,0,0.88)');
@@ -12375,8 +12493,8 @@ function renderClioAvatarFrame(nowMs) {
     if (clioAnimState.patchCanvas) {
       ctx.drawImage(
         clioAnimState.patchCanvas,
-        0, 0.589 * H, W, 0.120 * H,
-        0, 0.589 * H + lipShiftPx, W, 0.120 * H
+        0, mCfg.patchTopY * H, W, 0.120 * H,
+        0, mCfg.patchTopY * H + lipShiftPx, W, 0.120 * H
       );
     }
   }
