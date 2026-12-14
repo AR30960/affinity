@@ -9334,7 +9334,7 @@ select.ckp-input option {
 }
 
 /* ==========================================================================
-   PRÉSENTATION LIVRE ÉDITORIAL MODERNE (PAGE "LE POURQUOI")
+   PRÉSENTATION LIVRE DANS LES TONS DU SITE + FOND DOUX AFFINITÉS & AMOUR
    ========================================================================== */
 .old-book-toolbar {
   max-width: 920px;
@@ -9344,11 +9344,11 @@ select.ckp-input option {
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 14px 22px;
-  background: linear-gradient(135deg, rgba(252, 250, 245, 0.07) 0%, rgba(244, 63, 94, 0.06) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 12px 20px;
+  background: rgba(18, 24, 36, 0.78);
+  border: 1px solid rgba(255, 51, 102, 0.2);
   border-radius: 16px;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
 }
 
 .old-book-toolbar-info {
@@ -9358,32 +9358,32 @@ select.ckp-input option {
   flex-wrap: wrap;
 }
 
-.old-book-reading-meta {
-  font-size: 13px;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
 .old-book-page {
   position: relative;
   max-width: 920px;
   margin: 0 auto;
-  border-radius: 8px 20px 20px 8px;
-  background:
-    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.92) 0%, transparent 55%),
-    radial-gradient(circle at 86% 88%, rgba(244, 63, 94, 0.035) 0%, transparent 45%),
-    linear-gradient(90deg, #ece6da 0%, #f8f5ee 3.5%, #fcfaf6 16%, #fbf9f4 88%, #f3eee4 100%);
-  color: #1f2430;
-  /* Tranche de pages empilées à droite + ombre douce contemporaine */
+  border-radius: 10px 22px 22px 10px;
+  background-color: #0b0e14;
+  background-image:
+    radial-gradient(ellipse 66% 74% at 50% 52%, rgba(11, 14, 20, 0.72) 0%, rgba(11, 14, 20, 0.42) 66%, rgba(11, 14, 20, 0.16) 100%),
+    url('assets/book-affinity-bg.jpg');
+  background-size: cover, 100% 100%;
+  background-position: center center, center center;
+  background-repeat: no-repeat;
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 138, 178, 0.22);
+  /* Tranche sombre assortie aux tons du site + halo doux affinités */
   box-shadow:
-    inset 16px 0 30px rgba(15, 23, 42, 0.07),
-    4px 4px 0 -1px #efe9dd,
-    5px 5px 0 -1px rgba(15, 23, 42, 0.14),
-    9px 9px 0 -2px #e7dfd0,
-    10px 10px 0 -2px rgba(15, 23, 42, 0.16),
-    0 28px 60px rgba(0, 0, 0, 0.52);
+    inset 18px 0 34px rgba(6, 8, 14, 0.55),
+    inset 0 0 42px rgba(255, 51, 102, 0.08),
+    4px 4px 0 -1px #151b28,
+    5px 5px 0 -1px rgba(255, 138, 178, 0.16),
+    9px 9px 0 -2px #101521,
+    10px 10px 0 -2px rgba(139, 92, 246, 0.16),
+    0 24px 56px rgba(0, 0, 0, 0.65),
+    0 0 48px rgba(255, 51, 102, 0.12);
   padding: 0;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .old-book-page,
@@ -9396,64 +9396,40 @@ select.ckp-input option {
   top: 0;
   bottom: 0;
   left: 0;
-  width: 26px;
+  width: 24px;
   background: linear-gradient(
     90deg,
-    rgba(15, 23, 42, 0.16) 0%,
-    rgba(15, 23, 42, 0.05) 45%,
-    rgba(255, 255, 255, 0.35) 75%,
+    rgba(6, 8, 13, 0.68) 0%,
+    rgba(139, 92, 246, 0.14) 55%,
     transparent 100%
   );
-  border-radius: 8px 0 0 8px;
-  pointer-events: none;
-}
-
-/* Marque-page ruban moderne en haut à droite */
-.modern-book-ribbon {
-  position: absolute;
-  top: -6px;
-  right: 46px;
-  width: 22px;
-  height: 54px;
-  background: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
-  border-radius: 3px 3px 0 0;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-  box-shadow: 0 6px 14px rgba(159, 18, 57, 0.32);
+  border-radius: 10px 0 0 10px;
   pointer-events: none;
 }
 
 .old-book-inner {
   position: relative;
   border: none;
-  border-radius: 8px 20px 20px 8px;
-  padding: 64px 76px 52px 84px;
+  border-radius: 10px 22px 22px 10px;
+  padding: 104px 120px 84px 126px;
 }
 
 .modern-book-header {
-  max-width: 60ch;
+  max-width: 56ch;
   margin: 0 auto 38px auto;
   text-align: center;
-}
-
-.modern-book-kicker {
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #be123c;
-  margin-bottom: 14px;
 }
 
 .old-book-title {
   text-align: center;
   font-size: 42px;
   font-weight: 500;
-  color: #161b26;
-  letter-spacing: -0.02em;
+  color: #ffffff;
+  letter-spacing: -0.015em;
   line-height: 1.15;
   margin: 0 0 14px 0;
   font-style: normal;
+  text-shadow: 0 2px 24px rgba(255, 51, 102, 0.24);
 }
 
 .old-book-paragraph.old-book-epigraph,
@@ -9462,40 +9438,40 @@ select.ckp-input option {
   font-size: 22px;
   font-style: italic;
   font-weight: 400;
-  color: #5b6474;
+  color: #fbcfe8;
   margin: 0 auto 24px auto;
   text-indent: 0 !important;
   line-height: 1.5;
 }
 
 .old-book-divider {
-  width: 72px;
+  width: 78px;
   height: 3px;
   border-radius: 999px;
   margin: 0 auto;
-  background: linear-gradient(90deg, #f43f5e 0%, #8b5cf6 100%);
-  opacity: 0.85;
+  background: linear-gradient(90deg, #ff3366 0%, #8b5cf6 100%);
+  box-shadow: 0 0 16px rgba(255, 51, 102, 0.45);
 }
 
 .modern-book-body {
-  max-width: 60ch;
+  max-width: 56ch;
   margin: 0 auto;
 }
 
 .old-book-paragraph {
   font-size: 19.5px;
-  line-height: 1.94;
-  color: #272c38;
+  line-height: 1.95;
+  color: #e2e8f0;
   margin: 0 0 26px 0;
   text-align: left;
   text-indent: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
   transition: background-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .old-book-paragraph strong {
-  color: #111827;
+  color: #ffffff;
   font-weight: 600;
 }
 
@@ -9505,25 +9481,26 @@ select.ckp-input option {
   line-height: 0.82;
   margin: 6px 16px 4px 0;
   padding: 0;
-  color: #be123c;
+  color: #ff4d7d;
   font-weight: 600;
-  text-shadow: none;
+  text-shadow: 0 4px 20px rgba(255, 51, 102, 0.45);
 }
 
 .modern-book-callout {
-  background: rgba(190, 18, 60, 0.045);
-  border-left: 3px solid #e11d48;
-  padding: 18px 24px;
+  background: linear-gradient(135deg, rgba(255, 51, 102, 0.11) 0%, rgba(139, 92, 246, 0.11) 100%);
+  border-left: 3px solid #ff3366;
+  padding: 20px 24px;
   margin: 30px 0 30px 0;
-  border-radius: 0 12px 12px 0;
-  color: #1e2430;
+  border-radius: 0 14px 14px 0;
+  color: #f8fafc;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28);
 }
 
 .modern-book-section-break {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   margin: 32px auto;
 }
 
@@ -9531,38 +9508,31 @@ select.ckp-input option {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: rgba(190, 18, 60, 0.45);
+  background: rgba(249, 168, 212, 0.65);
+  box-shadow: 0 0 8px rgba(255, 51, 102, 0.4);
 }
 
 .modern-book-footer {
-  max-width: 60ch;
+  max-width: 56ch;
   margin: 34px auto 0 auto;
   padding-top: 22px;
-  border-top: 1px solid rgba(15, 23, 42, 0.09);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .old-book-paragraph.old-book-signature,
 .old-book-signature {
   text-align: center;
   text-indent: 0;
-  margin: 0 0 16px 0;
+  margin: 0;
   font-size: 22px;
   font-style: italic;
-  color: #1e2430;
-}
-
-.modern-book-folio {
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  color: #94a3b8;
+  color: #fbcfe8;
 }
 
 .old-book-paragraph.old-book-para-active {
-  background: rgba(225, 29, 72, 0.09);
-  box-shadow: inset 4px 0 0 #e11d48;
+  background: rgba(255, 51, 102, 0.16);
+  box-shadow: inset 4px 0 0 #ff3366, 0 0 0 1px rgba(255, 51, 102, 0.28);
+  color: #ffffff;
 }
 
 @media (max-width: 780px) {
@@ -9573,12 +9543,7 @@ select.ckp-input option {
     padding: 24px 20px;
   }
   .old-book-inner {
-    padding: 40px 26px 36px 32px;
-  }
-  .modern-book-ribbon {
-    right: 22px;
-    width: 18px;
-    height: 44px;
+    padding: 46px 32px 42px 36px;
   }
   .old-book-title {
     font-size: 32px;
@@ -9586,7 +9551,7 @@ select.ckp-input option {
   .old-book-paragraph {
     font-size: 18px;
     line-height: 1.85;
-    padding: 8px 10px;
+    padding: 10px 12px;
   }
 }
 
