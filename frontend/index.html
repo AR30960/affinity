@@ -6,8 +6,8 @@
   <title>AFFINITY - Moteur d'Affinités Électives</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <div class="app-container">
@@ -2122,40 +2122,49 @@
           </div>
         </div>
 
-        <!-- PAGE 1 : LE POURQUOI (STYLE VIEUX LIVRE + LECTURE VOCALE ASSISTANT) -->
+        <!-- PAGE 1 : LE POURQUOI (LIVRE ÉDITORIAL MODERNE + LECTURE VOCALE ASSISTANT) -->
         <div class="apropos-page-pane active" id="apropos-page-pourquoi">
           <div class="old-book-toolbar">
             <div class="old-book-toolbar-info">
               <span class="badge-tag">Chapitre I &bull; Page 1 / 4</span>
-              <span class="text-dim-sm">Édition manuscrite &bull; Lecture vocale disponible</span>
+              <span class="old-book-reading-meta">Édition littéraire &bull; ~2 min de lecture</span>
             </div>
             <button type="button" id="btnReadPourquoiAssistant" class="btn btn-sm btn-primary" onclick="toggleAProposAssistantReading()" title="Écouter ce texte lu par l'Assistant (avatar femme ou homme selon la voix choisie)">
               <span>🔊</span> Faire lire par l'Assistant
             </button>
           </div>
 
-          <article class="old-book-page" id="apropos-pourquoi" aria-label="Le pourquoi - Style vieux livre">
+          <article class="old-book-page" id="apropos-pourquoi" aria-label="Le pourquoi - Édition livre moderne">
             <div class="old-book-spine" aria-hidden="true"></div>
+            <div class="modern-book-ribbon" aria-hidden="true"></div>
             <div class="old-book-inner">
-              <div class="old-book-ornament" aria-hidden="true">❧ &bull; ✦ &bull; ❧</div>
-              <h3 class="old-book-title">Le pourquoi</h3>
-              <p class="old-book-epigraph old-book-paragraph" id="oldBookP0">Mieux se connaître pour mieux vivre.</p>
-              <div class="old-book-divider" aria-hidden="true"></div>
+              <header class="modern-book-header">
+                <div class="modern-book-kicker">CHAPITRE I &bull; MANIFESTE AFFINITY</div>
+                <h3 class="old-book-title">Le pourquoi</h3>
+                <p class="old-book-epigraph old-book-paragraph" id="oldBookP0">Mieux se connaître pour mieux vivre.</p>
+                <div class="old-book-divider" aria-hidden="true"></div>
+              </header>
 
-              <p class="old-book-paragraph old-book-dropcap" id="oldBookP1">L’envie, l’occasion, l’orgueil, la pudeur, la peur de paraître ridicule, d’être mal compris ou jugé, la culpabilité, la honte… Autant de raisons qui nous freinent à nous livrer en toute sincérité, tels que nous sommes ou tels que nous nous percevons.</p>
+              <div class="modern-book-body">
+                <p class="old-book-paragraph old-book-dropcap" id="oldBookP1">L’envie, l’occasion, l’orgueil, la pudeur, la peur de paraître ridicule, d’être mal compris ou jugé, la culpabilité, la honte… Autant de raisons qui nous freinent à nous livrer en toute sincérité, tels que nous sommes ou tels que nous nous percevons.</p>
 
-              <p class="old-book-paragraph" id="oldBookP2">Pourtant, mieux se connaître, soi-même comme les autres, éclaire nos choix, apaise nos relations et nous aide à consacrer notre temps à ce qui compte vraiment : partager nos affinités comme nos différences, éviter les malentendus, se protéger de ce qui nous pèse et oser avant qu’il ne soit trop tard. La vie passe vite, et les « et si… ? » pèsent souvent plus lourd que les réponses.</p>
+                <p class="old-book-paragraph" id="oldBookP2">Pourtant, mieux se connaître, soi-même comme les autres, éclaire nos choix, apaise nos relations et nous aide à consacrer notre temps à ce qui compte vraiment : partager nos affinités comme nos différences, éviter les malentendus, se protéger de ce qui nous pèse et oser avant qu’il ne soit trop tard. La vie passe vite, et les « et si… ? » pèsent souvent plus lourd que les réponses.</p>
 
-              <p class="old-book-paragraph" id="oldBookP3"><strong>Affinity</strong> est né de cette conviction : pouvoir exprimer ses attentes, ses limites et ses ressentis dans un cadre anonyme change la donne. Ici, l’anonymat protège votre parole et votre pudeur, et <strong>vous restez seul maître de votre identité</strong> : c’est à vous, et à vous seul, de décider quand, comment et à qui vous choisissez de vous révéler.</p>
+                <p class="old-book-paragraph modern-book-callout" id="oldBookP3"><strong>Affinity</strong> est né de cette conviction : pouvoir exprimer ses attentes, ses limites et ses ressentis dans un cadre anonyme change la donne. Ici, l’anonymat protège votre parole et votre pudeur, et <strong>vous restez seul maître de votre identité</strong> : c’est à vous, et à vous seul, de décider quand, comment et à qui vous choisissez de vous révéler.</p>
 
-              <p class="old-book-paragraph" id="oldBookP4">Certains diront que cela doit s’échanger spontanément, en face à face. Ils ont en partie raison mais l’un n’empêche pas l’autre. Je les invite à se poser ces questions : aurions-nous toujours eu l’occasion, l’élan ou le courage de le faire ? Et qu’aurait changé le fait de savoir ?</p>
+                <div class="modern-book-section-break" aria-hidden="true"><span></span><span></span><span></span></div>
 
-              <p class="old-book-paragraph" id="oldBookP5">Avec l’expérience et le recul, je suis convaincu que mieux connaître l’autre m’aurait épargné bien des doutes, des frustrations, des « et si… ? » m’amenant à de « sages » compromis. Si j’avais osé demander. Si j’avais osé dire. La vie passe vite.</p>
+                <p class="old-book-paragraph" id="oldBookP4">Certains diront que cela doit s’échanger spontanément, en face à face. Ils ont en partie raison mais l’un n’empêche pas l’autre. Je les invite à se poser ces questions : aurions-nous toujours eu l’occasion, l’élan ou le courage de le faire ? Et qu’aurait changé le fait de savoir ?</p>
 
-              <p class="old-book-paragraph" id="oldBookP6">Je vous propose de vous exprimer librement en tout anonymat. Permettre ainsi de vous interroger sur vous-même et de partager ce que vous souhaitez avec qui vous le souhaitez. D’entrer en lien avec des personnes qui vous correspondent.</p>
+                <p class="old-book-paragraph" id="oldBookP5">Avec l’expérience et le recul, je suis convaincu que mieux connaître l’autre m’aurait épargné bien des doutes, des frustrations, des « et si… ? » m’amenant à de « sages » compromis. Si j’avais osé demander. Si j’avais osé dire. La vie passe vite.</p>
 
-              <p class="old-book-paragraph old-book-signature" id="oldBookP7">Bienvenue dans l’univers d’<strong>Affinity</strong>.</p>
-              <div class="old-book-colophon" aria-hidden="true">❦</div>
+                <p class="old-book-paragraph" id="oldBookP6">Je vous propose de vous exprimer librement en tout anonymat. Permettre ainsi de vous interroger sur vous-même et de partager ce que vous souhaitez avec qui vous le souhaitez. D’entrer en lien avec des personnes qui vous correspondent.</p>
+              </div>
+
+              <footer class="modern-book-footer">
+                <p class="old-book-paragraph old-book-signature" id="oldBookP7">Bienvenue dans l’univers d’<strong>Affinity</strong>.</p>
+                <div class="modern-book-folio" aria-hidden="true">— I —</div>
+              </footer>
             </div>
           </article>
 
@@ -4048,6 +4057,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

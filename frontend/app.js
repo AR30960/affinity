@@ -11366,7 +11366,7 @@ function renderClioCurrentStep(shouldSpeak = true) {
       clearOldBookReadingHighlight();
       updateAProposReadBtnUi(false);
       if (chipProg) chipProg.textContent = `${total} / ${total}`;
-      if (chipTheme) chipTheme.textContent = 'Le pourquoi • Vieux livre';
+      if (chipTheme) chipTheme.textContent = 'Le pourquoi • Livre';
       if (chipAxis) chipAxis.style.display = 'none';
       if (greetEl) greetEl.textContent = 'Lecture terminée — Le pourquoi';
       qTextEl.textContent = 'Vous venez d’écouter l’ensemble du texte « Le pourquoi » d’Affinity.';
@@ -11421,7 +11421,7 @@ function renderClioCurrentStep(shouldSpeak = true) {
   if (step.kind === 'reading') {
     updateAProposReadBtnUi(true);
     clearClioCardHighlight();
-    if (chipTheme) chipTheme.textContent = 'Le pourquoi • Vieux livre';
+    if (chipTheme) chipTheme.textContent = 'Le pourquoi • Livre';
     if (chipAxis) {
       chipAxis.textContent = 'Chapitre I';
       chipAxis.style.display = 'inline-block';
