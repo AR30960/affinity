@@ -5279,25 +5279,13 @@ select.ckp-input option {
 .bank-filters-single-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding: 12px 16px;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   margin-bottom: 24px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-}
-
-.bank-filters-single-row::-webkit-scrollbar {
-  height: 5px;
-}
-
-.bank-filters-single-row::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
 }
 
 .bank-filter-item {
@@ -5305,8 +5293,9 @@ select.ckp-input option {
 }
 
 .bank-filter-item select {
-  font-size: 13px;
-  padding: 8px 12px;
+  font-size: 12.5px;
+  padding: 7px 10px;
+  max-width: 170px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border-subtle);

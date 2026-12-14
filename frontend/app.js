@@ -1277,12 +1277,13 @@ function initEventListeners() {
     btnAddQ.addEventListener('click', openAddQuestionModal);
   }
 
-  // Filtres de la banque de questions (sur une seule ligne : Jeu, Thématique, Classes, Sujets, Cible)
+  // Filtres de la banque de questions (sur une seule ligne : Jeu, Thématique, Classes, Sujets, Cible, Type, Hiérarchie)
   document.getElementById('bankFilterPack')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('bankFilterThematique')?.addEventListener('change', () => onBankThematiqueChange());
   document.getElementById('bankFilterClasse')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('bankFilterSujet')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('bankFilterCible')?.addEventListener('change', () => renderQuestionsTable());
+  document.getElementById('bankFilterType')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('bankFilterHierarchie')?.addEventListener('change', () => renderQuestionsTable());
   document.getElementById('btnResetBankFilters')?.addEventListener('click', resetBankFilters);
 
@@ -7767,18 +7768,24 @@ function renderBankSubCard(sq) {
   `;
 }
 
+function normalizeQuestionTypeCode(typeVal) {
+  const raw = String(typeVal || '').trim().toUpperCase();
+  return raw === 'MULTI' ? 'M' : raw;
+}
+
 // Rendu en Cartes de la Banque de Questions (Deck identique au Questionnaire)
 function renderBankDeck() {
   const deck = document.getElementById('bankQuestionsDeck');
   if (!deck) return;
 
   try {
-    // 6 Filtres sur une seule ligne : Jeu -> Thématique -> Classes -> Sujets -> Cible -> Hiérarchie
+    // 7 Filtres sur une seule ligne : Jeu -> Thématique -> Classes -> Sujets -> Cible -> Type -> Hiérarchie
     const filterPack = document.getElementById('bankFilterPack')?.value || 'ALL';
     const filterThema = document.getElementById('bankFilterThematique')?.value || 'ALL';
     const filterClasse = document.getElementById('bankFilterClasse')?.value || 'ALL';
     const filterSujet = document.getElementById('bankFilterSujet')?.value || 'ALL';
     const filterCible = document.getElementById('bankFilterCible')?.value || 'ALL';
+    const filterType = document.getElementById('bankFilterType')?.value || 'ALL';
     const filterHier = document.getElementById('bankFilterHierarchie')?.value || 'ALL';
 
     const questionsList = Array.isArray(state.questions) ? state.questions : [];
@@ -7794,7 +7801,9 @@ function renderBankDeck() {
       if (filterSujet !== 'ALL' && String(q.sujet) !== String(filterSujet)) return false;
       // 4. Cible
       if (filterCible !== 'ALL' && String(q.cible) !== String(filterCible)) return false;
-      // 5. Hiérarchie (Questions principales vs Questions attachées)
+      // 5. Type
+      if (filterType !== 'ALL' && normalizeQuestionTypeCode(q.type) !== String(filterType)) return false;
+      // 6. Hiérarchie (Questions principales vs Questions attachées)
       const isAttachedSub = Boolean(q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
       if (filterHier === 'MAIN' && isAttachedSub) return false;
       if (filterHier === 'SUB' && !isAttachedSub) return false;
@@ -7841,7 +7850,7 @@ function renderBankDeck() {
       const totalAttachedSubs = questionsList.filter(sq => sq.n_quest_lie === mainQ.id && sq.classe !== 8 && sq.id !== mainQ.id);
       const subsToDisplay = (filterHier === 'MAIN')
         ? []
-        : (attachedSubs.length > 0 ? attachedSubs : (filterClasse === 'ALL' && filterCible === 'ALL' ? totalAttachedSubs : []));
+        : (attachedSubs.length > 0 ? attachedSubs : (filterClasse === 'ALL' && filterCible === 'ALL' && filterType === 'ALL' ? totalAttachedSubs : []));
 
       subsToDisplay.forEach(sq => renderedSubIds.add(sq.id));
 
@@ -7957,6 +7966,8 @@ window.renderBankDeck = renderBankDeck;
 window.renderQuestionsTable = renderQuestionsTable;
 
 function resetBankFilters() {
+  const bStatus = document.getElementById('bankFilterStatus');
+  if (bStatus) bStatus.value = 'ALL';
   const packSel = document.getElementById('bankFilterPack');
   if (packSel) packSel.value = 'ALL';
   const themaSel = document.getElementById('bankFilterThematique');
@@ -7968,6 +7979,8 @@ function resetBankFilters() {
   if (sujetSel) sujetSel.value = 'ALL';
   const cibleSel = document.getElementById('bankFilterCible');
   if (cibleSel) cibleSel.value = 'ALL';
+  const typeSel = document.getElementById('bankFilterType');
+  if (typeSel) typeSel.value = 'ALL';
   const hierSel = document.getElementById('bankFilterHierarchie');
   if (hierSel) hierSel.value = 'ALL';
   renderBankDeck();
@@ -8790,24 +8803,6 @@ async function switchBankView(view) {
 }
 window.switchBankView = switchBankView;
 
-function resetBankFilters() {
-  const bStatus = document.getElementById('bankFilterStatus');
-  if (bStatus) bStatus.value = 'ALL';
-  const bPack = document.getElementById('bankFilterPack');
-  if (bPack) bPack.value = 'ALL';
-  const bThema = document.getElementById('bankFilterThematique');
-  if (bThema) bThema.value = 'ALL';
-  updateBankSujetsDropdown();
-  const bClasse = document.getElementById('bankFilterClasse');
-  if (bClasse) bClasse.value = 'ALL';
-  const bSujet = document.getElementById('bankFilterSujet');
-  if (bSujet) bSujet.value = 'ALL';
-  const bCible = document.getElementById('bankFilterCible');
-  if (bCible) bCible.value = 'ALL';
-  renderBankDeck();
-}
-window.resetBankFilters = resetBankFilters;
-
 // ============================================================================
 // STATISTIQUES GLOBALES DE LA BANQUE DE QUESTIONS
 // ============================================================================
@@ -9146,6 +9141,10 @@ async function filterBankFromStats(filterType, filterValue, extraVal = null) {
     const cibleSel = document.getElementById('bankFilterCible');
     if (cibleSel) cibleSel.value = filterValue;
     showToast(`Filtre appliqué : Cible ${extraVal || filterValue}`);
+  } else if (filterType === 'type') {
+    const typeSel = document.getElementById('bankFilterType');
+    if (typeSel) typeSel.value = filterValue;
+    showToast(`Filtre appliqué : Type ${extraVal || filterValue}`);
   } else if (filterType === 'thematique') {
     const themaSel = document.getElementById('bankFilterThematique');
     if (themaSel) {

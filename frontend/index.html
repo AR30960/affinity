@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <div class="app-container">
@@ -1384,7 +1384,7 @@
 
         <!-- CONTENEUR 1 : BANQUE ACTIVE (QUESTIONS VALIDÉES) -->
         <div id="bankViewActiveContainer">
-          <!-- BARRE DE FILTRES SUR UNE SEULE LIGNE : Jeu -> Thématique -> Classes -> Sujets -> Cible -->
+          <!-- BARRE DE FILTRES SUR UNE SEULE LIGNE : Jeu -> Thématique -> Classes -> Sujets -> Cible -> Type -> Hiérarchie -->
           <div class="bank-filters-single-row">
             <!-- 1. Jeu / Pack de question -->
             <div class="bank-filter-item">
@@ -1432,7 +1432,18 @@
               </select>
             </div>
 
-            <!-- 6. Niveau hiérarchique (Questions principales vs attachées) -->
+            <!-- 6. Le Type -->
+            <div class="bank-filter-item">
+              <select id="bankFilterType" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Type">
+                <option value="ALL">Types</option>
+                <option value="M">M - Multi-Axes (V-A-D-P)</option>
+                <option value="G">G - Goût Unique</option>
+                <option value="P">P - Sur Moi (Personnelles)</option>
+                <option value="T">T - Sur l'Autre (Tolérance)</option>
+              </select>
+            </div>
+
+            <!-- 7. Niveau hiérarchique (Questions principales vs attachées) -->
             <div class="bank-filter-item">
               <select id="bankFilterHierarchie" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par rattachement (Questions principales / Questions attachées)">
                 <option value="ALL">Tous les niveaux</option>
@@ -4053,6 +4064,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>
