@@ -1403,6 +1403,14 @@ function initEventListeners() {
   // Les boutons d'accès aux Questions d'Identité (+ sur moi et + sur l'autre) sont déclenchés directement via onclick="openIdentityDeck(...)"
 }
 
+function scrollToAProposSection(sectionId) {
+  const el = document.getElementById(sectionId);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+window.scrollToAProposSection = scrollToAProposSection;
+
 // Bascule d'onglets
 function switchTab(tabName) {
   // Sécurité d'accès : Banque de questions réservée exclusivement aux Administrateurs
@@ -1436,7 +1444,7 @@ function switchTab(tabName) {
     'questions-bank': { title: 'Banque de Questions', sub: 'Gestion des jeux, des classes et des thématiques' },
     'devices-preview': { title: 'Multi-Plateforme (Mobile & Montre)', sub: 'Simulation en direct sur Smartphone et Smartwatch' },
     'admin': { title: 'Administration', sub: 'Supervision des membres, des demandes d\'accès, de l\'historique et des sauvegardes' },
-    'roles-guide': { title: 'Guide des Rôles & Protocole de Match', sub: 'Documentation détaillée des fonctionnalités pour Invités, Abonnés et Administrateurs' }
+    'roles-guide': { title: 'A propos...', sub: 'Le pourquoi, le comment, les questions et les questions fréquentes d\'Affinity' }
   };
 
   if (titles[tabName]) {

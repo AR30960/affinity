@@ -9015,6 +9015,159 @@ select.ckp-input option {
   border-radius: 3px;
 }
 
+/* ==========================================
+   SECTION "A PROPOS..." (Affinity-Presentations.docx)
+   ========================================== */
+.apropos-nav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.apropos-nav-pill {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.apropos-nav-pill:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  transform: translateY(-1px);
+}
+
+.apropos-subtitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: #7dd3fc;
+  margin: 0 0 12px 0;
+}
+
+.apropos-qtypes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.apropos-qtype-card {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+
+.apropos-qtype-card h4 {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+  color: #fff;
+}
+
+.apropos-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.apropos-mini-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text-main);
+  line-height: 1.55;
+}
+
+.apropos-axes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.apropos-axis-box {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 12.5px;
+}
+
+.apropos-axis-box strong {
+  display: block;
+  color: #e9d5ff;
+  margin-bottom: 4px;
+}
+
+.apropos-axis-box span {
+  display: block;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.apropos-axis-box ul {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-main);
+  line-height: 1.5;
+}
+
+.apropos-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.apropos-table th,
+.apropos-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  text-align: left;
+}
+
+.apropos-table th {
+  color: #7dd3fc;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.apropos-tags-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.apropos-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.apropos-faq-item {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+.apropos-faq-item h4 {
+  margin: 0 0 8px 0;
+  font-size: 15px;
+  color: #e9d5ff;
+}
+
+.apropos-faq-item p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-main);
+  line-height: 1.6;
+}
+
+
 
 
 

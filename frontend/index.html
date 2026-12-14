@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <div class="app-container">
@@ -112,7 +112,7 @@
         </button>
         <button class="nav-item" data-tab="roles-guide">
           <span class="nav-icon">📖</span>
-          <span class="nav-label">Guide des Rôles</span>
+          <span class="nav-label">A propos...</span>
         </button>
         <button class="nav-item" data-tab="devices-preview">
           <span class="nav-icon">⌚</span>
@@ -2106,29 +2106,84 @@
         </div>
       </section>
 
-      <!-- TAB 8: DOCUMENTATION EXPLICATIVE PAR RÔLE & MATCH (ACCESSIBLE TOUS) -->
+      <!-- TAB 8: A PROPOS... (CONTENU ISSU DE Affinity-Presentations.docx) -->
       <section id="tab-roles-guide" class="tab-pane">
         <div class="doc-hero-card">
           <div class="admin-hero-badge">
-            <span>📖</span> Guide d'Utilisation Officiel Affinity
+            <span>✨</span> A propos d'Affinity
           </div>
-          <h2>Architecture des Rôles, Périmètres & Protocole de Match</h2>
-          <p>Retrouvez ici toutes les règles de fonctionnement de l'application selon votre statut : droits d'accès, utilisation de votre identifiant public, complétion des périmètres de questions et accord bilatéral pour les calculs d'affinité.</p>
+          <h2>Présentation d'Affinity</h2>
+          <p>Mieux se connaître pour mieux vivre : découvrez pourquoi Affinity existe, comment la plateforme fonctionne, l'organisation de ses questions et les réponses aux questions fréquentes.</p>
+          <div class="apropos-nav-pills">
+            <button type="button" class="apropos-nav-pill" onclick="scrollToAProposSection('apropos-pourquoi')">💡 Le pourquoi</button>
+            <button type="button" class="apropos-nav-pill" onclick="scrollToAProposSection('apropos-comment')">⚙️ Le comment</button>
+            <button type="button" class="apropos-nav-pill" onclick="scrollToAProposSection('apropos-questions')">❓ Les questions</button>
+            <button type="button" class="apropos-nav-pill" onclick="scrollToAProposSection('apropos-faq')">💬 Questions fréquentes</button>
+          </div>
         </div>
 
-        <!-- 1. Présentation des 3 Rôles -->
-        <div class="doc-section-card">
+        <!-- 1. LE POURQUOI -->
+        <div class="doc-section-card" id="apropos-pourquoi">
           <div class="doc-card-header">
-            <h3>1. Les Rôles & Privilèges d'Accès</h3>
-            <p class="text-dim-sm">Un cloisonnement rigoureux pour respecter la confidentialité et la progression de chaque membre.</p>
+            <h3>💡 Le pourquoi</h3>
+            <p class="text-dim-sm"><strong>Mieux se connaître pour mieux vivre.</strong></p>
           </div>
+          <div class="doc-text-content">
+            <p>L’envie, l’occasion, l’orgueil, la pudeur, la peur de paraître ridicule, d’être mal compris ou jugé, la culpabilité, la honte… Autant de raisons qui nous freinent à nous livrer en toute sincérité, tels que nous sommes ou tels que nous nous percevons.</p>
+            <p>Pourtant, mieux se connaître, soi-même comme les autres, éclaire nos choix, apaise nos relations et nous aide à consacrer notre temps à ce qui compte vraiment : partager nos affinités comme nos différences, éviter les malentendus, se protéger de ce qui nous pèse et oser avant qu’il ne soit trop tard. La vie passe vite, et les « et si… ? » pèsent souvent plus lourd que les réponses.</p>
+            <p><strong>Affinity</strong> est né de cette conviction : pouvoir exprimer ses attentes, ses limites et ses ressentis dans un cadre anonyme change la donne. Ici, l’anonymat protège votre parole et votre pudeur, et <strong>vous restez seul maître de votre identité</strong> : c’est à vous, et à vous seul, de décider quand, comment et à qui vous choisissez de vous révéler.</p>
+            <p>Certains diront que cela doit s’échanger spontanément, en face à face. Ils ont en partie raison mais l’un n’empêche pas l’autre. Je les invite à se poser ces questions : aurions-nous toujours eu l’occasion, l’élan ou le courage de le faire ? Et qu’aurait changé le fait de savoir ?</p>
+            <p>Avec l’expérience et le recul, je suis convaincu que mieux connaître l’autre m’aurait épargné bien des doutes, des frustrations, des « et si… ? » m’amenant à de « sages » compromis. Si j’avais osé demander. Si j’avais osé dire. La vie passe vite.</p>
+            <p>Je vous propose de vous exprimer librement en tout anonymat. Permettre ainsi de vous interroger sur vous-même et de partager ce que vous souhaitez avec qui vous le souhaitez. D’entrer en lien avec des personnes qui vous correspondent.</p>
+            <p><strong>Bienvenue dans l’univers d’Affinity.</strong></p>
+          </div>
+        </div>
+
+        <!-- 2. LE COMMENT -->
+        <div class="doc-section-card" id="apropos-comment">
+          <div class="doc-card-header">
+            <h3>⚙️ Le comment</h3>
+            <p class="text-dim-sm">Comment fonctionne Affinity ? Composantes, terminologie et rôles.</p>
+          </div>
+
+          <div class="doc-text-content" style="margin-bottom: 22px;">
+            <h4 class="apropos-subtitle">Comment fonctionne Affinity ?</h4>
+            <p><strong>Affinity</strong> croise votre profil, vos critères et vos réponses pour révéler des affinités nuancées, dans le respect de votre rythme et de votre intimité.</p>
+            <ul>
+              <li><strong>Votre profil et votre cadre :</strong> Renseignez votre carte d’identité, vos critères et votre localisation, tout en gardant la maîtrise de ce que vous partagez et du moment où vous choisissez de vous faire connaître.</li>
+              <li><strong>Un questionnaire gradué selon l’intimité :</strong> Répondez à des thématiques organisées par niveaux — du quotidien et des convictions jusqu’aux dimensions plus intimes ou sensibles — avec un accès encadré pour les sujets les plus réservés.</li>
+              <li><strong>Des préférences nuancées, pas du tout ou rien :</strong> Exprimez vos goûts sur une échelle de 1 à 10, mais aussi ce que vous voulez, ce que vous acceptez, ce qui vous freine ou ce qui est rédhibitoire.</li>
+              <li><strong>Un score et une lecture détaillée :</strong> <strong>Affinity</strong> calcule un pourcentage d’affinité bilatéral en tenant compte de la compatibilité des critères, de la proximité géographique et des réponses communes autorisées, puis vous permet d’explorer les correspondances question par question via une matrice d’affinité.</li>
+            </ul>
+          </div>
+
+          <h4 class="apropos-subtitle">Composantes et la terminologie</h4>
+          <div class="doc-steps-grid" style="margin-bottom: 24px;">
+            <div class="doc-step-box">
+              <div class="dsb-num">1</div>
+              <h4>Votre Identifiant d’accès</h4>
+              <p>Chaque membre se voit attribuer un numéro d'identifiant public unique (ex : <code>AFF-0002</code>). Cet identifiant permet de vous identifier de manière anonyme et sécurisée. Il est à noter que si vous ne renseignez pas par choix une adresse de messagerie, nous ne pourrons vous permettre de réinitialiser un mot de passe oublié.</p>
+            </div>
+            <div class="doc-step-box">
+              <div class="dsb-num">2</div>
+              <h4>Votre Pseudo</h4>
+              <p>Votre pseudo est votre nom d'usage public. Il s'affiche sur votre profil et auprès des membres qui vous envoient une demande de match. Une fois créé, nous vous conseillons d’éviter de le modifier afin de permettre aux autres membres avec lesquels vous avez échangé de vous retrouver.</p>
+            </div>
+            <div class="doc-step-box">
+              <div class="dsb-num">3</div>
+              <h4>Votre profil</h4>
+              <p>Vous devez renseigner les informations demandées et répondre aux questions permettant de vous définir. Sa complétude permet de débloquer l’accès aux différentes demandes (Accès aux questionnaires, calculs d’affinité et autres fonctionnalités).</p>
+            </div>
+          </div>
+
+          <h4 class="apropos-subtitle">Les rôles</h4>
           <div class="roles-cards-grid">
             <div class="role-desc-card card-role-guest">
               <div class="role-desc-header">
                 <span class="role-badge guest">👤 Rôle Invité</span>
-                <span class="role-scope-tag">Découverte</span>
+                <span class="role-scope-tag">Par défaut</span>
               </div>
-              <p class="role-desc-text">Rôle par défaut attribué à tout nouveau membre.</p>
+              <p class="role-desc-text">C’est le rôle par défaut attribué à tout nouveau membre.</p>
               <ul class="role-perks-list">
                 <li><span class="icon-yes">✔</span> Accès exclusif à son propre profil personnel</li>
                 <li><span class="icon-yes">✔</span> Complétion de son profil obligatoire</li>
@@ -2136,107 +2191,164 @@
                 <li><span class="icon-yes">✔</span> Suivi de sa progression par jeu et classe</li>
                 <li><span class="icon-no">✖</span> Pas d'accès aux profils des autres membres</li>
                 <li><span class="icon-no">✖</span> Calculateur et Demandes de Match verrouillés</li>
-                <li><span class="icon-no">✖</span> Pas d'accès à la banque de questions</li>
               </ul>
             </div>
 
             <div class="role-desc-card card-role-sub">
               <div class="role-desc-header">
                 <span class="role-badge subscriber">⭐ Rôle Abonné</span>
-                <span class="role-scope-tag">Privilégié & Matchs</span>
+                <span class="role-scope-tag">Validé</span>
               </div>
-              <p class="role-desc-text">Rôle accordé aux membres validés pour croiser leurs affinités.</p>
+              <p class="role-desc-text">Rôle accordé aux membres validés en tant qu’« Abonné » suite à votre demande.</p>
               <ul class="role-perks-list">
                 <li><span class="icon-yes">✔</span> Toutes les fonctionnalités du rôle Invité</li>
-                <li><span class="icon-yes">✔</span> <strong>Envoi et réception de Demandes de Match</strong></li>
-                <li><span class="icon-yes">✔</span> Consultation de la présentation et de la <strong>distance kilométrique</strong> des autres abonnés</li>
-                <li><span class="icon-yes">✔</span> <strong>Accord bilatéral</strong> sur les périmètres de questions partagés</li>
-                <li><span class="icon-yes">✔</span> <strong>Calculateur d'Affinité & Radar</strong> débloqués</li>
-                <li><span class="icon-no">✖</span> Pas d'accès à la banque de questions (Réservé Admin)</li>
+                <li><span class="icon-yes">✔</span> Envoi et réception de Demandes de Match</li>
+                <li><span class="icon-yes">✔</span> Consultation de la présentation et de la distance kilométrique des autres membres</li>
+                <li><span class="icon-yes">✔</span> Accord bilatéral sur les périmètres de questions partagés</li>
+                <li><span class="icon-yes">✔</span> Calculateur d'Affinité &amp; Radar débloqués</li>
               </ul>
             </div>
+          </div>
+        </div>
 
-            <div class="role-desc-card card-role-admin">
-              <div class="role-desc-header">
-                <span class="role-badge admin">👑 Rôle Administrateur</span>
-                <span class="role-scope-tag">Supervision Totale</span>
+        <!-- 3. LES QUESTIONS -->
+        <div class="doc-section-card" id="apropos-questions">
+          <div class="doc-card-header">
+            <h3>❓ Les questions</h3>
+            <p class="text-dim-sm">Types de questions (G, M, P, T), thématiques, classes de sensibilité, sujets, cibles et niveaux.</p>
+          </div>
+
+          <div class="apropos-qtypes-grid">
+            <div class="apropos-qtype-card">
+              <h4>Type (G) Questions à réponse unique</h4>
+              <p class="text-dim-sm" style="margin-bottom: 8px;">Évaluation d'une préférence simple. Réponses possibles :</p>
+              <div class="apropos-chips">
+                <span class="badge-tag">1-</span>
+                <span class="badge-tag">2-</span>
+                <span class="badge-tag">3-</span>
+                <span class="badge-tag">4-</span>
+                <span class="badge-tag">5-</span>
+                <span class="badge-tag">9-</span>
               </div>
-              <p class="role-desc-text">Rôle suprême de gestionnaire de la plateforme.</p>
-              <ul class="role-perks-list">
-                <li><span class="icon-yes">✔</span> Supervision de l'ensemble des membres et attribution des rôles</li>
-                <li><span class="icon-yes">✔</span> <strong>Gestion par profil</strong> des jeux et classes autorisés</li>
-                <li><span class="icon-yes">✔</span> <strong>Banque de questions exclusive</strong> : création, édition et suppression</li>
-                <li><span class="icon-yes">✔</span> Lancement de calculs de match entre deux membres abonnés</li>
-                <li><span class="icon-no">✖</span> <strong>Rôle neutre de supervision</strong> (pas de profil personnel)</li>
-                <li><span class="icon-no">✖</span> <strong>Ne répond pas aux questionnaires personnels</strong></li>
-                <li><span class="icon-no">✖</span> <strong>Non éligible aux matchs</strong> (aucun match avec le profil admin)</li>
+            </div>
+
+            <div class="apropos-qtype-card">
+              <h4>Type (P) Questions « Personnelles »</h4>
+              <p class="text-dim-sm" style="margin-bottom: 8px;">Questions vous concernant. Réponses selon la question posée :</p>
+              <ul class="apropos-mini-list">
+                <li>Valeur</li>
+                <li>Liste de choix</li>
+              </ul>
+            </div>
+
+            <div class="apropos-qtype-card">
+              <h4>Type (T) Questions « Tolérance »</h4>
+              <p class="text-dim-sm" style="margin-bottom: 8px;">Questions concernant votre acceptation chez l’autre. Réponses selon la question posée (Valeur ou choix dans liste) :</p>
+              <ul class="apropos-mini-list">
+                <li>Valeur</li>
+                <li>Liste de choix</li>
+                <li>Coche Indifférent (Toutes options ou toutes valeurs tolérées)</li>
               </ul>
             </div>
           </div>
+
+          <div class="apropos-qtype-card" style="margin-top: 16px; margin-bottom: 22px;">
+            <h4>Type (M) Questions « Multi-Axes »</h4>
+            <div class="apropos-axes-grid">
+              <div class="apropos-axis-box">
+                <strong>V pour le Vécu (Passé)</strong>
+                <span>Réponses possibles :</span>
+                <ul>
+                  <li>Peu</li>
+                  <li>Régulièrement</li>
+                  <li>Souvent</li>
+                  <li>Très souvent</li>
+                  <li>Accro</li>
+                  <li>Jamais</li>
+                </ul>
+              </div>
+              <div class="apropos-axis-box">
+                <strong>A pour l’Actuel (Le présent)</strong>
+                <span>Réponses possibles :</span>
+                <ul>
+                  <li>Peu</li>
+                  <li>Régulièrement</li>
+                  <li>Souvent</li>
+                  <li>Très souvent</li>
+                  <li>Accro</li>
+                  <li>Jamais</li>
+                </ul>
+              </div>
+              <div class="apropos-axis-box">
+                <strong>D pour la Découverte (Le futur)</strong>
+                <span>Réponses possibles :</span>
+                <ul>
+                  <li>Cela me gêne</li>
+                  <li>Pour faire plaisir</li>
+                  <li>Cela ne me gêne pas</li>
+                  <li>J’en ai envie</li>
+                  <li>Obligatoire</li>
+                  <li>Impossible</li>
+                </ul>
+              </div>
+              <div class="apropos-axis-box">
+                <strong>P pour le Partage (Chez la personne qui partage votre quotidien ou chez les autres)</strong>
+                <span>Réponses possibles :</span>
+                <ul>
+                  <li>Cela me gêne</li>
+                  <li>Pour faire plaisir</li>
+                  <li>Cela ne me gêne pas</li>
+                  <li>J’en ai envie</li>
+                  <li>Obligatoire</li>
+                  <li>Impossible</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <h4 class="apropos-subtitle">Classes de sensibilité</h4>
+          <div style="overflow-x: auto; margin-bottom: 20px;">
+            <table class="custom-table apropos-table">
+              <thead>
+                <tr>
+                  <th>Niveau</th>
+                  <th>Classe</th>
+                  <th>Description / Confidentialité</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>1</strong></td><td>Standards</td><td>Questions générales sur les centres d'intérêt et habitudes quotidiennes.</td></tr>
+                <tr><td><strong>2</strong></td><td>Personnelles</td><td>Questions sur les convictions, le mode de vie et la personnalité.</td></tr>
+                <tr><td><strong>3</strong></td><td>Intimes</td><td>Questions abordant la vie privée et les attentes relationnelles approfondies.</td></tr>
+                <tr><td><strong>4</strong></td><td>Privées</td><td>Questions confidentielles réservées aux abonnés ayant validé un échange.</td></tr>
+                <tr><td><strong>5</strong></td><td>À caractère sexuel</td><td>Questions relatives à la sexualité et aux préférences intimes.</td></tr>
+                <tr><td><strong>9</strong></td><td>Interdits / Fantasmes</td><td>Questions très spécifiques sujettes à autorisation explicite.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="apropos-tags-grid">
+            <div class="doc-step-box"><h4>Thématiques</h4><p class="text-dim-sm">Grands domaines structurant les questionnaires d’affinité.</p></div>
+            <div class="doc-step-box"><h4>Sujets</h4><p class="text-dim-sm">Thèmes précis regroupés sous chaque thématique.</p></div>
+            <div class="doc-step-box"><h4>Cibles</h4><p class="text-dim-sm">Public visé par la question (Tous, Homme ou Femme).</p></div>
+            <div class="doc-step-box"><h4>Niveaux</h4><p class="text-dim-sm">Gradation selon la sensibilité et l’intimité des questions.</p></div>
+          </div>
         </div>
 
-        <!-- 2. Système d'Identifiant Public & Pseudo -->
-        <div class="doc-section-card">
+        <!-- 4. QUESTIONS FRÉQUENTES -->
+        <div class="doc-section-card" id="apropos-faq">
           <div class="doc-card-header">
-            <h3>2. Identifiant Public (`AFF-XXXX`) & Pseudo</h3>
-            <p class="text-dim-sm">Principes de mise en relation décrits par le modèle Affinity de M. ROGER André.</p>
+            <h3>💬 Questions fréquentes</h3>
+            <p class="text-dim-sm">Réponses directes sur la confidentialité et le modèle d’Affinity.</p>
           </div>
-          <div class="doc-steps-grid">
-            <div class="doc-step-box">
-              <div class="dsb-num">A</div>
-              <h4>Votre Identifiant Unique</h4>
-              <p>Chaque membre se voit attribuer un numéro d'identifiant public unique (ex: <code>AFF-0002</code>). Cet identifiant permet de vous identifier de manière anonyme et sécurisée.</p>
+          <div class="apropos-faq-list">
+            <div class="apropos-faq-item">
+              <h4>Comment est garanti mon anonymat ?</h4>
+              <p>Concernant les données que nous collectons et conservons, aucune information obligatoire en saisie ne permet de vous identifier. D’un point de vue technique, notre volonté est de ne pas collecter et/ou exploiter des données permettant de vous identifier.</p>
             </div>
-            <div class="doc-step-box">
-              <div class="dsb-num">B</div>
-              <h4>Votre Pseudo</h4>
-              <p>Votre pseudo est votre nom d'usage public. Il s'affiche sur votre profil et auprès des membres qui vous envoient une demande de match.</p>
-            </div>
-            <div class="doc-step-box">
-              <div class="dsb-num">C</div>
-              <h4>Mon Profil</h4>
-              <p>Votre profil détaillé (pseudo, sexe, date de naissance, lieu de résidence, situation) est obligatoire pour autoriser le calcul d'affinité, garantissant la fiabilité des résultats.</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. Périmètres de Questions & Suivi -->
-        <div class="doc-section-card">
-          <div class="doc-card-header">
-            <h3>3. Périmètres de Questions & Taux de Réponse</h3>
-            <p class="text-dim-sm">Comment fonctionnent les jeux et les classes assignés à votre profil.</p>
-          </div>
-          <div class="doc-text-content">
-            <p>L'administrateur peut affecter à chaque profil un sous-ensemble de questions adaptées :</p>
-            <ul>
-              <li><strong>Jeux de questions (Packs)</strong> : Domaines d'application (Général, Rencontre, Soirées...).</li>
-              <li><strong>Classes de sensibilité</strong> : Standards (vie quotidienne), Personnelles (aspirations), Intimes (sentiments profonds), Privées (confidences), A caractère sexuel, Amorales / Interdits.</li>
-            </ul>
-            <p>Sur votre page <strong>Profil</strong>, vous disposez d'un tableau de bord affichant pour chaque jeu et classe autorisés le <strong>nombre de questions</strong> et votre <strong>pourcentage de complétion</strong>.</p>
-          </div>
-        </div>
-
-        <!-- 4. Protocole de Demande de Match & Accord Mutuel -->
-        <div class="doc-section-card">
-          <div class="doc-card-header">
-            <h3>4. Protocole de Demande de Match & Consentement Bilatéral</h3>
-            <p class="text-dim-sm">Le calcul d'affinité ne s'exécute que lorsque les deux abonnés se sont mutuellement accordés sur les questions prises en compte.</p>
-          </div>
-          <div class="doc-steps-grid">
-            <div class="doc-step-box">
-              <div class="dsb-num">1</div>
-              <h4>Demande de Match</h4>
-              <p>Un abonné choisit un autre membre abonné dans le Calculateur. Il consulte sa <strong>présentation</strong> (pseudo, statut, bio) et la <strong>distance kilométrique</strong> entre leurs résidences, puis valide l'envoi de la demande.</p>
-            </div>
-            <div class="doc-step-box">
-              <div class="dsb-num">2</div>
-              <h4>Réception & Consentement</h4>
-              <p>Le destinataire reçoit la demande dans son onglet <em>Demandes Reçues</em>. Il examine le profil du demandeur et <strong>coche les classes de questions qu'il accepte de croiser</strong> avant d'accepter ou décliner.</p>
-            </div>
-            <div class="doc-step-box">
-              <div class="dsb-num">3</div>
-              <h4>Révélation des Résultats</h4>
-              <p>Dès que la demande est acceptée, les deux membres voient les périmètres validés et accèdent au <strong>score global</strong>, au <strong>radar thématique</strong> et aux <strong>points de fusion</strong> calculés sur ces seules classes.</p>
+            <div class="apropos-faq-item">
+              <h4>Combien ça coûte ?</h4>
+              <p>À ce stade, je finance personnellement les frais liés au développement et au fonctionnement d’Affinity. Nous n’avons pas recours à la publicité pour ces financements. D’ailleurs, n’hésitez pas à nous la signaler si celle-ci s’est invitée à notre insu.</p>
             </div>
           </div>
         </div>
@@ -3885,6 +3997,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
