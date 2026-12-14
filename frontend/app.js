@@ -1403,12 +1403,90 @@ function initEventListeners() {
   // Les boutons d'accès aux Questions d'Identité (+ sur moi et + sur l'autre) sont déclenchés directement via onclick="openIdentityDeck(...)"
 }
 
+function clearOldBookReadingHighlight() {
+  document.querySelectorAll('#apropos-pourquoi .old-book-paragraph.old-book-para-active').forEach(el => {
+    el.classList.remove('old-book-para-active');
+  });
+}
+
+function updateAProposReadBtnUi(isReading) {
+  const btn = document.getElementById('btnReadPourquoiAssistant');
+  if (!btn) return;
+  if (isReading) {
+    btn.classList.remove('btn-primary');
+    btn.classList.add('btn-danger', 'is-reading');
+    btn.innerHTML = '<span>⏹️</span> Arrêter la lecture';
+  } else {
+    btn.classList.remove('btn-danger', 'is-reading');
+    btn.classList.add('btn-primary');
+    btn.innerHTML = '<span>🔊</span> Faire lire par l\'Assistant';
+  }
+}
+
+function stopAProposAssistantReading(closeDockToo = true) {
+  clearOldBookReadingHighlight();
+  updateAProposReadBtnUi(false);
+  if (closeDockToo && typeof clioState !== 'undefined' && clioState.isOpen && clioState.mode === 'apropos-pourquoi') {
+    closeClioDock(true);
+  }
+}
+
+function toggleAProposAssistantReading() {
+  if (typeof clioState !== 'undefined' && clioState.isOpen && clioState.mode === 'apropos-pourquoi') {
+    stopAProposAssistantReading(true);
+    return;
+  }
+  switchAProposPage('pourquoi');
+  if (typeof clioState !== 'undefined') {
+    clioState.voiceEnabled = true;
+    saveClioPreferences();
+  }
+  openClioAssistant('apropos-pourquoi');
+}
+
+function switchAProposPage(pageKey) {
+  const validPages = ['pourquoi', 'comment', 'questions', 'faq'];
+  const targetKey = validPages.includes(pageKey) ? pageKey : 'pourquoi';
+
+  if (targetKey !== 'pourquoi') {
+    stopAProposAssistantReading(true);
+  }
+
+  document.querySelectorAll('.apropos-page-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.aproposPage === targetKey);
+  });
+
+  document.querySelectorAll('.apropos-page-pane').forEach(pane => {
+    const isTarget = pane.id === `apropos-page-${targetKey}`;
+    pane.classList.toggle('active', isTarget);
+    pane.style.display = isTarget ? 'block' : 'none';
+  });
+
+  const activePane = document.getElementById(`apropos-page-${targetKey}`);
+  if (activePane) {
+    activePane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
 function scrollToAProposSection(sectionId) {
+  const pageMap = {
+    'apropos-pourquoi': 'pourquoi',
+    'apropos-comment': 'comment',
+    'apropos-questions': 'questions',
+    'apropos-faq': 'faq'
+  };
+  if (pageMap[sectionId]) {
+    switchAProposPage(pageMap[sectionId]);
+    return;
+  }
   const el = document.getElementById(sectionId);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
+window.switchAProposPage = switchAProposPage;
+window.toggleAProposAssistantReading = toggleAProposAssistantReading;
+window.stopAProposAssistantReading = stopAProposAssistantReading;
 window.scrollToAProposSection = scrollToAProposSection;
 
 // Bascule d'onglets
@@ -1422,6 +1500,10 @@ function switchTab(tabName) {
   if (tabName === 'admin' && !isCurrentAdmin()) {
     showToast('⚠️ Accès restreint : La console d\'administration est réservée aux administrateurs.');
     return;
+  }
+
+  if (tabName !== 'roles-guide' && typeof clioState !== 'undefined' && clioState.isOpen && clioState.mode === 'apropos-pourquoi') {
+    stopAProposAssistantReading(true);
   }
 
   document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
@@ -10930,6 +11012,21 @@ function launchClioForIdentityDeck() {
 function buildClioSteps(mode) {
   const steps = [];
 
+  if (mode === 'apropos-pourquoi') {
+    const paraEls = Array.from(document.querySelectorAll('#apropos-pourquoi .old-book-paragraph'));
+    paraEls.forEach((el, idx) => {
+      const cleanText = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!cleanText) return;
+      steps.push({
+        kind: 'reading',
+        elementId: el.id || `oldBookP${idx}`,
+        paragraphIndex: idx,
+        texte: cleanText
+      });
+    });
+    return steps;
+  }
+
   if (mode === 'questionnaire') {
     const eligible = getActiveProfileEligibleQuestions();
     const themaFilter = document.getElementById('qFilterThematique')?.value || 'ALL';
@@ -11013,9 +11110,17 @@ function buildClioSteps(mode) {
 }
 
 function openClioAssistant(mode = 'questionnaire') {
-  if (!state.activeProfileId) {
+  if (mode !== 'apropos-pourquoi' && !state.activeProfileId) {
     showToast('⚠️ Sélectionnez d’abord un profil pour utiliser Assistant.');
     return;
+  }
+
+  if (mode !== 'apropos-pourquoi') {
+    clearOldBookReadingHighlight();
+    updateAProposReadBtnUi(false);
+  } else {
+    clioState.voiceEnabled = true;
+    updateAProposReadBtnUi(true);
   }
 
   clioState.enabled = true;
@@ -11025,6 +11130,9 @@ function openClioAssistant(mode = 'questionnaire') {
   clioState.answeredInSession = 0;
   saveClioPreferences();
   syncClioOptionUi();
+  if (mode === 'apropos-pourquoi') {
+    updateAProposReadBtnUi(true);
+  }
 
   // Barre cible membre si Admin (par défaut sur le profil actif pour permettre à l'Admin de répondre pour lui-même comme un abonné)
   const adminBar = document.getElementById('clioAdminTargetBar');
@@ -11082,10 +11190,15 @@ function closeClioDock(stopAudio = true) {
     stopClioMic();
   }
   stopClioAvatarAnimation();
+  const wasReadingMode = clioState.mode === 'apropos-pourquoi';
   clioState.isOpen = false;
   const dock = document.getElementById('clioAvatarDock');
   if (dock) dock.style.display = 'none';
   clearClioCardHighlight();
+  if (wasReadingMode) {
+    clearOldBookReadingHighlight();
+    updateAProposReadBtnUi(false);
+  }
 }
 
 function toggleClioMinimize(minimize) {
@@ -11182,6 +11295,22 @@ function renderClioCurrentStep(shouldSpeak = true) {
   const saveEl = document.getElementById('clioSaveStatus');
   const btnPrev = document.getElementById('btnClioPrev');
   const btnNext = document.getElementById('btnClioNext');
+  const btnMic = document.getElementById('btnClioMic');
+  const quickOpts = document.querySelector('.clio-quick-opts');
+  const isReadingMode = clioState.mode === 'apropos-pourquoi';
+
+  if (btnMic) btnMic.style.display = isReadingMode ? 'none' : 'inline-flex';
+  if (quickOpts) quickOpts.style.display = isReadingMode ? 'none' : 'flex';
+  if (btnNext) {
+    btnNext.innerHTML = isReadingMode ? '⏭️ Suivant' : '⏭️ Passer';
+    btnNext.title = isReadingMode ? 'Paragraphe suivant' : 'Passer à la question suivante';
+  }
+  if (btnPrev) {
+    btnPrev.title = isReadingMode ? 'Paragraphe précédent' : 'Question précédente';
+  }
+  if (isReadingMode) {
+    setClioListeningIndicator('hidden');
+  }
 
   if (saveEl) saveEl.style.display = 'none';
   clioState.awaitingNextConfirmation = false;
@@ -11200,16 +11329,24 @@ function renderClioCurrentStep(shouldSpeak = true) {
   const pseudo = curProf ? curProf.pseudo : 'vous';
 
   if (total === 0) {
+    if (isReadingMode) {
+      clearOldBookReadingHighlight();
+      updateAProposReadBtnUi(false);
+    }
     if (chipProg) chipProg.textContent = '0 / 0';
-    if (chipTheme) chipTheme.textContent = clioState.mode === 'questionnaire' ? 'Questionnaires' : 'Identité';
+    if (chipTheme) chipTheme.textContent = isReadingMode ? 'Le pourquoi' : (clioState.mode === 'questionnaire' ? 'Questionnaires' : 'Identité');
     if (chipAxis) chipAxis.style.display = 'none';
     if (greetEl) greetEl.textContent = `Bravo ${pseudo} !`;
-    qTextEl.textContent = clioState.unansweredOnly
-      ? 'Toutes les questions correspondant à vos filtres actuels ont déjà une réponse !'
-      : 'Aucune question disponible dans ce filtre.';
+    qTextEl.textContent = isReadingMode
+      ? 'Aucun paragraphe disponible à lire.'
+      : (clioState.unansweredOnly
+        ? 'Toutes les questions correspondant à vos filtres actuels ont déjà une réponse !'
+        : 'Aucune question disponible dans ce filtre.');
     if (hintEl) hintEl.style.display = 'none';
     ansArea.classList.add('single-col');
-    ansArea.innerHTML = `
+    ansArea.innerHTML = isReadingMode
+      ? `<button type="button" class="clio-answer-btn" onclick="stopAProposAssistantReading(true)"><span>⏹️ Fermer l'Assistant</span></button>`
+      : `
       <button type="button" class="clio-answer-btn" onclick="onClioQuickFilterChange(false)">
         <span>🔁 Revoir toutes les questions (y compris déjà répondues)</span>
       </button>
@@ -11218,13 +11355,38 @@ function renderClioCurrentStep(shouldSpeak = true) {
     if (btnNext) btnNext.disabled = true;
     if (textRow) textRow.style.display = 'none';
     setClioVisualState('idle', 'À jour');
-    if (shouldSpeak && clioState.voiceEnabled) {
+    if (shouldSpeak && clioState.voiceEnabled && !isReadingMode) {
       speakAsClio(`Bravo ${pseudo} ! Toutes les questions de cette sélection ont déjà reçu une réponse.`);
     }
     return;
   }
 
   if (clioState.currentIndex >= total) {
+    if (isReadingMode) {
+      clearOldBookReadingHighlight();
+      updateAProposReadBtnUi(false);
+      if (chipProg) chipProg.textContent = `${total} / ${total}`;
+      if (chipTheme) chipTheme.textContent = 'Le pourquoi • Vieux livre';
+      if (chipAxis) chipAxis.style.display = 'none';
+      if (greetEl) greetEl.textContent = 'Lecture terminée — Le pourquoi';
+      qTextEl.textContent = 'Vous venez d’écouter l’ensemble du texte « Le pourquoi » d’Affinity.';
+      if (hintEl) hintEl.style.display = 'none';
+      ansArea.classList.add('single-col');
+      ansArea.innerHTML = `
+        <button type="button" class="clio-answer-btn" onclick="clioRestartSession(); updateAProposReadBtnUi(true);">
+          <span>🔄 Relire depuis le début</span>
+        </button>
+        <button type="button" class="clio-answer-btn" onclick="stopAProposAssistantReading(true)">
+          <span>⏹️ Fermer l'Assistant</span>
+        </button>
+      `;
+      if (btnPrev) btnPrev.disabled = false;
+      if (btnNext) btnNext.disabled = true;
+      if (textRow) textRow.style.display = 'none';
+      setClioVisualState('saved', 'Lecture terminée');
+      return;
+    }
+
     if (chipProg) chipProg.textContent = `${total} / ${total}`;
     if (chipAxis) chipAxis.style.display = 'none';
     if (greetEl) greetEl.textContent = `Session terminée avec succès, ${pseudo} !`;
@@ -11250,12 +11412,46 @@ function renderClioCurrentStep(shouldSpeak = true) {
   }
 
   const step = clioState.steps[clioState.currentIndex];
-  const q = step.question;
   if (btnPrev) btnPrev.disabled = clioState.currentIndex <= 0;
   if (btnNext) btnNext.disabled = false;
-  if (textRow) textRow.style.display = 'flex';
+  if (textRow) textRow.style.display = isReadingMode ? 'none' : 'flex';
 
   if (chipProg) chipProg.textContent = `${clioState.currentIndex + 1} / ${total}`;
+
+  if (step.kind === 'reading') {
+    updateAProposReadBtnUi(true);
+    clearClioCardHighlight();
+    if (chipTheme) chipTheme.textContent = 'Le pourquoi • Vieux livre';
+    if (chipAxis) {
+      chipAxis.textContent = 'Chapitre I';
+      chipAxis.style.display = 'inline-block';
+    }
+    if (greetEl) greetEl.textContent = `Lecture à voix haute — Paragraphe ${clioState.currentIndex + 1} / ${total}`;
+    qTextEl.textContent = step.texte || '';
+    if (hintEl) {
+      hintEl.textContent = 'Écoutez la lecture ou utilisez Préc., Relire, Suivant ou Arrêter.';
+      hintEl.style.display = 'block';
+    }
+    ansArea.classList.add('single-col');
+    ansArea.innerHTML = `
+      <button type="button" class="clio-answer-btn" onclick="stopAProposAssistantReading(true)">
+        <span>⏹️ Arrêter la lecture</span>
+      </button>
+      <button type="button" class="clio-answer-btn" onclick="clioRestartSession()">
+        <span>🔄 Relire depuis le début</span>
+      </button>
+    `;
+    clearOldBookReadingHighlight();
+    const activePara = document.getElementById(step.elementId);
+    if (activePara) {
+      activePara.classList.add('old-book-para-active');
+      activePara.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (shouldSpeak) clioSpeakCurrentPrompt();
+    return;
+  }
+
+  const q = step.question || {};
   if (chipTheme) {
     const themeLabel = [normalizeThematique(q.thematique), q.sujet].filter(Boolean).join(' • ');
     chipTheme.textContent = themeLabel || 'Question';
@@ -11622,6 +11818,7 @@ function clioStayAndModifyAnswer() {
 
 function clioNextStep() {
   clearTimeout(clioState.autoAdvanceTimer);
+  stopClioSpeaking();
   if (clioState.currentIndex < clioState.steps.length) {
     clioState.currentIndex += 1;
     renderClioCurrentStep(true);
@@ -11630,6 +11827,7 @@ function clioNextStep() {
 
 function clioPrevStep() {
   clearTimeout(clioState.autoAdvanceTimer);
+  stopClioSpeaking();
   if (clioState.currentIndex > 0) {
     clioState.currentIndex -= 1;
     renderClioCurrentStep(true);
@@ -11900,10 +12098,12 @@ function clioStartListeningNow() {
 function clioSpeakCurrentPrompt() {
   if (clioState.currentIndex >= clioState.steps.length) return;
   cancelClioAutoListenCountdown();
+  clearTimeout(clioState.autoAdvanceTimer);
   clioState.promptStartedAt = Date.now();
-  const step = clioState.steps[clioState.currentIndex];
-  const q = step.question;
-  let sentence = q.texte || '';
+  const stepIndexSnapshot = clioState.currentIndex;
+  const step = clioState.steps[stepIndexSnapshot];
+  const q = step.question || {};
+  let sentence = step.kind === 'reading' ? (step.texte || '') : (q.texte || '');
 
   if (step.kind === 'questionnaire') {
     const axInfo = CLIO_AXIS_DESCRIPTIONS[step.axis];
@@ -11912,6 +12112,25 @@ function clioSpeakCurrentPrompt() {
     }
   } else if (step.kind === 'identity-partner') {
     sentence = `Pour votre partenaire : ${q.texte}`;
+  }
+
+  if (step.kind === 'reading') {
+    if (clioState.voiceEnabled && 'speechSynthesis' in window) {
+      speakAsClio(sentence, () => {
+        if (!clioState.isOpen || clioState.minimized || clioState.mode !== 'apropos-pourquoi') return;
+        if (clioState.currentIndex !== stepIndexSnapshot) return;
+        clearTimeout(clioState.autoAdvanceTimer);
+        clioState.autoAdvanceTimer = setTimeout(() => {
+          if (!clioState.isOpen || clioState.minimized || clioState.mode !== 'apropos-pourquoi') return;
+          if (clioState.currentIndex !== stepIndexSnapshot) return;
+          clioState.currentIndex += 1;
+          renderClioCurrentStep(true);
+        }, 450);
+      });
+    } else {
+      setClioVisualState('idle', 'Son coupé');
+    }
+    return;
   }
 
   if (clioState.voiceEnabled && 'speechSynthesis' in window) {
@@ -11935,6 +12154,8 @@ function speakAsClio(text, onDoneCallback = null) {
     return;
   }
   try {
+    clioState.speakSeq = (clioState.speakSeq || 0) + 1;
+    const mySeq = clioState.speakSeq;
     window.speechSynthesis.cancel();
     // Légères pauses naturelles pour rendre l'élocution plus douce et moins mécanique
     const softenedText = String(text).replace(/\s*\.\s+/g, '... ');
@@ -11943,29 +12164,36 @@ function speakAsClio(text, onDoneCallback = null) {
     const voice = getClioFrenchFemaleVoice();
     if (voice) utter.voice = voice;
     const isNatural = !!(voice && /natural|online|neural|google/i.test(voice.name || ''));
-    // Débit posé, volume modéré et hauteur féminine douce sans dureté métallique
-    utter.rate = 0.91;
-    utter.pitch = isNatural ? 1.03 : 1.00;
+    const isMaleVoice = !!(voice && isMaleFrenchVoiceName(`${voice.name || ''} ${voice.voiceURI || ''}`));
+    // Débit posé, volume modéré et hauteur adaptée au genre de la voix
+    utter.rate = clioState.mode === 'apropos-pourquoi' ? 0.90 : 0.91;
+    utter.pitch = isMaleVoice ? 0.97 : (isNatural ? 1.03 : 1.00);
     utter.volume = 0.92;
 
     let doneFired = false;
-    const finishOnce = (label) => {
+    const finishOnce = (label, invokeCallback = true) => {
+      if (clioState.speakSeq !== mySeq) return;
       if (!clioState.isListening) setClioVisualState('idle', label);
       if (!doneFired) {
         doneFired = true;
-        if (typeof onDoneCallback === 'function') onDoneCallback();
+        if (invokeCallback && typeof onDoneCallback === 'function') onDoneCallback();
       }
     };
 
     utter.onstart = () => {
+      if (clioState.speakSeq !== mySeq) return;
       if (!clioState.isListening) setClioVisualState('speaking', 'Parle...');
       clioAnimPulseWord(0.95);
     };
     utter.onboundary = () => {
+      if (clioState.speakSeq !== mySeq) return;
       clioAnimPulseWord(1.0);
     };
-    utter.onend = () => finishOnce('À vous');
-    utter.onerror = () => finishOnce('Prête');
+    utter.onend = () => finishOnce('À vous', true);
+    utter.onerror = (ev) => {
+      const interrupted = ev && (ev.error === 'canceled' || ev.error === 'interrupted');
+      finishOnce('Prête', !interrupted);
+    };
 
     window.speechSynthesis.speak(utter);
   } catch (e) {
@@ -11975,7 +12203,9 @@ function speakAsClio(text, onDoneCallback = null) {
 }
 
 function stopClioSpeaking() {
+  clioState.speakSeq = (clioState.speakSeq || 0) + 1;
   clearTimeout(clioState.speakFallbackTimer);
+  clearTimeout(clioState.autoAdvanceTimer);
   if ('speechSynthesis' in window) {
     try { window.speechSynthesis.cancel(); } catch (e) {}
   }
