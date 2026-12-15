@@ -2985,6 +2985,45 @@
     </div>
   </div>
 
+  <!-- MODAL 4 QUINQUIES: CHOIX DE PROPAGATION LORS D'UNE MODIFICATION DE REGROUPEMENT D'UNE QUESTION PRINCIPALE -->
+  <div class="modal-backdrop" id="modalEditGroupPropagateConfirm" style="display:none; z-index: 1200;">
+    <div class="modal-window" style="max-width: 600px;">
+      <div class="modal-header">
+        <div>
+          <h3><span>🔀</span> Modifier le regroupement d'une question principale <span id="editPropModalBadge" class="badge-tag">#0</span></h3>
+          <p class="modal-desc">Vous modifiez le rattachement à un regroupement d'une question ayant des questions rattachées. Souhaitez-vous appliquer ce changement uniquement à cette question ou également aux questions rattachées ?</p>
+        </div>
+        <button class="modal-close" onclick="closeEditGroupPropagateModal()">&times;</button>
+      </div>
+
+      <div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px;">
+        <div style="background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.28); border-radius: 10px; padding: 12px 14px;">
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #7dd3fc; margin-bottom: 4px;">Question principale concernée</div>
+          <div id="editPropSourceText" style="font-size: 14.5px; font-weight: 600; color: #ffffff;">-</div>
+          <div id="editPropChangesSummary" style="font-size: 12.5px; color: #fde68a; margin-top: 8px; line-height: 1.5;"></div>
+          <div id="editPropAttachedSummary" style="font-size: 12.5px; color: #93c5fd; margin-top: 8px; font-weight: 600;"></div>
+          <div id="editPropAttachedPreview" style="font-size: 12px; color: var(--text-muted); margin-top: 4px; line-height: 1.45;"></div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <button type="button" id="btnEditPropOnlyMain" class="btn btn-outline" onclick="confirmSaveEditQuestionWithPropagation(false)" style="text-align: left; justify-content: flex-start; padding: 14px 16px; border-color: rgba(56,189,248,0.45); background: rgba(56,189,248,0.08); color: #e0f2fe; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; border-radius: 12px;">
+            <span style="font-size: 13.5px; font-weight: 700; color: #38bdf8;">Choix 1 &mdash; Modifier uniquement cette question</span>
+            <span id="editPropChoice1Sub" style="font-size: 12px; color: var(--text-muted); font-weight: 400; white-space: normal;">Met à jour uniquement cette question principale ; les questions rattachées conservent leurs regroupements actuels.</span>
+          </button>
+
+          <button type="button" id="btnEditPropWithAttached" class="btn btn-outline" onclick="confirmSaveEditQuestionWithPropagation(true)" style="text-align: left; justify-content: flex-start; padding: 14px 16px; border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.08); color: #d1fae5; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; border-radius: 12px;">
+            <span style="font-size: 13.5px; font-weight: 700; color: #34d399;">Choix 2 &mdash; Modifier cette question et les questions rattachées</span>
+            <span id="editPropChoice2Sub" style="font-size: 12px; color: var(--text-muted); font-weight: 400; white-space: normal;">Applique également les modifications de regroupement à toutes les questions rattachées.</span>
+          </button>
+        </div>
+
+        <div class="modal-footer" style="margin-top: 4px; padding-top: 12px;">
+          <button type="button" class="btn btn-outline" onclick="closeEditGroupPropagateModal()">Annuler</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL 5: GESTION DU PÉRIMÈTRE QUESTIONNAIRES PAR PROFIL (ADMIN) -->
   <div class="modal-backdrop" id="modalProfileQuestionAccess" style="display:none;">
     <div class="modal-window modal-lg">

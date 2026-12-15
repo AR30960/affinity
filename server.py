@@ -4804,6 +4804,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             elif data.get("pack_id") is not None:
                 forced_put_pack = int(data.get("pack_id"))
 
+            thematique_val = data.get("thematique", "Identité" if classe_val == 8 else "").strip()
+            sujet_val = data.get("sujet", "Identité" if classe_val == 8 else "").strip()
+            cible_val = int(data.get("cible", 0))
+            texte_val = data.get("texte", "").strip()
+            propagate_attached = bool(data.get("propagate_attached", False))
+            propagate_fields = data.get("propagate_fields")
+
             if forced_put_pack is not None:
                 c.execute("""
                     UPDATE questions SET
@@ -4818,12 +4825,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         pack_id = ?
                     WHERE id = ?
                 """, (
-                    data.get("thematique", "Identité" if classe_val == 8 else "").strip(),
-                    data.get("sujet", "Identité" if classe_val == 8 else "").strip(),
+                    thematique_val,
+                    sujet_val,
                     classe_val,
                     type_val,
-                    int(data.get("cible", 0)),
-                    data.get("texte", "").strip(),
+                    cible_val,
+                    texte_val,
                     cfg_str,
                     n_quest_lie,
                     forced_put_pack,
@@ -4842,19 +4849,43 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         n_quest_lie = ?
                     WHERE id = ?
                 """, (
-                    data.get("thematique", "Identité" if classe_val == 8 else "").strip(),
-                    data.get("sujet", "Identité" if classe_val == 8 else "").strip(),
+                    thematique_val,
+                    sujet_val,
                     classe_val,
                     type_val,
-                    int(data.get("cible", 0)),
-                    data.get("texte", "").strip(),
+                    cible_val,
+                    texte_val,
                     cfg_str,
                     n_quest_lie,
                     qid
                 ))
+
+            updated_attached_count = 0
+            if propagate_attached and n_quest_lie == 0:
+                allowed_group_values = {
+                    "thematique": thematique_val,
+                    "sujet": sujet_val,
+                    "classe": classe_val,
+                    "cible": cible_val
+                }
+                if isinstance(propagate_fields, list) and len(propagate_fields) > 0:
+                    fields_to_apply = [f for f in propagate_fields if f in allowed_group_values]
+                else:
+                    fields_to_apply = list(allowed_group_values.keys())
+
+                if fields_to_apply:
+                    set_clauses = ", ".join(f"{f} = ?" for f in fields_to_apply)
+                    params = [allowed_group_values[f] for f in fields_to_apply] + [qid, qid]
+                    c.execute(f"UPDATE questions SET {set_clauses} WHERE n_quest_lie = ? AND id != ?", params)
+                    updated_attached_count = c.rowcount
+
             conn.commit()
             conn.close()
-            return self._send_json({"success": True, "message": "Question modifiée avec succès."})
+            return self._send_json({
+                "success": True,
+                "updated_attached_count": updated_attached_count,
+                "message": "Question modifiée avec succès."
+            })
 
         conn.close()
         return self._send_json({"error": "Endpoint non trouvé"}, 404)

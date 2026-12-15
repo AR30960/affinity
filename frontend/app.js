@@ -1355,27 +1355,27 @@ function initEventListeners() {
     };
 
     try {
+      if (!isNew && editQInitialGroupState && Number(editQInitialGroupState.qid) === Number(qid)) {
+        const attachedChildren = getAttachedQuestionsForParent(qid);
+        if (attachedChildren.length > 0) {
+          const changedFields = detectEditQGroupChanges(editQInitialGroupState, qData);
+          if (changedFields.length > 0) {
+            openEditGroupPropagateModal({
+              url: `${API_BASE}/api/questions/${qid}`,
+              method: 'PUT',
+              qid,
+              qData,
+              changedFields,
+              attachedChildren
+            });
+            return;
+          }
+        }
+      }
+
       const url = isNew ? `${API_BASE}/api/questions` : `${API_BASE}/api/questions/${qid}`;
       const method = isNew ? 'POST' : 'PUT';
-
-      const res = await fetch(url, {
-        method: method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(qData)
-      });
-      if (!res.ok) throw new Error(isNew ? 'Erreur lors de la création de la question' : 'Erreur lors de la modification de la question');
-      
-      const resJson = await res.json();
-      const savedId = isNew ? resJson.id : qid;
-      showToast(isNew ? `Question #${savedId} créée avec succès !` : `Question #${qid} modifiée avec succès !`);
-      closeModals();
-      await loadQuestions();
-      await loadPendingQuestions();
-      renderQuestionsTable();
-      renderQuestionsDeck();
-      if (state.activeProfileId) {
-        await loadIdentityAnswers(state.activeProfileId);
-      }
+      await saveEditedQuestionRequest(url, method, qData, isNew, qid);
     } catch (err) {
       alert(err.message);
     }
@@ -8584,7 +8584,14 @@ function openEditQuestionModal(qid) {
   const listAttached = document.getElementById('listEditQAttachedItems');
   const btnAddAttached = document.getElementById('btnModalAddAttached');
 
-  const attachedList = state.questions.filter(sq => sq.n_quest_lie === q.id && sq.classe !== 8 && sq.id !== q.id);
+  const attachedList = getAttachedQuestionsForParent(q.id);
+  editQInitialGroupState = {
+    qid: Number(q.id),
+    thematique: normalizeThematique(q.thematique) || '',
+    sujet: String(q.sujet || '').trim(),
+    classe: Number(q.classe ?? 1),
+    cible: Number(q.cible ?? 0)
+  };
   const searchParentInp = document.getElementById('editQParentSearchInput');
   if (searchParentInp) searchParentInp.value = '';
   updateEditQParentUi(q.id, attachedList.length > 0);
@@ -9763,6 +9770,134 @@ async function validatePendingQuestion(qid, includeAttached = false) {
     alert(err.message);
   }
 }
+
+let editQInitialGroupState = null;
+let editGroupPropagateState = null;
+
+function detectEditQGroupChanges(initialGrp, nextData) {
+  if (!initialGrp || !nextData) return [];
+  const changed = [];
+  const nextThema = normalizeThematique(nextData.thematique) || String(nextData.thematique || '').trim();
+  if (String(initialGrp.thematique || '').trim() !== nextThema) changed.push('thematique');
+  if (String(initialGrp.sujet || '').trim() !== String(nextData.sujet || '').trim()) changed.push('sujet');
+  if (Number(initialGrp.classe) !== Number(nextData.classe)) changed.push('classe');
+  if (Number(initialGrp.cible) !== Number(nextData.cible)) changed.push('cible');
+  return changed;
+}
+
+function formatGroupFieldChangeLabel(field, initialGrp, nextData) {
+  const cibleMap = { 0: '0 - Mixte (Tous)', 1: '1 - Hommes', 2: '2 - Femmes' };
+  const classeMap = {
+    0: '0 - Non définies', 1: '1 - Standards', 2: '2 - Personnelles', 3: '3 - Intimes',
+    4: '4 - Privées', 5: '5 - À caractère sexuel', 8: '8 - Identité', 9: '9 - Interdits'
+  };
+  if (field === 'thematique') {
+    return `• <strong>Thématique</strong> : ${escapeHtml(initialGrp.thematique || '-')} → ${escapeHtml(nextData.thematique || '-')}`;
+  }
+  if (field === 'sujet') {
+    return `• <strong>Sujet</strong> : ${escapeHtml(initialGrp.sujet || '-')} → ${escapeHtml(nextData.sujet || '-')}`;
+  }
+  if (field === 'classe') {
+    return `• <strong>Classe</strong> : ${escapeHtml(classeMap[initialGrp.classe] || String(initialGrp.classe))} → ${escapeHtml(classeMap[nextData.classe] || String(nextData.classe))}`;
+  }
+  if (field === 'cible') {
+    return `• <strong>Cible</strong> : ${escapeHtml(cibleMap[initialGrp.cible] || String(initialGrp.cible))} → ${escapeHtml(cibleMap[nextData.cible] || String(nextData.cible))}`;
+  }
+  return '';
+}
+
+function openEditGroupPropagateModal(pendingSave) {
+  editGroupPropagateState = pendingSave;
+  const { qid, qData, changedFields, attachedChildren } = pendingSave;
+
+  const badgeEl = document.getElementById('editPropModalBadge');
+  const srcEl = document.getElementById('editPropSourceText');
+  const changesEl = document.getElementById('editPropChangesSummary');
+  const sumEl = document.getElementById('editPropAttachedSummary');
+  const prevEl = document.getElementById('editPropAttachedPreview');
+  const c1Sub = document.getElementById('editPropChoice1Sub');
+  const c2Sub = document.getElementById('editPropChoice2Sub');
+  const modal = document.getElementById('modalEditGroupPropagateConfirm');
+
+  if (badgeEl) badgeEl.textContent = `#${qid}`;
+  if (srcEl) srcEl.textContent = qData.texte || `Question #${qid}`;
+  if (changesEl) {
+    changesEl.innerHTML = changedFields
+      .map(f => formatGroupFieldChangeLabel(f, editQInitialGroupState, qData))
+      .filter(Boolean)
+      .join('<br>');
+  }
+  if (sumEl) {
+    sumEl.textContent = `📎 ${attachedChildren.length} question${attachedChildren.length > 1 ? 's' : ''} rattachée${attachedChildren.length > 1 ? 's' : ''} associée${attachedChildren.length > 1 ? 's' : ''}`;
+  }
+  if (prevEl) {
+    const sample = attachedChildren.slice(0, 5).map(sq => `#${sq.id} ${sq.texte}`).join(' • ');
+    const more = attachedChildren.length > 5 ? ` … (+${attachedChildren.length - 5} autre${attachedChildren.length - 5 > 1 ? 's' : ''})` : '';
+    prevEl.textContent = sample + more;
+  }
+  if (c1Sub) {
+    c1Sub.textContent = `Met à jour uniquement cette question principale #${qid} ; les ${attachedChildren.length} question${attachedChildren.length > 1 ? 's' : ''} rattachée${attachedChildren.length > 1 ? 's' : ''} conservent leurs regroupements actuels.`;
+  }
+  if (c2Sub) {
+    c2Sub.textContent = `Applique également les regroupements modifiés aux ${attachedChildren.length} question${attachedChildren.length > 1 ? 's' : ''} rattachée${attachedChildren.length > 1 ? 's' : ''}.`;
+  }
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeEditGroupPropagateModal() {
+  const modal = document.getElementById('modalEditGroupPropagateConfirm');
+  if (modal) modal.style.display = 'none';
+  editGroupPropagateState = null;
+}
+
+async function saveEditedQuestionRequest(url, method, qData, isNew, qid) {
+  const res = await fetch(url, {
+    method: method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(qData)
+  });
+  const resJson = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(resJson.error || (isNew ? 'Erreur lors de la création de la question' : 'Erreur lors de la modification de la question'));
+
+  const savedId = isNew ? resJson.id : qid;
+  const updAttached = Number(resJson.updated_attached_count || 0);
+  if (isNew) {
+    showToast(`Question #${savedId} créée avec succès !`);
+  } else if (updAttached > 0) {
+    showToast(`Question #${qid} et ses ${updAttached} question${updAttached > 1 ? 's' : ''} rattachée${updAttached > 1 ? 's' : ''} modifiées avec succès !`);
+  } else {
+    showToast(`Question #${qid} modifiée avec succès !`);
+  }
+
+  closeEditGroupPropagateModal();
+  closeModals();
+  editQInitialGroupState = null;
+  await loadQuestions();
+  await loadPendingQuestions();
+  renderQuestionsTable();
+  renderQuestionsDeck();
+  if (state.activeProfileId) {
+    await loadIdentityAnswers(state.activeProfileId);
+  }
+}
+
+async function confirmSaveEditQuestionWithPropagation(propagateAttached) {
+  if (!editGroupPropagateState) return;
+  const { url, method, qid, qData, changedFields } = editGroupPropagateState;
+  const payload = {
+    ...qData,
+    propagate_attached: !!propagateAttached,
+    propagate_fields: propagateAttached ? changedFields : []
+  };
+  try {
+    await saveEditedQuestionRequest(url, method, payload, false, qid);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+window.closeEditGroupPropagateModal = closeEditGroupPropagateModal;
+window.confirmSaveEditQuestionWithPropagation = confirmSaveEditQuestionWithPropagation;
 
 let deleteQuestionModalState = {
   qid: null,
@@ -11487,12 +11622,6 @@ function buildClioSteps(mode) {
           { axis: 'P', scales: CLIO_SCALES_DP }
         ];
         axes.forEach(ax => {
-          const curVal = state.answersMap[`${q.id}_${ax.axis}`] || 0;
-          if (clioState.unansweredOnly && curVal) return;
-          steps.push({
-            kind: 'questionnaire',
-            question: q,
-            axis: ax.axis,
             scales: ax.scales
           });
         });
