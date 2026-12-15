@@ -2406,6 +2406,18 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_culture_g_v1')")
         conn.commit()
 
+    # Suppression du sujet "Tabac"
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'remove_subject_tabac_v1'")
+    if not c.fetchone():
+        c.execute("SELECT id FROM questions WHERE LOWER(TRIM(sujet)) = 'tabac'")
+        tabac_qids = [r["id"] for r in c.fetchall()]
+        for tqid in tabac_qids:
+            c.execute("DELETE FROM answers WHERE question_id = ?", (tqid,))
+            c.execute("DELETE FROM questions WHERE n_quest_lie = ? AND id != ?", (tqid, tqid))
+            c.execute("DELETE FROM questions WHERE id = ?", (tqid,))
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('remove_subject_tabac_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
