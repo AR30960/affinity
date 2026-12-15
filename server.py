@@ -1321,20 +1321,35 @@ def init_db():
                 ]
             ),
             (
-                "Charcuterie & Abats",
+                "Charcuterie",
                 [
                     "Jambon blanc",
                     "Jambon cru / sec (Parme, Bayonne, Serrano...)",
                     "Saucisson sec",
+                    "Chorizo",
                     "Pâtés & Terrines",
                     "Rillettes",
-                    "Boudin noir / blanc",
-                    "Andouillette",
-                    "Foie gras",
-                    "Foie (veau, volaille...)",
-                    "Rognons / Ris de veau / Tripes",
+                    "Boudin blanc",
+                    "Boudin noir",
                     "Lardons / Bacon",
-                    "Merguez / Chipolatas"
+                    "Merguez / Chipolatas",
+                    "Rosette / Mortadelle",
+                    "Coppa / Pancetta"
+                ]
+            ),
+            (
+                "Abats",
+                [
+                    "Foie gras",
+                    "Foie (veau, volaille, génisse...)",
+                    "Ris de veau",
+                    "Rognons",
+                    "Tripes",
+                    "Andouillette",
+                    "Langue (bœuf, porc...)",
+                    "Gésiers",
+                    "Cœur",
+                    "Cervelle"
                 ]
             ),
             (
@@ -1440,20 +1455,35 @@ def init_db():
                 ]
             ),
             (
-                "Fromages de chèvre & Fromages frais",
+                "Fromages de chèvre",
                 [
                     "Crottin de Chavignol",
                     "Sainte-Maure-de-Touraine",
                     "Rocamadour",
                     "Pélardon",
                     "Bûche de chèvre",
-                    "Chèvre frais",
-                    "Mozzarella",
-                    "Burrata",
-                    "Ricotta",
-                    "Feta",
-                    "Mascarpone",
-                    "Fromage blanc / Faisselle"
+                    "Pouligny-Saint-Pierre",
+                    "Valençay",
+                    "Picodon",
+                    "Chabichou du Poitou",
+                    "Tome de chèvre"
+                ]
+            ),
+            (
+                "Fromages frais",
+                [
+                    "Chèvre frais (chèvre)",
+                    "Fromage frais nature (vache)",
+                    "Fromage frais aux herbes / ail & fines herbes (vache)",
+                    "Fromage blanc / Faisselle (vache)",
+                    "Petit-suisse (vache)",
+                    "Mozzarella (bufflonne ou vache)",
+                    "Burrata (bufflonne ou vache)",
+                    "Ricotta (brebis ou vache)",
+                    "Brousse / Brocciu (brebis ou chèvre)",
+                    "Feta (brebis et chèvre)",
+                    "Mascarpone (vache)",
+                    "Cream cheese / Saint-Morêt (vache)"
                 ]
             ),
             (
@@ -1571,6 +1601,113 @@ def init_db():
             """, [(nom, parent_id) for nom in attached_items])
 
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_alimentation_g_v1')")
+        conn.commit()
+
+    # Séparation Charcuterie / Abats et Fromages de chèvre / Fromages frais sur les bases ayant déjà appliqué v1
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_alimentation_g_v2_split'")
+    if not c.fetchone():
+        for old_title in ("Charcuterie & Abats", "Fromages de chèvre & Fromages frais"):
+            c.execute(
+                "SELECT id FROM questions WHERE LOWER(TRIM(texte)) = LOWER(TRIM(?)) AND UPPER(type) = 'G'",
+                (old_title,)
+            )
+            old_parents = [r["id"] for r in c.fetchall()]
+            for opid in old_parents:
+                c.execute("DELETE FROM questions WHERE n_quest_lie = ? AND id != ?", (opid, opid))
+                c.execute("DELETE FROM questions WHERE id = ?", (opid,))
+
+        split_groups = [
+            (
+                "Charcuterie",
+                [
+                    "Jambon blanc",
+                    "Jambon cru / sec (Parme, Bayonne, Serrano...)",
+                    "Saucisson sec",
+                    "Chorizo",
+                    "Pâtés & Terrines",
+                    "Rillettes",
+                    "Boudin blanc",
+                    "Boudin noir",
+                    "Lardons / Bacon",
+                    "Merguez / Chipolatas",
+                    "Rosette / Mortadelle",
+                    "Coppa / Pancetta"
+                ]
+            ),
+            (
+                "Abats",
+                [
+                    "Foie gras",
+                    "Foie (veau, volaille, génisse...)",
+                    "Ris de veau",
+                    "Rognons",
+                    "Tripes",
+                    "Andouillette",
+                    "Langue (bœuf, porc...)",
+                    "Gésiers",
+                    "Cœur",
+                    "Cervelle"
+                ]
+            ),
+            (
+                "Fromages de chèvre",
+                [
+                    "Crottin de Chavignol",
+                    "Sainte-Maure-de-Touraine",
+                    "Rocamadour",
+                    "Pélardon",
+                    "Bûche de chèvre",
+                    "Pouligny-Saint-Pierre",
+                    "Valençay",
+                    "Picodon",
+                    "Chabichou du Poitou",
+                    "Tome de chèvre"
+                ]
+            ),
+            (
+                "Fromages frais",
+                [
+                    "Chèvre frais (chèvre)",
+                    "Fromage frais nature (vache)",
+                    "Fromage frais aux herbes / ail & fines herbes (vache)",
+                    "Fromage blanc / Faisselle (vache)",
+                    "Petit-suisse (vache)",
+                    "Mozzarella (bufflonne ou vache)",
+                    "Burrata (bufflonne ou vache)",
+                    "Ricotta (brebis ou vache)",
+                    "Brousse / Brocciu (brebis ou chèvre)",
+                    "Feta (brebis et chèvre)",
+                    "Mascarpone (vache)",
+                    "Cream cheese / Saint-Morêt (vache)"
+                ]
+            )
+        ]
+
+        for main_title, attached_items in split_groups:
+            c.execute("""
+                SELECT id FROM questions
+                WHERE LOWER(TRIM(texte)) = LOWER(TRIM(?)) AND UPPER(type) = 'G'
+                LIMIT 1
+            """, (main_title,))
+            if c.fetchone():
+                continue
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (1, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', 0)
+            """, (main_title,))
+            parent_id = c.lastrowid
+            c.executemany("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (2, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
+            """, [(nom, parent_id) for nom in attached_items])
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_alimentation_g_v2_split')")
         conn.commit()
 
     init_user_actions_history_table(conn, c)
