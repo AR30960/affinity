@@ -1381,24 +1381,11 @@ function initEventListeners() {
     }
   });
 
-  // Suppression Question
+  // Suppression Question (depuis la modale d'édition)
   document.getElementById('btnDeleteQuestion').addEventListener('click', async () => {
     const qid = parseInt(document.getElementById('editQId').value, 10);
     if (!qid) return;
-    if (confirm(`Confirmez-vous la suppression définitive de la question #${qid} ?`)) {
-      try {
-        const res = await fetch(`${API_BASE}/api/questions/${qid}`, { method: 'DELETE' });
-        if (!res.ok) throw new Error('Erreur lors de la suppression');
-        showToast(`Question #${qid} supprimée.`);
-        closeModals();
-        await loadQuestions();
-        await loadPendingQuestions();
-        renderQuestionsTable();
-        renderQuestionsDeck();
-      } catch (err) {
-        alert(err.message);
-      }
-    }
+    await requestDeleteQuestion(qid, true);
   });
 
   // Les boutons d'accès aux Questions d'Identité (+ sur moi et + sur l'autre) sont déclenchés directement via onclick="openIdentityDeck(...)"
@@ -7762,6 +7749,9 @@ function renderBankSubCard(sq) {
             <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${sq.id})" title="Modifier cette question attachée" style="font-size: 11.5px; padding: 4px 9px;">
               ✏️ Modifier
             </button>
+            <button class="btn btn-sm btn-outline" onclick="requestDeleteQuestion(${sq.id}, false)" title="Supprimer cette question attachée" style="background: rgba(239,68,68,0.12); color: #f87171; border-color: rgba(239,68,68,0.3); font-size: 11.5px; padding: 4px 9px;">
+              🗑️
+            </button>
           ` : ''}
         </div>
       </div>
@@ -7916,6 +7906,9 @@ function renderBankDeck() {
                 `}
                 <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${mainQ.id})" title="Modifier cette question" style="font-size: 12px; padding: 5px 10px;">
                   ✏️ Modifier
+                </button>
+                <button class="btn btn-sm btn-outline" onclick="requestDeleteQuestion(${mainQ.id}, false)" title="Supprimer cette question" style="background: rgba(239,68,68,0.12); color: #f87171; border-color: rgba(239,68,68,0.3); font-size: 12px; padding: 5px 9px;">
+                  🗑️
                 </button>
               ` : `<span style="font-size: 11px; color: var(--text-dim); padding: 4px 8px;">Lecture</span>`}
             </div>
@@ -9568,19 +9561,119 @@ async function validatePendingQuestion(qid, includeAttached = false) {
   }
 }
 
-async function deletePendingQuestion(qid) {
-  if (confirm(`Confirmez-vous la suppression définitive de la proposition #${qid} ?`)) {
-    try {
-      const res = await fetch(`${API_BASE}/api/questions/${qid}`, {
-        method: 'DELETE'
-      });
-      if (!res.ok) throw new Error('Erreur lors de la suppression');
-      showToast(`🗑️ Proposition #${qid} supprimée.`);
-      await loadPendingQuestions();
-    } catch (err) {
-      alert(err.message);
+let deleteQuestionModalState = {
+  qid: null,
+  fromEditModal: false
+};
+
+function getAttachedQuestionsForParent(parentId) {
+  const all = [...(state.questions || []), ...(state.pendingQuestions || [])];
+  const byId = new Map();
+  all.forEach(item => {
+    if (!item || item.id === undefined) return;
+    if (!byId.has(item.id)) byId.set(item.id, item);
+  });
+  return Array.from(byId.values()).filter(item =>
+    Number(item.n_quest_lie) === Number(parentId)
+    && Number(item.id) !== Number(parentId)
+    && Number(item.classe) !== 8
+  );
+}
+
+function findQuestionByIdAnywhere(qid) {
+  return (state.questions || []).find(item => Number(item.id) === Number(qid))
+    || (state.pendingQuestions || []).find(item => Number(item.id) === Number(qid))
+    || null;
+}
+
+function closeDeleteQuestionModal() {
+  const modal = document.getElementById('modalDeleteQuestionConfirm');
+  if (modal) modal.style.display = 'none';
+  deleteQuestionModalState.qid = null;
+}
+
+async function executeDeleteQuestion(qid, attachedMode = 'detach_promote', closeEditToo = false) {
+  try {
+    const res = await fetch(`${API_BASE}/api/questions/${qid}?attached_mode=${encodeURIComponent(attachedMode)}`, {
+      method: 'DELETE'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Erreur lors de la suppression');
+
+    closeDeleteQuestionModal();
+    if (closeEditToo) closeModals();
+
+    if (attachedMode === 'delete_all' && (data.deleted_count || 1) > 1) {
+      showToast(`🗑️ Question #${qid} et ses ${data.deleted_count - 1} question(s) attachée(s) supprimées.`);
+    } else if ((data.promoted_count || 0) > 0) {
+      showToast(`🗑️ Question #${qid} supprimée ; ${data.promoted_count} question(s) attachée(s) devenue(s) principale(s).`);
+    } else {
+      showToast(`🗑️ Question #${qid} supprimée.`);
     }
+
+    await loadQuestions();
+    await loadPendingQuestions();
+    renderQuestionsTable();
+    renderQuestionsDeck();
+  } catch (err) {
+    alert(err.message);
   }
+}
+
+async function requestDeleteQuestion(qid, fromEditModal = false) {
+  if (!qid) return;
+  const attachedChildren = getAttachedQuestionsForParent(qid);
+
+  if (attachedChildren.length === 0) {
+    if (confirm(`Confirmez-vous la suppression définitive de la question #${qid} ?`)) {
+      await executeDeleteQuestion(qid, 'detach_promote', fromEditModal);
+    }
+    return;
+  }
+
+  deleteQuestionModalState.qid = Number(qid);
+  deleteQuestionModalState.fromEditModal = !!fromEditModal;
+
+  const qObj = findQuestionByIdAnywhere(qid);
+  const badgeEl = document.getElementById('delQModalBadge');
+  const txtEl = document.getElementById('delQModalSourceText');
+  const sumEl = document.getElementById('delQModalAttachedSummary');
+  const prevEl = document.getElementById('delQModalAttachedPreview');
+  const sub1El = document.getElementById('delQChoice1Sub');
+  const sub2El = document.getElementById('delQChoice2Sub');
+  const modal = document.getElementById('modalDeleteQuestionConfirm');
+
+  if (badgeEl) badgeEl.textContent = `#${qid}`;
+  if (txtEl) txtEl.textContent = qObj ? (qObj.texte || `Question #${qid}`) : `Question #${qid}`;
+  if (sumEl) {
+    sumEl.textContent = `📎 ${attachedChildren.length} question${attachedChildren.length > 1 ? 's' : ''} attachée${attachedChildren.length > 1 ? 's' : ''} associée${attachedChildren.length > 1 ? 's' : ''}`;
+  }
+  if (prevEl) {
+    const sample = attachedChildren.slice(0, 5).map(sq => `#${sq.id} ${sq.texte}`).join(' • ');
+    const more = attachedChildren.length > 5 ? ` … (+${attachedChildren.length - 5} autre${attachedChildren.length - 5 > 1 ? 's' : ''})` : '';
+    prevEl.textContent = sample + more;
+  }
+  if (sub1El) {
+    sub1El.textContent = `Supprime définitivement cette question et ses ${attachedChildren.length} question${attachedChildren.length > 1 ? 's' : ''} attachée${attachedChildren.length > 1 ? 's' : ''} (ainsi que leurs réponses).`;
+  }
+  if (sub2El) {
+    sub2El.textContent = `Supprime uniquement cette question ; les ${attachedChildren.length} question${attachedChildren.length > 1 ? 's' : ''} attachée${attachedChildren.length > 1 ? 's' : ''} deviennent des questions principales.`;
+  }
+  if (modal) modal.style.display = 'flex';
+}
+
+async function confirmDeleteQuestionWithChoice(attachedMode) {
+  const qid = deleteQuestionModalState.qid;
+  if (!qid) return;
+  await executeDeleteQuestion(qid, attachedMode, true);
+}
+
+window.requestDeleteQuestion = requestDeleteQuestion;
+window.closeDeleteQuestionModal = closeDeleteQuestionModal;
+window.confirmDeleteQuestionWithChoice = confirmDeleteQuestionWithChoice;
+
+async function deletePendingQuestion(qid) {
+  await requestDeleteQuestion(qid, false);
 }
 
 async function handleBatchValidation(action) {

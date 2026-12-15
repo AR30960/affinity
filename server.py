@@ -4913,16 +4913,53 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json({"success": True, "deleted_id": pid})
         elif path.startswith("/api/questions/"):
             qid = int(path.split("/")[3])
+            query_params = urllib.parse.parse_qs(parsed.query)
+            attached_mode = (query_params.get("attached_mode", ["detach_promote"])[0] or "detach_promote").strip().lower()
             conn = get_db()
             c = conn.cursor()
-            c.execute("UPDATE questions SET n_quest_lie = 0 WHERE n_quest_lie = ?", (qid,))
-            c.execute("DELETE FROM questions WHERE id = ?", (qid,))
-            c.execute("DELETE FROM answers WHERE question_id = ?", (qid,))
-            c.execute("DELETE FROM identity_answers_self WHERE question_id = ?", (qid,))
-            c.execute("DELETE FROM identity_answers_partner WHERE question_id = ?", (qid,))
+            c.execute("SELECT id, classe FROM questions WHERE id = ?", (qid,))
+            q_row = c.fetchone()
+            if not q_row:
+                conn.close()
+                return self._send_json({"error": "Question introuvable."}, 404)
+
+            c.execute(
+                "SELECT id FROM questions WHERE n_quest_lie = ? AND id != ? AND classe != 8",
+                (qid, qid)
+            )
+            child_ids = [r["id"] for r in c.fetchall()]
+
+            promoted_count = 0
+            if attached_mode == "delete_all" and child_ids:
+                ids_to_delete = [qid] + child_ids
+                placeholders = ",".join("?" for _ in ids_to_delete)
+                c.execute(f"DELETE FROM questions WHERE id IN ({placeholders})", tuple(ids_to_delete))
+                c.execute(f"DELETE FROM answers WHERE question_id IN ({placeholders})", tuple(ids_to_delete))
+                c.execute(f"DELETE FROM identity_answers_self WHERE question_id IN ({placeholders})", tuple(ids_to_delete))
+                c.execute(f"DELETE FROM identity_answers_partner WHERE question_id IN ({placeholders})", tuple(ids_to_delete))
+                deleted_count = len(ids_to_delete)
+            else:
+                if child_ids:
+                    placeholders = ",".join("?" for _ in child_ids)
+                    c.execute(f"UPDATE questions SET n_quest_lie = 0 WHERE id IN ({placeholders})", tuple(child_ids))
+                    promoted_count = c.rowcount
+                # Nettoie aussi un éventuel lien miroir (ex: classe 8) sans promouvoir d'autres questions
+                c.execute("UPDATE questions SET n_quest_lie = 0 WHERE n_quest_lie = ?", (qid,))
+                c.execute("DELETE FROM questions WHERE id = ?", (qid,))
+                c.execute("DELETE FROM answers WHERE question_id = ?", (qid,))
+                c.execute("DELETE FROM identity_answers_self WHERE question_id = ?", (qid,))
+                c.execute("DELETE FROM identity_answers_partner WHERE question_id = ?", (qid,))
+                deleted_count = 1
+
             conn.commit()
             conn.close()
-            return self._send_json({"success": True, "deleted_id": qid})
+            return self._send_json({
+                "success": True,
+                "deleted_id": qid,
+                "deleted_count": deleted_count,
+                "promoted_count": promoted_count,
+                "attached_mode": attached_mode
+            })
         elif path.startswith("/api/admin/match-history/"):
             hid = int(path.split("/")[4])
             conn = get_db()
