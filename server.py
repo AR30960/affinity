@@ -1179,9 +1179,10 @@ def format_axis_answer_label(axis, val):
         labels = {
             1: "J’aime",
             2: "Je n’aime pas",
-            3: "Bof",
-            4: "Je déteste",
-            5: "Allergique",
+            3: "Sans plus",
+            4: "J’adore",
+            5: "Je déteste",
+            6: "Allergique",
             0: "Non renseigné"
         }
         lbl = labels.get(v, f"Choix {v}")
@@ -1739,13 +1740,13 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         return sim
 
     def compute_g_similarity(v1, v2):
-        # 0 = non répondu ; 1=J'aime, 2=Je n'aime pas, 3=Bof, 4=Je déteste, 5=Allergique
+        # 0 = non répondu ; 1=J'aime, 2=Je n'aime pas, 3=Sans plus, 4=J'adore, 5=Je déteste, 6=Allergique
         if v1 == 0 or v2 == 0:
             return None
         if v1 == v2:
             return 1.0
-        # Position sémantique de -1.0 (rejet/allergie) à +1.0 (j'aime)
-        sem_pos = {1: 1.0, 3: 0.15, 2: -0.65, 4: -1.0, 5: -1.0}
+        # Position sémantique de -1.0 (rejet/allergie) à +1.0 (j'adore)
+        sem_pos = {4: 1.0, 1: 0.65, 3: 0.0, 2: -0.55, 5: -0.9, 6: -1.0}
         if v1 in sem_pos and v2 in sem_pos:
             return max(0.0, 1.0 - abs(sem_pos[v1] - sem_pos[v2]) / 2.0)
         return compute_axis_similarity(v1, v2)

@@ -5050,9 +5050,10 @@ function renderQuestionsDeck() {
   const scalesG = [
     { val: 1, label: 'J’aime' },
     { val: 2, label: 'Je n’aime pas' },
-    { val: 3, label: 'Bof' },
-    { val: 4, label: 'Je déteste' },
-    { val: 5, label: 'Allergique' }
+    { val: 3, label: 'Sans plus' },
+    { val: 4, label: 'J’adore' },
+    { val: 5, label: 'Je déteste' },
+    { val: 6, label: 'Allergique' }
   ];
 
   const scalesVA = [
@@ -7424,7 +7425,7 @@ function filterQuestionsDetailView() {
     const num = parseFloat(val);
     if (String(axis).toUpperCase() === 'G') {
       const decG = getAffinityScaleInfo('G', num);
-      const cls = num === 1 ? 'ans-high' : (num === 3 ? 'ans-med' : (num === 2 ? 'ans-low' : 'ans-9'));
+      const cls = (num === 1 || num === 4) ? 'ans-high' : (num === 3 ? 'ans-med' : (num === 2 ? 'ans-low' : 'ans-9'));
       return `<span class="ans-tag ${cls}">${num} : ${escapeHtml(decG.label)}</span>`;
     }
     if (num === 9) return `<span class="ans-tag ans-9">9 : Pas du tout / Jamais</span>`;
@@ -10164,9 +10165,10 @@ function getAffinityScaleInfo(axis, val) {
     switch (v) {
       case 1: return { label: 'J’aime', code: 1, isExclusion: false, meaning: 'Appréciation positive' };
       case 2: return { label: 'Je n’aime pas', code: 2, isExclusion: false, meaning: 'Aversion modérée' };
-      case 3: return { label: 'Bof', code: 3, isExclusion: false, meaning: 'Avis neutre ou tiède' };
-      case 4: return { label: 'Je déteste', code: 4, isExclusion: true, meaning: 'Forte aversion' };
-      case 5: return { label: 'Allergique', code: 5, isExclusion: true, meaning: 'Contrainte allergique / exclusion' };
+      case 3: return { label: 'Sans plus', code: 3, isExclusion: false, meaning: 'Avis neutre ou tiède' };
+      case 4: return { label: 'J’adore', code: 4, isExclusion: false, meaning: 'Forte appétence / coup de cœur' };
+      case 5: return { label: 'Je déteste', code: 5, isExclusion: true, meaning: 'Forte aversion' };
+      case 6: return { label: 'Allergique', code: 6, isExclusion: true, meaning: 'Contrainte allergique / exclusion' };
       case 0: return { label: 'Non renseigné', code: 0, isExclusion: false, meaning: 'Non renseigné' };
       default: return { label: `Choix ${v}`, code: v, isExclusion: false, meaning: `Réponse goût ${v}` };
     }
@@ -11176,9 +11178,10 @@ window.confirmExecuteUahPurge = confirmExecuteUahPurge;
 const CLIO_SCALES_G = [
   { val: 1, label: 'J’aime' },
   { val: 2, label: 'Je n’aime pas' },
-  { val: 3, label: 'Bof' },
-  { val: 4, label: 'Je déteste' },
-  { val: 5, label: 'Allergique' }
+  { val: 3, label: 'Sans plus' },
+  { val: 4, label: 'J’adore' },
+  { val: 5, label: 'Je déteste' },
+  { val: 6, label: 'Allergique' }
 ];
 
 const CLIO_SCALES_VA = [
@@ -12655,7 +12658,7 @@ function buildVoiceChoicesForCurrentStep() {
     const extraPhrases = step.axis === 'G'
       ? [
           'j aime', 'j aime bien', 'jaime', 'je n aime pas', 'j aime pas',
-          'bof', 'moyen', 'sans plus', 'je deteste', 'horreur', 'allergique', 'allergie'
+          'sans plus', 'bof', 'moyen', 'j adore', 'adore', 'je deteste', 'horreur', 'allergique', 'allergie'
         ]
       : [
           'très peu', 'un petit peu', 'pas beaucoup', 'un tout petit peu',
@@ -12994,14 +12997,15 @@ function clioNotifyNotUnderstood(rawTranscript) {
 }
 
 function matchClioScaleFromAlternatives(alternatives, scales) {
-  const isTypeGScale = Array.isArray(scales) && scales.some(s => s.val === 5 && /allergique/i.test(s.label || ''));
+  const isTypeGScale = Array.isArray(scales) && scales.some(s => /allergique/i.test(s.label || ''));
   const synonymsByVal = isTypeGScale
     ? {
-        1: ['j aime bien', 'j aime', 'jaime', 'aime bien', 'oui j aime', 'adore', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
+        1: ['j aime bien', 'j aime', 'jaime', 'aime bien', 'oui j aime', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
         2: ['je n aime pas', 'je naime pas', 'j aime pas', 'jaime pas', 'n aime pas', 'aime pas', 'pas aime', 'non', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
-        3: ['bof', 'boff', 'moyen', 'sans plus', 'mouais', 'neutre', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
-        4: ['je deteste', 'deteste', 'j ai horreur', 'horreur', 'pas du tout', 'impossible', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
-        5: ['je suis allergique', 'allergique', 'allergie', 'intolerant', 'intolerance', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme']
+        3: ['sans plus', 'bof', 'boff', 'moyen', 'mouais', 'neutre', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
+        4: ['j adore', 'jadore', 'adore', 'j aime beaucoup', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
+        5: ['je deteste', 'deteste', 'j ai horreur', 'horreur', 'pas du tout', 'impossible', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
+        6: ['je suis allergique', 'allergique', 'allergie', 'intolerant', 'intolerance', '6', 'six', 'le six', 'la six', 'sixieme']
       }
     : {
         1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
