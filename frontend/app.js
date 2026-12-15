@@ -3505,18 +3505,22 @@ async function loadProfileCatalogAccess(profileId) {
     const classes = data.classes || [];
     const catalog = data.catalog || data.thematiques || [];
 
-    // Calculs synthétiques pour les cartes KPI
-    let totalQuestions = 0;
-    let allowedQuestions = 0;
-    classes.forEach(cl => {
-      totalQuestions += (cl.count || 0);
-      if (cl.has_access) {
-        allowedQuestions += (cl.count || 0);
-      }
-    });
-    const accessPct = totalQuestions > 0 ? Math.round((allowedQuestions / totalQuestions) * 100) : 0;
+    // Calculs synthétiques exacts croisant Jeux autorisés × Classes autorisées
     const allowedClassesCount = classes.filter(cl => cl.has_access).length;
     const totalClassesCount = classes.length;
+
+    let totalQuestions = (typeof data.total_questions === 'number') ? data.total_questions : 0;
+    let allowedQuestions = (typeof data.allowed_questions === 'number') ? data.allowed_questions : 0;
+    let totalAnswered = (typeof data.answered_allowed_questions === 'number') ? data.answered_allowed_questions : 0;
+
+    if (typeof data.allowed_questions !== 'number') {
+      catalog.forEach(th => {
+        totalQuestions += (th.total_questions || 0);
+        allowedQuestions += (th.allowed_questions || 0);
+        totalAnswered += (th.answered_questions || 0);
+      });
+    }
+    const accessPct = totalQuestions > 0 ? Math.round((allowedQuestions / totalQuestions) * 100) : 0;
 
     let totalSubjects = 0;
     let allowedSubjects = 0;
@@ -3527,9 +3531,6 @@ async function loadProfileCatalogAccess(profileId) {
       });
     });
 
-    // Calcul du total des questions répondues pour les KPI
-    let totalAnswered = classes.reduce((sum, cl) => sum + (cl.answered_count || 0), 0);
-
     // Mise à jour des cartes KPI
     const kpiRate = document.getElementById('ckpKpiAccessRate');
     const kpiClasses = document.getElementById('ckpKpiClassesCount');
@@ -3538,7 +3539,7 @@ async function loadProfileCatalogAccess(profileId) {
 
     if (kpiRate) kpiRate.textContent = `${accessPct}%`;
     if (kpiClasses) kpiClasses.textContent = `${allowedClassesCount} / ${totalClassesCount}`;
-    if (kpiAnswers) kpiAnswers.textContent = `${totalAnswered} / ${totalQuestions}`;
+    if (kpiAnswers) kpiAnswers.textContent = `${totalAnswered} / ${allowedQuestions}`;
     if (badgeCatalog) badgeCatalog.textContent = `${accessPct}%`;
 
     const profObj = state.profiles ? state.profiles.find(p => p.id === pid) : null;
@@ -3604,12 +3605,16 @@ async function loadProfileCatalogAccess(profileId) {
         const safeLabel = (cl.nom || cl.label || `Classe ${cl.classe}`).replace(/'/g, "\\'");
         const answeredCnt = cl.answered_count || 0;
         const totalCnt = cl.count || 0;
-        const completionPct = totalCnt > 0 ? Math.round((answeredCnt / totalCnt) * 100) : 0;
+        const accessibleCnt = (typeof cl.allowed_count === 'number') ? cl.allowed_count : totalCnt;
+        const denomCnt = (cl.has_access && accessibleCnt < totalCnt) ? accessibleCnt : totalCnt;
+        const completionPct = denomCnt > 0 ? Math.round((answeredCnt / denomCnt) * 100) : 0;
 
         let actionBtnHtml = '';
         let cardClass = cl.has_access ? 'is-allowed' : 'is-locked';
         let badgeIcon = cl.has_access ? '<div class="ckp-badge-check" title="Accès validé">✓</div>' : '<div class="ckp-badge-lock" title="Classe verrouillée">🔒</div>';
-        let statusSub = `${answeredCnt}/${totalCnt} répondues (${completionPct}%)`;
+        let statusSub = (cl.has_access && accessibleCnt < totalCnt)
+          ? `${answeredCnt}/${accessibleCnt} accessibles (${completionPct}%)`
+          : `${answeredCnt}/${totalCnt} répondues (${completionPct}%)`;
 
         // Règle spécifique : Classe 1 - Standards est grisée car on ne peut la retirer et est toujours accordée
         if (cl.classe === 1) {
@@ -4142,15 +4147,29 @@ function renderAdminUsersTable() {
       quickActionBtn = `<span style="font-size:12px; color:var(--text-dim);">Titulaire Admin</span>`;
     }
 
-    // Résumé du périmètre de questionnaires
+    // Résumé exact du périmètre de questionnaires accordé
     let qaSummary = 'Accès Total';
     const qa = p.question_access;
     if (qa && (qa.allowed_packs !== 'ALL' || qa.allowed_classes !== 'ALL' || qa.allowed_types !== 'ALL')) {
-      const parts = [];
-      if (qa.allowed_packs !== 'ALL') parts.push(`${qa.allowed_packs.length} jeu${qa.allowed_packs.length > 1 ? 'x' : ''}`);
-      if (qa.allowed_classes !== 'ALL') parts.push(`${qa.allowed_classes.length} classe${qa.allowed_classes.length > 1 ? 's' : ''}`);
-      if (qa.allowed_types !== 'ALL') parts.push(`${qa.allowed_types.length} type${qa.allowed_types.length > 1 ? 's' : ''}`);
-      qaSummary = parts.length > 0 ? parts.join(' &bull; ') : 'Aucun accès';
+      const activeClassIds = [1, 2, 3, 4, 5, 9];
+      const normPacks = Array.isArray(qa.allowed_packs) ? qa.allowed_packs.map(Number).sort((a, b) => a - b) : null;
+      const normClasses = Array.isArray(qa.allowed_classes) ? qa.allowed_classes.map(Number).sort((a, b) => a - b) : null;
+      const allPacksCovered = !normPacks || (state.packs && state.packs.length > 0 && state.packs.every(pk => normPacks.includes(Number(pk.id))));
+      const allClassesCovered = !normClasses || activeClassIds.every(cid => normClasses.includes(cid));
+
+      if (!allPacksCovered || !allClassesCovered || qa.allowed_types !== 'ALL') {
+        const parts = [];
+        if (normPacks && !allPacksCovered) {
+          parts.push(normPacks.length === 0 ? '0 jeu' : (normPacks.length <= 2 ? normPacks.map(id => `Jeu ${id}`).join(', ') : `${normPacks.length} jeux`));
+        }
+        if (normClasses && !allClassesCovered) {
+          parts.push(normClasses.length === 0 ? '0 classe' : (normClasses.length <= 5 ? `Cl. ${normClasses.join(', ')}` : `${normClasses.length} classes`));
+        }
+        if (qa.allowed_types !== 'ALL') {
+          parts.push(`${qa.allowed_types.length} type${qa.allowed_types.length > 1 ? 's' : ''}`);
+        }
+        qaSummary = parts.length > 0 ? parts.join(' &bull; ') : 'Accès Total';
+      }
     }
 
     return `
@@ -4404,10 +4423,10 @@ function openProfileQuestionAccessModal(profileId) {
       packsContainer.innerHTML = '<p class="text-dim-sm">Aucun jeu / pack répertorié.</p>';
     } else {
       const allPacks = qa.allowed_packs === 'ALL';
-      const allowedPackIds = Array.isArray(qa.allowed_packs) ? qa.allowed_packs : [];
+      const allowedPackIds = Array.isArray(qa.allowed_packs) ? qa.allowed_packs.map(Number) : [];
 
       packsContainer.innerHTML = state.packs.map(pk => {
-        const isChecked = allPacks || allowedPackIds.includes(pk.id);
+        const isChecked = allPacks || allowedPackIds.includes(Number(pk.id));
         const countQ = state.questions.filter(q => q.pack_id === pk.id).length;
         return `
           <label class="pqa-check-item">
@@ -4424,7 +4443,7 @@ function openProfileQuestionAccessModal(profileId) {
 
   // 2. Remplissage des Classes
   const allClasses = qa.allowed_classes === 'ALL';
-  const allowedClassIds = Array.isArray(qa.allowed_classes) ? qa.allowed_classes : [];
+  const allowedClassIds = Array.isArray(qa.allowed_classes) ? qa.allowed_classes.map(Number) : [];
   document.querySelectorAll('input[name="pqaClasse"]').forEach(cb => {
     const val = parseInt(cb.value, 10);
     cb.checked = allClasses || allowedClassIds.includes(val);
@@ -4468,10 +4487,11 @@ function updatePqaPreview() {
   const allPacks = (packCbs.length > 0 && checkedPacks.length === packCbs.length);
   const allClasses = (classeCbs.length > 0 && checkedClasses.length === classeCbs.length);
 
-  // Compter les questions actives éligibles
+  // Compter les questions actives éligibles (hors Classe 8 Identité)
   const eligibleCount = state.questions.filter(q => {
-    const packOk = (packCbs.length === 0) ? true : (allPacks ? true : checkedPacks.includes(q.pack_id));
-    const classeOk = allClasses ? true : checkedClasses.includes(q.classe);
+    if (Number(q.classe) === 8) return false;
+    const packOk = (packCbs.length === 0) ? true : (allPacks ? true : checkedPacks.includes(Number(q.pack_id)));
+    const classeOk = allClasses ? true : checkedClasses.includes(Number(q.classe));
     return packOk && classeOk;
   }).length;
 
@@ -4761,8 +4781,8 @@ function getActiveProfileEligibleQuestions() {
     if (profSexe === 1 && q.cible === 2) return false; // Un profil Homme ne reçoit pas les questions réservées aux Femmes
     if (profSexe === 2 && q.cible === 1) return false; // Un profil Femme ne reçoit pas les questions réservées aux Hommes
 
-    const pkOk = allPacks || allowedPackIds.includes(q.pack_id);
-    const clOk = allClasses || allowedClassIds.map(String).includes(String(q.classe));
+    const pkOk = allPacks || allowedPackIds.map(Number).includes(Number(q.pack_id));
+    const clOk = allClasses || allowedClassIds.map(Number).includes(Number(q.classe));
     const tyOk = allTypes || allowedTypeVals.includes(q.type);
     return pkOk && clOk && tyOk;
   });

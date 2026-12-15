@@ -469,6 +469,125 @@ def create_session(profile_id: int) -> str:
     conn.close()
     return token
 
+def parse_access_list(raw_val):
+    """Normalise allowed_packs / allowed_classes en 'ALL' ou liste d'entiers."""
+    if raw_val is None or raw_val == "" or raw_val == "ALL":
+        return "ALL"
+    try:
+        parsed = json.loads(raw_val) if isinstance(raw_val, str) else raw_val
+    except Exception:
+        return "ALL"
+    if parsed == "ALL":
+        return "ALL"
+    if isinstance(parsed, list):
+        res = []
+        for x in parsed:
+            try:
+                res.append(int(x))
+            except Exception:
+                pass
+        return res
+    return "ALL"
+
+def parse_types_list(raw_val):
+    """Normalise allowed_types en 'ALL' ou liste de chaînes normalisées."""
+    if raw_val is None or raw_val == "" or raw_val == "ALL":
+        return "ALL"
+    try:
+        parsed = json.loads(raw_val) if isinstance(raw_val, str) else raw_val
+    except Exception:
+        return "ALL"
+    if parsed == "ALL":
+        return "ALL"
+    if isinstance(parsed, list):
+        return [str(x).strip().upper() for x in parsed if str(x).strip()]
+    return "ALL"
+
+def apply_approved_access_request(c, req):
+    """Applique dans profile_question_access une demande approuvée (classe, pack ou thématique/sujet)."""
+    import re
+    pid = req["profile_id"]
+    target_type = str(req["target_type"] or "").lower()
+    target_value = req["target_value"]
+    action_type = req["action_type"] if "action_type" in req.keys() and req["action_type"] else "grant"
+
+    c.execute("SELECT allowed_packs, allowed_classes FROM profile_question_access WHERE profile_id = ?", (pid,))
+    pqa = c.fetchone()
+    raw_cls = parse_access_list(pqa["allowed_classes"] if pqa else "ALL")
+    raw_pks = parse_access_list(pqa["allowed_packs"] if pqa else "ALL")
+
+    if target_type == "classe":
+        m = re.search(r'\d+', str(target_value))
+        if m:
+            cl_num = int(m.group(0))
+            c.execute("SELECT DISTINCT classe FROM questions WHERE classe != 8")
+            all_classes_db = [int(r["classe"]) for r in c.fetchall()]
+            curr_set = set(all_classes_db) if raw_cls == "ALL" else set(raw_cls)
+            if action_type == "revoke":
+                if cl_num in curr_set and cl_num != 1:
+                    curr_set.remove(cl_num)
+            else:
+                curr_set.add(cl_num)
+            curr_set.add(1)
+            final_list = sorted(curr_set)
+            c.execute("""
+                INSERT INTO profile_question_access (profile_id, allowed_classes, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(profile_id) DO UPDATE SET allowed_classes = excluded.allowed_classes, updated_at = CURRENT_TIMESTAMP
+            """, (pid, json.dumps(final_list)))
+
+    elif target_type == "pack":
+        try:
+            m = re.search(r'\d+', str(target_value))
+            pk_id = int(m.group(0)) if m else int(target_value)
+            c.execute("SELECT id FROM question_packs")
+            all_packs_db = [int(r["id"]) for r in c.fetchall()]
+            curr_set = set(all_packs_db) if raw_pks == "ALL" else set(raw_pks)
+            if action_type == "revoke":
+                curr_set.discard(pk_id)
+            else:
+                curr_set.add(pk_id)
+            final_list = sorted(curr_set)
+            c.execute("""
+                INSERT INTO profile_question_access (profile_id, allowed_packs, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(profile_id) DO UPDATE SET allowed_packs = excluded.allowed_packs, updated_at = CURRENT_TIMESTAMP
+            """, (pid, json.dumps(final_list)))
+        except Exception:
+            pass
+
+    elif target_type == "thematique" and action_type != "revoke":
+        raw_target = str(target_value or "").strip()
+        if " - " in raw_target:
+            th_part, sj_part = [part.strip() for part in raw_target.split(" - ", 1)]
+            th_variants = ("Gouts", "Goûts") if th_part in ("Gouts", "Goûts") else (th_part,)
+            placeholders = ",".join("?" for _ in th_variants)
+            c.execute(
+                f"SELECT DISTINCT classe, pack_id FROM questions WHERE classe != 8 AND status = 'validated' AND thematique IN ({placeholders}) AND sujet = ?",
+                (*th_variants, sj_part)
+            )
+        else:
+            th_variants = ("Gouts", "Goûts") if raw_target in ("Gouts", "Goûts") else (raw_target,)
+            placeholders = ",".join("?" for _ in th_variants)
+            c.execute(
+                f"SELECT DISTINCT classe, pack_id FROM questions WHERE classe != 8 AND status = 'validated' AND thematique IN ({placeholders})",
+                th_variants
+            )
+        rows = c.fetchall()
+        if rows:
+            req_classes = set(int(r["classe"]) for r in rows)
+            req_packs = set(int(r["pack_id"]) for r in rows)
+            if raw_cls != "ALL":
+                next_cls = sorted(set(raw_cls) | req_classes | {1})
+                c.execute("""
+                    INSERT INTO profile_question_access (profile_id, allowed_classes, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(profile_id) DO UPDATE SET allowed_classes = excluded.allowed_classes, updated_at = CURRENT_TIMESTAMP
+                """, (pid, json.dumps(next_cls)))
+            if raw_pks != "ALL":
+                next_pks = sorted(set(raw_pks) | req_packs)
+                c.execute("""
+                    INSERT INTO profile_question_access (profile_id, allowed_packs, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(profile_id) DO UPDATE SET allowed_packs = excluded.allowed_packs, updated_at = CURRENT_TIMESTAMP
+                """, (pid, json.dumps(next_pks)))
+
 def get_full_profile_data(c, profile_id):
     c.execute("""
         SELECT p.id, p.pseudo, p.code_profil, p.avatar, p.role, p.email, p.created_at,
@@ -494,13 +613,10 @@ def get_full_profile_data(c, profile_id):
     if not row:
         return None
     p = dict(row)
-    ap = p.get("allowed_packs")
-    ac = p.get("allowed_classes")
-    at = p.get("allowed_types")
     p["question_access"] = {
-        "allowed_packs": json.loads(ap) if ap and ap != "ALL" else "ALL",
-        "allowed_classes": json.loads(ac) if ac and ac != "ALL" else "ALL",
-        "allowed_types": json.loads(at) if at and at != "ALL" else "ALL"
+        "allowed_packs": parse_access_list(p.get("allowed_packs")),
+        "allowed_classes": parse_access_list(p.get("allowed_classes")),
+        "allowed_types": parse_types_list(p.get("allowed_types"))
     }
     if p.get("date_naissance"):
         p_age, _ = validate_birth_date_and_age(p["date_naissance"])
@@ -683,6 +799,19 @@ def init_db():
             FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
         )
     ''')
+    # Normaliser les anciennes listes de chaînes (ex: '["1"]') en entiers ('[1]')
+    c.execute("SELECT profile_id, allowed_packs, allowed_classes FROM profile_question_access")
+    for pqa_row in c.fetchall():
+        norm_pks = parse_access_list(pqa_row["allowed_packs"])
+        norm_cls = parse_access_list(pqa_row["allowed_classes"])
+        new_ap_str = "ALL" if norm_pks == "ALL" else json.dumps(norm_pks)
+        new_ac_str = "ALL" if norm_cls == "ALL" else json.dumps(norm_cls)
+        if new_ap_str != (pqa_row["allowed_packs"] or "ALL") or new_ac_str != (pqa_row["allowed_classes"] or "ALL"):
+            c.execute(
+                "UPDATE profile_question_access SET allowed_packs = ?, allowed_classes = ? WHERE profile_id = ?",
+                (new_ap_str, new_ac_str, pqa_row["profile_id"])
+            )
+    conn.commit()
     
     # Migration automatique des colonnes morphologiques, d'adresse et de style pour identity_cards
     c.execute("PRAGMA table_info(identity_cards)")
@@ -743,7 +872,6 @@ def init_db():
     # Amorçage des questions de classe 8 (Identité) sans sujets fictifs (Thematique=Identite, Sujet=Identite)
     c.execute("SELECT count(*) as nb FROM questions WHERE classe = 8")
     if c.fetchone()["nb"] == 0:
-        import json
         from migrate_classe8_config_reponses import QUESTIONS_CONFIG
         for item in QUESTIONS_CONFIG:
             cfg_json = json.dumps(item["config"], ensure_ascii=False)
@@ -827,6 +955,19 @@ def init_db():
             FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
         )
     ''')
+    # Normaliser les anciennes listes de chaînes (ex: '["1"]') en entiers ('[1]')
+    c.execute("SELECT profile_id, allowed_packs, allowed_classes FROM profile_question_access")
+    for pqa_row in c.fetchall():
+        norm_pks = parse_access_list(pqa_row["allowed_packs"])
+        norm_cls = parse_access_list(pqa_row["allowed_classes"])
+        new_ap_str = "ALL" if norm_pks == "ALL" else json.dumps(norm_pks)
+        new_ac_str = "ALL" if norm_cls == "ALL" else json.dumps(norm_cls)
+        if new_ap_str != (pqa_row["allowed_packs"] or "ALL") or new_ac_str != (pqa_row["allowed_classes"] or "ALL"):
+            c.execute(
+                "UPDATE profile_question_access SET allowed_packs = ?, allowed_classes = ? WHERE profile_id = ?",
+                (new_ap_str, new_ac_str, pqa_row["profile_id"])
+            )
+    conn.commit()
     c.execute("PRAGMA table_info(admin_access_requests)")
     aar_cols = [col["name"] for col in c.fetchall()]
     if "action_type" not in aar_cols:
@@ -844,6 +985,19 @@ def init_db():
             FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
         )
     ''')
+    # Normaliser les anciennes listes de chaînes (ex: '["1"]') en entiers ('[1]')
+    c.execute("SELECT profile_id, allowed_packs, allowed_classes FROM profile_question_access")
+    for pqa_row in c.fetchall():
+        norm_pks = parse_access_list(pqa_row["allowed_packs"])
+        norm_cls = parse_access_list(pqa_row["allowed_classes"])
+        new_ap_str = "ALL" if norm_pks == "ALL" else json.dumps(norm_pks)
+        new_ac_str = "ALL" if norm_cls == "ALL" else json.dumps(norm_cls)
+        if new_ap_str != (pqa_row["allowed_packs"] or "ALL") or new_ac_str != (pqa_row["allowed_classes"] or "ALL"):
+            c.execute(
+                "UPDATE profile_question_access SET allowed_packs = ?, allowed_classes = ? WHERE profile_id = ?",
+                (new_ap_str, new_ac_str, pqa_row["profile_id"])
+            )
+    conn.commit()
     
     # Table des demandes de match bilatérales entre abonnés
     c.execute('''
@@ -1207,6 +1361,19 @@ def init_user_actions_history_table(conn, c):
             FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
         )
     ''')
+    # Normaliser les anciennes listes de chaînes (ex: '["1"]') en entiers ('[1]')
+    c.execute("SELECT profile_id, allowed_packs, allowed_classes FROM profile_question_access")
+    for pqa_row in c.fetchall():
+        norm_pks = parse_access_list(pqa_row["allowed_packs"])
+        norm_cls = parse_access_list(pqa_row["allowed_classes"])
+        new_ap_str = "ALL" if norm_pks == "ALL" else json.dumps(norm_pks)
+        new_ac_str = "ALL" if norm_cls == "ALL" else json.dumps(norm_cls)
+        if new_ap_str != (pqa_row["allowed_packs"] or "ALL") or new_ac_str != (pqa_row["allowed_classes"] or "ALL"):
+            c.execute(
+                "UPDATE profile_question_access SET allowed_packs = ?, allowed_classes = ? WHERE profile_id = ?",
+                (new_ap_str, new_ac_str, pqa_row["profile_id"])
+            )
+    conn.commit()
     try:
         c.execute("ALTER TABLE user_actions_history ADD COLUMN nature TEXT DEFAULT '1ère saisie'")
     except sqlite3.OperationalError:
@@ -2063,13 +2230,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 raw_profiles = [dict(row) for row in c.fetchall()]
                 profiles = []
                 for p in raw_profiles:
-                    ap = p.get("allowed_packs")
-                    ac = p.get("allowed_classes")
-                    at = p.get("allowed_types")
                     p["question_access"] = {
-                        "allowed_packs": json.loads(ap) if ap and ap != "ALL" else "ALL",
-                        "allowed_classes": json.loads(ac) if ac and ac != "ALL" else "ALL",
-                        "allowed_types": json.loads(at) if at and at != "ALL" else "ALL"
+                        "allowed_packs": parse_access_list(p.get("allowed_packs")),
+                        "allowed_classes": parse_access_list(p.get("allowed_classes")),
+                        "allowed_types": parse_types_list(p.get("allowed_types"))
                     }
                     if p.get("date_naissance"):
                         p_age, _ = validate_birth_date_and_age(p["date_naissance"])
@@ -2127,8 +2291,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 elif len(parts) == 5 and parts[4] == "catalog-access":
                     c.execute("SELECT * FROM profile_question_access WHERE profile_id = ?", (pid,))
                     pqa = c.fetchone()
-                    allowed_packs = json.loads(pqa["allowed_packs"]) if (pqa and pqa["allowed_packs"] and pqa["allowed_packs"] != "ALL") else "ALL"
-                    allowed_classes = json.loads(pqa["allowed_classes"]) if (pqa and pqa["allowed_classes"] and pqa["allowed_classes"] != "ALL") else "ALL"
+                    allowed_packs = parse_access_list(pqa["allowed_packs"] if pqa else "ALL")
+                    allowed_classes = parse_access_list(pqa["allowed_classes"] if pqa else "ALL")
+
+                    c.execute("SELECT sexe FROM identity_cards WHERE profile_id = ?", (pid,))
+                    card_row = c.fetchone()
+                    prof_sexe = int(card_row["sexe"] or 0) if card_row else 0
+                    cible_clause = "AND cible IN (0, 1)" if prof_sexe == 1 else ("AND cible IN (0, 2)" if prof_sexe == 2 else "")
 
                     # Demandes en attente auprès de l'administrateur
                     c.execute("SELECT target_type, target_value, action_type FROM admin_access_requests WHERE profile_id = ? AND status = 'pending'", (pid,))
@@ -2143,7 +2312,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     packs_res = []
                     for pk in all_packs:
                         has_pk = (allowed_packs == "ALL") or (pk["id"] in allowed_packs)
-                        c.execute("SELECT COUNT(*) as cnt FROM questions WHERE pack_id = ?", (pk["id"],))
+                        c.execute(f"SELECT COUNT(*) as cnt FROM questions WHERE pack_id = ? AND classe != 8 AND status = 'validated' {cible_clause}", (pk["id"],))
                         cnt = c.fetchone()["cnt"]
 
                         # Vérifier s'il y a une demande en attente
@@ -2170,15 +2339,19 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         8: "Classe 8 - Identité",
                         9: "Classe 9 - Amorales / Interdits"
                     }
-                    c.execute("SELECT DISTINCT classe FROM questions WHERE classe != 8 ORDER BY classe ASC")
+                    c.execute(f"SELECT DISTINCT classe FROM questions WHERE classe != 8 AND status = 'validated' {cible_clause} ORDER BY classe ASC")
                     db_classes = [row["classe"] for row in c.fetchall()]
                     classes_res = []
                     for cl in db_classes:
                         has_cl = (allowed_classes == "ALL") or (cl in allowed_classes)
-                        c.execute("SELECT id, thematique, sujet FROM questions WHERE classe = ? ORDER BY thematique ASC", (cl,))
+                        c.execute(f"SELECT id, thematique, sujet, pack_id FROM questions WHERE classe = ? AND status = 'validated' {cible_clause} ORDER BY thematique ASC", (cl,))
                         q_rows = [dict(r) for r in c.fetchall()]
                         cnt = len(q_rows)
                         answered_in_class = sum(1 for q in q_rows if q["id"] in answered_qids)
+                        allowed_in_class = sum(
+                            1 for q in q_rows
+                            if has_cl and (allowed_packs == "ALL" or q["pack_id"] in allowed_packs)
+                        )
 
                         # Grouper les thématiques de cette classe
                         th_map = {}
@@ -2198,6 +2371,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             "nom": classe_names.get(cl, f"Classe {cl}"),
                             "label": classe_names.get(cl, f"Classe {cl}"),
                             "count": cnt,
+                            "allowed_count": allowed_in_class,
                             "answered_count": answered_in_class,
                             "has_access": has_cl,
                             "has_pending": cl_pending is not None,
@@ -2205,9 +2379,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             "thematiques": list(th_map.values())
                         })
 
-                    c.execute("SELECT id, thematique, sujet, classe, pack_id FROM questions WHERE classe != 8 ORDER BY thematique ASC, sujet ASC")
+                    c.execute(f"SELECT id, thematique, sujet, classe, pack_id FROM questions WHERE classe != 8 AND status = 'validated' {cible_clause} ORDER BY thematique ASC, sujet ASC")
                     items = [dict(row) for row in c.fetchall()]
                     thematiques_dict = {}
+                    total_eligible_catalog = 0
+                    allowed_eligible_catalog = 0
+                    answered_allowed_catalog = 0
                     for it in items:
                         raw_th = it["thematique"] or "Divers"
                         th = "Goûts" if raw_th in ("Gouts", "Goûts") else raw_th
@@ -2217,6 +2394,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             (allowed_packs == "ALL" or it["pack_id"] in allowed_packs) and
                             (allowed_classes == "ALL" or it["classe"] in allowed_classes)
                         )
+                        is_ans = it["id"] in answered_qids
+                        total_eligible_catalog += 1
+                        if has_it:
+                            allowed_eligible_catalog += 1
+                            if is_ans:
+                                answered_allowed_catalog += 1
                         thematiques_dict[th].append({
                             "id": it["id"],
                             "sujet": it["sujet"],
@@ -2224,7 +2407,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             "classe_label": classe_names.get(it["classe"], f"Classe {it['classe']}"),
                             "pack_id": it["pack_id"],
                             "has_access": has_it,
-                            "is_answered": it["id"] in answered_qids
+                            "is_answered": is_ans
                         })
 
                     thematiques_res = []
@@ -2241,23 +2424,28 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                                     "pack_id": q["pack_id"],
                                     "has_access": q["has_access"],
                                     "total_questions": 0,
+                                    "allowed_questions": 0,
                                     "answered_questions": 0
                                 }
                             subj_map[s_name]["total_questions"] += 1
+                            if q["has_access"]:
+                                subj_map[s_name]["allowed_questions"] += 1
+                                subj_map[s_name]["has_access"] = True
                             if q["is_answered"]:
                                 subj_map[s_name]["answered_questions"] += 1
 
                         sujets = list(subj_map.values())
-                        # Vérifier demande en attente pour les sujets
                         for s in sujets:
+                            s["has_access"] = s["allowed_questions"] > 0 and s["allowed_questions"] == s["total_questions"]
                             full_target = f"{th} - {s['sujet']}"
                             s_pending = next((r for r in pending_reqs if r["target_type"] == "thematique" and r["target_value"] == full_target), None)
                             s["has_pending"] = s_pending is not None
                             s["pending_action"] = s_pending["action_type"] if s_pending else None
 
                         all_access = all(s["has_access"] for s in sujets)
-                        some_access = any(s["has_access"] for s in sujets)
+                        some_access = any(s["allowed_questions"] > 0 for s in sujets)
                         th_total = sum(s["total_questions"] for s in sujets)
+                        th_allowed = sum(s["allowed_questions"] for s in sujets)
                         th_answered = sum(s["answered_questions"] for s in sujets)
 
                         thematiques_res.append({
@@ -2266,12 +2454,16 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             "has_access": all_access,
                             "partial_access": some_access and not all_access,
                             "total_questions": th_total,
+                            "allowed_questions": th_allowed,
                             "answered_questions": th_answered
                         })
 
                     conn.close()
                     return self._send_json({
                         "profile_id": pid,
+                        "total_questions": total_eligible_catalog,
+                        "allowed_questions": allowed_eligible_catalog,
+                        "answered_allowed_questions": answered_allowed_catalog,
                         "packs": packs_res,
                         "classes": classes_res,
                         "thematiques": thematiques_res,
@@ -2416,14 +2608,11 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     pqa = c.fetchone()
                     conn.close()
                     if pqa:
-                        ap = pqa["allowed_packs"]
-                        ac = pqa["allowed_classes"]
-                        at = pqa["allowed_types"]
                         return self._send_json({
                             "profile_id": pid,
-                            "allowed_packs": json.loads(ap) if ap and ap != "ALL" else "ALL",
-                            "allowed_classes": json.loads(ac) if ac and ac != "ALL" else "ALL",
-                            "allowed_types": json.loads(at) if at and at != "ALL" else "ALL"
+                            "allowed_packs": parse_access_list(pqa["allowed_packs"]),
+                            "allowed_classes": parse_access_list(pqa["allowed_classes"]),
+                            "allowed_types": parse_types_list(pqa["allowed_types"])
                         })
                     else:
                         return self._send_json({
@@ -3119,7 +3308,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 code_prof = f"AFF-{pid}"
                 c.execute("UPDATE profiles SET code_profil = ? WHERE id = ?", (code_prof, pid))
                 c.execute("INSERT INTO identity_cards (profile_id) VALUES (?)", (pid,))
-                c.execute("INSERT OR REPLACE INTO profile_question_access (profile_id, allowed_packs, allowed_classes, allowed_types) VALUES (?, 'ALL', '[\"1\"]', 'ALL')", (pid,))
+                c.execute("INSERT OR REPLACE INTO profile_question_access (profile_id, allowed_packs, allowed_classes, allowed_types) VALUES (?, 'ALL', '[1]', 'ALL')", (pid,))
                 conn.commit()
                 token = create_session(pid)
                 prof_dict = get_full_profile_data(c, pid)
@@ -3271,7 +3460,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 c.execute("UPDATE profiles SET code_profil = ? WHERE id = ?", (code_prof, pid))
                 c.execute("INSERT INTO identity_cards (profile_id) VALUES (?)", (pid,))
                 # Accès par défaut pour les nouveaux profils invités : classe 1 (Standards) uniquement
-                c.execute("INSERT OR REPLACE INTO profile_question_access (profile_id, allowed_packs, allowed_classes, allowed_types) VALUES (?, 'ALL', '[\"1\"]', 'ALL')", (pid,))
+                c.execute("INSERT OR REPLACE INTO profile_question_access (profile_id, allowed_packs, allowed_classes, allowed_types) VALUES (?, 'ALL', '[1]', 'ALL')", (pid,))
                 conn.commit()
                 conn.close()
                 return self._send_json({"success": True, "id": pid, "pseudo": pseudo, "code_profil": code_prof, "role": "guest"}, 201)
@@ -4469,10 +4658,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         # Mise à jour des autorisations de questionnaires (Packs, Classes, Types) par Administrateur
         elif path.startswith("/api/profiles/") and path.endswith("/question-access"):
             pid = int(path.split("/")[3])
-            raw_packs = data.get("allowed_packs", "ALL")
-            raw_classes = data.get("allowed_classes", "ALL")
-            raw_types = data.get("allowed_types", "ALL")
-            
+            raw_packs = parse_access_list(data.get("allowed_packs", "ALL"))
+            raw_classes = parse_access_list(data.get("allowed_classes", "ALL"))
+            raw_types = parse_types_list(data.get("allowed_types", "ALL"))
+
             str_packs = json.dumps(raw_packs) if isinstance(raw_packs, list) else "ALL"
             str_classes = json.dumps(raw_classes) if isinstance(raw_classes, list) else "ALL"
             str_types = json.dumps(raw_types) if isinstance(raw_types, list) else "ALL"
@@ -4606,74 +4795,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 """, (new_status, rid))
                 
                 if new_status == "approved":
-                    pid = req["profile_id"]
-                    target_type = str(req["target_type"]).lower()
-                    target_value = req["target_value"]
-                    action_type = req["action_type"] if "action_type" in req.keys() and req["action_type"] else "grant"
-
-                    c.execute("SELECT allowed_packs, allowed_classes FROM profile_question_access WHERE profile_id = ?", (pid,))
-                    pqa = c.fetchone()
-                    raw_cls = pqa["allowed_classes"] if (pqa and pqa["allowed_classes"]) else "ALL"
-                    raw_pks = pqa["allowed_packs"] if (pqa and pqa["allowed_packs"]) else "ALL"
-
-                    if target_type == "classe":
-                        import re
-                        m = re.search(r'\d+', str(target_value))
-                        if m:
-                            cl_num = int(m.group(0))
-                            c.execute("SELECT DISTINCT classe FROM questions")
-                            all_classes_db = [int(r["classe"]) for r in c.fetchall()]
-                            if raw_cls == "ALL":
-                                curr_set = set(all_classes_db)
-                            else:
-                                try:
-                                    parsed = json.loads(raw_cls)
-                                    curr_set = set(int(x) for x in parsed if str(x).isdigit())
-                                except Exception:
-                                    curr_set = {1}
-
-                            if action_type == "revoke":
-                                if cl_num in curr_set and cl_num != 1:
-                                    curr_set.remove(cl_num)
-                            else:
-                                curr_set.add(cl_num)
-
-                            curr_set.add(1)
-                            final_list = sorted(list(curr_set))
-                            c.execute("""
-                                INSERT INTO profile_question_access (profile_id, allowed_classes) VALUES (?, ?)
-                                ON CONFLICT(profile_id) DO UPDATE SET allowed_classes = excluded.allowed_classes, updated_at = CURRENT_TIMESTAMP
-                            """, (pid, json.dumps(final_list)))
-
-                    elif target_type == "pack":
-                        try:
-                            import re
-                            m = re.search(r'\d+', str(target_value))
-                            pk_id = int(m.group(0)) if m else int(target_value)
-                            c.execute("SELECT id FROM question_packs")
-                            all_packs_db = [int(r["id"]) for r in c.fetchall()]
-                            if raw_pks == "ALL":
-                                curr_set = set(all_packs_db)
-                            else:
-                                try:
-                                    parsed = json.loads(raw_pks)
-                                    curr_set = set(int(x) for x in parsed if str(x).isdigit())
-                                except Exception:
-                                    curr_set = {1}
-
-                            if action_type == "revoke":
-                                if pk_id in curr_set:
-                                    curr_set.remove(pk_id)
-                            else:
-                                curr_set.add(pk_id)
-
-                            final_list = sorted(list(curr_set))
-                            c.execute("""
-                                INSERT INTO profile_question_access (profile_id, allowed_packs) VALUES (?, ?)
-                                ON CONFLICT(profile_id) DO UPDATE SET allowed_packs = excluded.allowed_packs, updated_at = CURRENT_TIMESTAMP
-                            """, (pid, json.dumps(final_list)))
-                        except Exception:
-                            pass
+                    apply_approved_access_request(c, req)
                 updated_count += 1
                 
             conn.commit()
@@ -4700,74 +4822,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
             # Si approuvée, accorder ou retirer automatiquement le droit dans profile_question_access
             if new_status == "approved":
-                pid = req["profile_id"]
-                target_type = str(req["target_type"]).lower()
-                target_value = req["target_value"]
-                action_type = req["action_type"] if "action_type" in req.keys() and req["action_type"] else "grant"
-
-                c.execute("SELECT allowed_packs, allowed_classes FROM profile_question_access WHERE profile_id = ?", (pid,))
-                pqa = c.fetchone()
-                raw_cls = pqa["allowed_classes"] if (pqa and pqa["allowed_classes"]) else "ALL"
-                raw_pks = pqa["allowed_packs"] if (pqa and pqa["allowed_packs"]) else "ALL"
-
-                if target_type == "classe":
-                    import re
-                    m = re.search(r'\d+', str(target_value))
-                    if m:
-                        cl_num = int(m.group(0))
-                        c.execute("SELECT DISTINCT classe FROM questions")
-                        all_classes_db = [int(r["classe"]) for r in c.fetchall()]
-                        if raw_cls == "ALL":
-                            curr_set = set(all_classes_db)
-                        else:
-                            try:
-                                parsed = json.loads(raw_cls)
-                                curr_set = set(int(x) for x in parsed if str(x).isdigit())
-                            except Exception:
-                                curr_set = {1}
-
-                        if action_type == "revoke":
-                            if cl_num in curr_set and cl_num != 1:
-                                curr_set.remove(cl_num)
-                        else: # grant
-                            curr_set.add(cl_num)
-
-                        curr_set.add(1) # Classe 1 toujours accordée
-                        final_list = sorted(list(curr_set))
-                        c.execute("""
-                            INSERT INTO profile_question_access (profile_id, allowed_classes) VALUES (?, ?)
-                            ON CONFLICT(profile_id) DO UPDATE SET allowed_classes = excluded.allowed_classes, updated_at = CURRENT_TIMESTAMP
-                        """, (pid, json.dumps(final_list)))
-
-                elif target_type == "pack":
-                    try:
-                        import re
-                        m = re.search(r'\d+', str(target_value))
-                        pk_id = int(m.group(0)) if m else int(target_value)
-                        c.execute("SELECT id FROM question_packs")
-                        all_packs_db = [int(r["id"]) for r in c.fetchall()]
-                        if raw_pks == "ALL":
-                            curr_set = set(all_packs_db)
-                        else:
-                            try:
-                                parsed = json.loads(raw_pks)
-                                curr_set = set(int(x) for x in parsed if str(x).isdigit())
-                            except Exception:
-                                curr_set = {1}
-
-                        if action_type == "revoke":
-                            if pk_id in curr_set:
-                                curr_set.remove(pk_id)
-                        else: # grant
-                            curr_set.add(pk_id)
-
-                        final_list = sorted(list(curr_set))
-                        c.execute("""
-                            INSERT INTO profile_question_access (profile_id, allowed_packs) VALUES (?, ?)
-                            ON CONFLICT(profile_id) DO UPDATE SET allowed_packs = excluded.allowed_packs, updated_at = CURRENT_TIMESTAMP
-                        """, (pid, json.dumps(final_list)))
-                    except Exception:
-                        pass
+                apply_approved_access_request(c, req)
 
             conn.commit()
             conn.close()
