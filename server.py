@@ -64,6 +64,20 @@ if DB_PATH != SEED_DB_PATH and not os.path.exists(DB_PATH) and os.path.exists(SE
     except Exception as err:
         print(f"[PERSISTENCE] Attention lors de l'initialisation du disque persistant : {err}")
 
+# Synchronisation ponctuelle et idempotente de l'environnement TEST (Render) avec la base locale
+if APP_ENV == "test" and DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
+    _test_sync_marker = os.path.join(os.path.dirname(DB_PATH), ".seed_sync_20261215_v1.done")
+    if not os.path.exists(_test_sync_marker):
+        try:
+            if os.path.exists(DB_PATH):
+                shutil.copy2(DB_PATH, DB_PATH + ".before_sync_20261215_v1.bak")
+            shutil.copy2(SEED_DB_PATH, DB_PATH)
+            with open(_test_sync_marker, "w", encoding="utf-8") as _mf:
+                _mf.write(datetime.now(timezone.utc).isoformat())
+            print(f"[PERSISTENCE TEST] Base de test synchronisée avec la base du dépôt ({DB_PATH})")
+        except Exception as err:
+            print(f"[PERSISTENCE TEST] Erreur lors de la synchronisation de la base de test : {err}")
+
 print(f"[DATABASE] Chemin de base actif : {DB_PATH}")
 
 CITY_COORDINATES = {
@@ -2224,6 +2238,7 @@ def format_axis_answer_label(axis, val):
             4: "J’adore",
             5: "Je déteste",
             6: "Allergique",
+            7: "Inconnu",
             0: "Non renseigné"
         }
         lbl = labels.get(v, f"Choix {v}")
@@ -2794,8 +2809,8 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         return sim
 
     def compute_g_similarity(v1, v2):
-        # 0 = non répondu ; 1=J'aime, 2=Je n'aime pas, 3=Sans plus, 4=J'adore, 5=Je déteste, 6=Allergique
-        if v1 == 0 or v2 == 0:
+        # 0 = non répondu ; 1=J'aime, 2=Je n'aime pas, 3=Sans plus, 4=J'adore, 5=Je déteste, 6=Allergique, 7=Inconnu
+        if v1 in (0, 7) or v2 in (0, 7):
             return None
         if v1 == v2:
             return 1.0

@@ -5073,7 +5073,8 @@ function renderQuestionsDeck() {
     { val: 3, label: 'Sans plus' },
     { val: 4, label: 'J’adore' },
     { val: 5, label: 'Je déteste' },
-    { val: 6, label: 'Allergique' }
+    { val: 6, label: 'Allergique' },
+    { val: 7, label: 'Inconnu' }
   ];
 
   const scalesVA = [
@@ -7445,7 +7446,7 @@ function filterQuestionsDetailView() {
     const num = parseFloat(val);
     if (String(axis).toUpperCase() === 'G') {
       const decG = getAffinityScaleInfo('G', num);
-      const cls = (num === 1 || num === 4) ? 'ans-high' : (num === 3 ? 'ans-med' : (num === 2 ? 'ans-low' : 'ans-9'));
+      const cls = (num === 1 || num === 4) ? 'ans-high' : ((num === 3 || num === 7) ? 'ans-med' : (num === 2 ? 'ans-low' : 'ans-9'));
       return `<span class="ans-tag ${cls}">${num} : ${escapeHtml(decG.label)}</span>`;
     }
     if (num === 9) return `<span class="ans-tag ans-9">9 : Pas du tout / Jamais</span>`;
@@ -10324,6 +10325,7 @@ function getAffinityScaleInfo(axis, val) {
       case 4: return { label: 'J’adore', code: 4, isExclusion: false, meaning: 'Forte appétence / coup de cœur' };
       case 5: return { label: 'Je déteste', code: 5, isExclusion: true, meaning: 'Forte aversion' };
       case 6: return { label: 'Allergique', code: 6, isExclusion: true, meaning: 'Contrainte allergique / exclusion' };
+      case 7: return { label: 'Inconnu', code: 7, isExclusion: false, meaning: 'Élément inconnu ou jamais goûté' };
       case 0: return { label: 'Non renseigné', code: 0, isExclusion: false, meaning: 'Non renseigné' };
       default: return { label: `Choix ${v}`, code: v, isExclusion: false, meaning: `Réponse goût ${v}` };
     }
@@ -11336,7 +11338,8 @@ const CLIO_SCALES_G = [
   { val: 3, label: 'Sans plus' },
   { val: 4, label: 'J’adore' },
   { val: 5, label: 'Je déteste' },
-  { val: 6, label: 'Allergique' }
+  { val: 6, label: 'Allergique' },
+  { val: 7, label: 'Inconnu' }
 ];
 
 const CLIO_SCALES_VA = [
@@ -11989,7 +11992,7 @@ function renderClioCurrentStep(shouldSpeak = true) {
   if (btnNext) btnNext.disabled = false;
   if (textRow) textRow.style.display = isReadingMode ? 'none' : 'flex';
   if (textInp) {
-    const maxNumChoice = (step && Array.isArray(step.scales) && step.scales.length === 5) ? 5 : 6;
+    const maxNumChoice = (step && Array.isArray(step.scales) && step.scales.length > 0) ? step.scales.length : 6;
     textInp.placeholder = `Répondre par chiffre (1 à ${maxNumChoice}) ou par texte...`;
   }
 
@@ -12797,12 +12800,12 @@ function buildVoiceChoicesForCurrentStep() {
     ];
   }
   const baseNums = [
-    'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'neuf', 'zéro',
-    'le un', 'le deux', 'le trois', 'le quatre', 'le cinq', 'le six',
-    'la une', 'la deux', 'la trois', 'la quatre', 'la cinq', 'la six',
-    'numéro un', 'numéro deux', 'numéro trois', 'numéro quatre', 'numéro cinq', 'numéro six',
-    'réponse un', 'réponse deux', 'réponse trois', 'réponse quatre', 'réponse cinq', 'réponse six',
-    'choix un', 'choix deux', 'choix trois', 'choix quatre', 'choix cinq', 'choix six',
+    'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'neuf', 'zéro',
+    'le un', 'le deux', 'le trois', 'le quatre', 'le cinq', 'le six', 'le sept',
+    'la une', 'la deux', 'la trois', 'la quatre', 'la cinq', 'la six', 'la sept',
+    'numéro un', 'numéro deux', 'numéro trois', 'numéro quatre', 'numéro cinq', 'numéro six', 'numéro sept',
+    'réponse un', 'réponse deux', 'réponse trois', 'réponse quatre', 'réponse cinq', 'réponse six', 'réponse sept',
+    'choix un', 'choix deux', 'choix trois', 'choix quatre', 'choix cinq', 'choix six', 'choix sept',
     'suivant', 'passer', 'précédent', 'répéter'
   ];
   const step = clioState.steps[clioState.currentIndex];
@@ -12813,7 +12816,8 @@ function buildVoiceChoicesForCurrentStep() {
     const extraPhrases = step.axis === 'G'
       ? [
           'j aime', 'j aime bien', 'jaime', 'je n aime pas', 'j aime pas',
-          'sans plus', 'bof', 'moyen', 'j adore', 'adore', 'je deteste', 'horreur', 'allergique', 'allergie'
+          'sans plus', 'bof', 'moyen', 'j adore', 'adore', 'je deteste', 'horreur', 'allergique', 'allergie',
+          'inconnu', 'je ne connais pas', 'connais pas', 'jamais goute'
         ]
       : [
           'très peu', 'un petit peu', 'pas beaucoup', 'un tout petit peu',
@@ -12980,10 +12984,12 @@ async function startClioMic() {
     if (btnMic) btnMic.classList.add('listening');
     if (micLbl) micLbl.textContent = 'Écoute... (Valider)';
     setClioVisualState('listening', 'À l’écoute');
+    const curListenStep = clioState.steps[clioState.currentIndex];
+    const maxListenChoice = (curListenStep && Array.isArray(curListenStep.scales) && curListenStep.scales.length > 0) ? curListenStep.scales.length : 6;
     setClioListeningIndicator('state-listening', '🟢 Bonne écoute en cours — Parlez maintenant...', {
       transcript: clioState.awaitingNextConfirmation
         ? 'Dites « Oui » / « Suivant » ou « Modifier »'
-        : 'Dites un chiffre (1 à 6) ou votre réponse...'
+        : `Dites un chiffre (1 à ${maxListenChoice}) ou votre réponse...`
     });
 
     const preRollChunks = [];
@@ -13160,7 +13166,8 @@ function matchClioScaleFromAlternatives(alternatives, scales) {
         3: ['sans plus', 'bof', 'boff', 'moyen', 'mouais', 'neutre', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
         4: ['j adore', 'jadore', 'adore', 'j aime beaucoup', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
         5: ['je deteste', 'deteste', 'j ai horreur', 'horreur', 'pas du tout', 'impossible', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
-        6: ['je suis allergique', 'allergique', 'allergie', 'intolerant', 'intolerance', '6', 'six', 'le six', 'la six', 'sixieme']
+        6: ['je suis allergique', 'allergique', 'allergie', 'intolerant', 'intolerance', '6', 'six', 'le six', 'la six', 'sixieme'],
+        7: ['inconnu', 'inconnue', 'je ne connais pas', 'je connais pas', 'connais pas', 'connait pas', 'jamais goute', 'pas connu', '7', 'sept', 'cet', 'cette', 'le sept', 'la sept', 'septieme']
       }
     : {
         1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
