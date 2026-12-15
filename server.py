@@ -2188,6 +2188,224 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_boissons_g_v2_detail')")
         conn.commit()
 
+    # Propositions en Espace d'Arbitrage : Culture & Médias détaillés par élément (Type G, Classe 1)
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_culture_g_v1'")
+    if not c.fetchone():
+        culture_groups = [
+            (
+                "Musique",
+                [
+                    "Pop",
+                    "Rock",
+                    "Variété française",
+                    "Chanson française à texte",
+                    "Jazz",
+                    "Blues",
+                    "Soul / R&B",
+                    "Funk",
+                    "Musique classique",
+                    "Opéra",
+                    "Rap / Hip-hop",
+                    "Électro / Techno / House",
+                    "Reggae",
+                    "Metal / Hard rock",
+                    "Musiques du monde / Latino"
+                ]
+            ),
+            (
+                "Cinéma",
+                [
+                    "Comédie",
+                    "Drame",
+                    "Thriller / Polar",
+                    "Film d’action / Aventure",
+                    "Science-fiction",
+                    "Fantastique / Fantasy",
+                    "Film d’horreur / Épouvante",
+                    "Film romantique",
+                    "Film historique / Biopic",
+                    "Animation / Dessins animés",
+                    "Documentaire",
+                    "Cinéma d’auteur",
+                    "Comédie musicale"
+                ]
+            ),
+            (
+                "Séries",
+                [
+                    "Séries policières / Polar",
+                    "Séries dramatiques",
+                    "Séries comiques / Sitcoms",
+                    "Séries de science-fiction",
+                    "Séries fantastiques / Fantasy",
+                    "Séries historiques",
+                    "Séries médicales / judiciaires",
+                    "Mini-séries",
+                    "Séries d’animation adultes",
+                    "Séries documentaires"
+                ]
+            ),
+            (
+                "Littérature",
+                [
+                    "Romans contemporains",
+                    "Romans policiers / Thrillers",
+                    "Romans historiques",
+                    "Romans d’amour / Romance",
+                    "Science-fiction littéraire",
+                    "Fantasy",
+                    "Biographies & Mémoires",
+                    "Essais & Philosophie",
+                    "Poésie",
+                    "Nouvelles",
+                    "Livres pratiques / Développement personnel"
+                ]
+            ),
+            (
+                "Bandes dessinées",
+                [
+                    "BD franco-belge classique",
+                    "Romans graphiques",
+                    "Comics américains",
+                    "BD d’humour"
+                ]
+            ),
+            (
+                "Mangas",
+                [
+                    "Shōnen",
+                    "Seinen",
+                    "Shōjo",
+                    "Webtoons"
+                ]
+            ),
+            (
+                "Théâtre",
+                [
+                    "Théâtre classique",
+                    "Théâtre contemporain",
+                    "Comédie de boulevard",
+                    "One-man-show / Stand-up",
+                    "Café-théâtre",
+                    "Improvisation théâtrale"
+                ]
+            ),
+            (
+                "Musées",
+                [
+                    "Beaux-Arts / Peinture classique",
+                    "Art moderne & contemporain",
+                    "Musées d’histoire & archéologie",
+                    "Musées des sciences & techniques",
+                    "Expositions de photographie",
+                    "Sculpture"
+                ]
+            ),
+            (
+                "Danse",
+                [
+                    "Danse classique / Ballet",
+                    "Danse contemporaine",
+                    "Salsa / Bachata / Danses latines",
+                    "Tango",
+                    "Rock / Swing",
+                    "Hip-hop / Street dance"
+                ]
+            ),
+            (
+                "Concerts",
+                [
+                    "Concerts en grande salle / Zénith",
+                    "Petites salles intimistes",
+                    "Festivals en plein air",
+                    "Concerts symphoniques / Philharmoniques",
+                    "Concerts acoustiques / Unplugged"
+                ]
+            ),
+            (
+                "Podcasts",
+                [
+                    "Podcasts d’actualité & société",
+                    "Podcasts d’histoire & culture",
+                    "Podcasts scientifiques",
+                    "Podcasts d’humour",
+                    "Podcasts faits divers (True crime)",
+                    "Podcasts de développement personnel"
+                ]
+            ),
+            (
+                "Radio",
+                [
+                    "Radios musicales",
+                    "Radios d’information & débats",
+                    "Radios culturelles",
+                    "Libre antenne / Divertissement"
+                ]
+            ),
+            (
+                "Presse",
+                [
+                    "Presse quotidienne nationale",
+                    "Presse régionale / locale",
+                    "Magazines culturels",
+                    "Presse scientifique",
+                    "Presse économique",
+                    "Presse people"
+                ]
+            ),
+            (
+                "Télévision",
+                [
+                    "Journaux télévisés & débats",
+                    "Documentaires & reportages",
+                    "Jeux télévisés",
+                    "Émissions culturelles",
+                    "Émissions culinaires",
+                    "Téléréalité",
+                    "Retransmissions sportives"
+                ]
+            ),
+            (
+                "Jeux vidéo",
+                [
+                    "Jeux d’aventure / Action",
+                    "Jeux de rôle (RPG)",
+                    "Jeux de stratégie / Gestion",
+                    "Jeux de simulation",
+                    "Jeux de sport / Course",
+                    "Jeux de réflexion / Puzzle",
+                    "Jeux multijoueurs en ligne"
+                ]
+            )
+        ]
+
+        for main_title, attached_items in culture_groups:
+            c.execute("""
+                SELECT id FROM questions
+                WHERE LOWER(TRIM(texte)) = LOWER(TRIM(?)) AND UPPER(type) = 'G' AND sujet = 'Culture & Médias'
+                LIMIT 1
+            """, (main_title,))
+            if c.fetchone():
+                continue
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (1, 0, 1, 'Goûts', 'Culture & Médias', 'G', ?, 2, 4, 'pending_review', 0)
+            """, (main_title,))
+            parent_id = c.lastrowid
+            c.executemany("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (2, 0, 1, 'Goûts', 'Culture & Médias', 'G', ?, 2, 4, 'pending_review', ?)
+            """, [(nom, parent_id) for nom in attached_items])
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_culture_g_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
