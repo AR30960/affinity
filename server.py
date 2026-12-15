@@ -729,16 +729,14 @@ def init_db():
         c.execute("ALTER TABLE questions ADD COLUMN n_quest_lie INTEGER DEFAULT 0")
         conn.commit()
 
-    # Cohérence hiérarchique : toute question attachée doit appartenir au même jeu (pack_id) que sa question parente
+    # Cohérence hiérarchique : basculer les questions attachées dans le Jeu 2 (pack_id = 2)
     c.execute("""
         UPDATE questions
-        SET pack_id = (SELECT p.pack_id FROM questions p WHERE p.id = questions.n_quest_lie)
+        SET pack_id = 2
         WHERE n_quest_lie > 0
           AND n_quest_lie != id
-          AND EXISTS (
-              SELECT 1 FROM questions p
-              WHERE p.id = questions.n_quest_lie AND p.pack_id != questions.pack_id
-          )
+          AND classe != 8
+          AND pack_id != 2
     """)
     conn.commit()
 
@@ -1070,7 +1068,7 @@ def init_db():
                     pack_id, cible, classe, thematique, sujet, type, texte,
                     n_thema, n_sujet, status, n_quest_lie
                 )
-                VALUES (3, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
+                VALUES (2, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
             """, [(nom, parent_legumes_id) for nom in legumes_attaches])
 
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_legumes_g_v1')")
@@ -1129,7 +1127,7 @@ def init_db():
                     pack_id, cible, classe, thematique, sujet, type, texte,
                     n_thema, n_sujet, status, n_quest_lie
                 )
-                VALUES (1, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
+                VALUES (2, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
             """, [(nom, parent_fruits_id) for nom in fruits_attaches])
 
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_fruits_g_v1')")
@@ -4070,14 +4068,14 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if parent_q["n_quest_lie"] and parent_q["n_quest_lie"] != 0 and parent_q["n_quest_lie"] != parent_id:
                     conn.close()
                     return self._send_json({"error": "Vous ne pouvez rattacher qu'à une question principale (et non à une question déjà attachée)."}, 400)
-                target_pack_id = parent_q["pack_id"]
-                c.execute("UPDATE questions SET n_quest_lie = ?, pack_id = ? WHERE id = ?", (parent_id, target_pack_id, qid))
+                target_pack_id = 2
+                c.execute("UPDATE questions SET n_quest_lie = ?, pack_id = 2 WHERE id = ?", (parent_id, qid))
             else:
                 target_pack_id = None
                 c.execute("UPDATE questions SET n_quest_lie = 0 WHERE id = ?", (qid,))
             conn.commit()
             conn.close()
-            msg = f"Question #{qid} rattachée à la question #{parent_id} (même Jeu #{target_pack_id})." if parent_id > 0 else f"Question #{qid} détachée (redevenue question principale)."
+            msg = f"Question #{qid} rattachée à la question #{parent_id} (basculée dans Jeu 2)." if parent_id > 0 else f"Question #{qid} détachée (redevenue question principale)."
             return self._send_json({"success": True, "id": qid, "n_quest_lie": parent_id, "pack_id": target_pack_id, "message": msg})
 
         # Modification d'une question existante (POST fallback)
@@ -4100,7 +4098,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                forced_pack_id = pq["pack_id"]
+                forced_pack_id = 2
             else:
                 forced_pack_id = data.get("pack_id")
 
@@ -4176,7 +4174,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                pack_id_val = pq["pack_id"]
+                pack_id_val = 2
 
             c.execute("""
                 INSERT INTO questions (pack_id, cible, classe, thematique, sujet, type, texte, config_reponses, n_quest_lie)
@@ -4213,23 +4211,11 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
             attached_count = 0
             if include_attached:
-                if pack_id is not None:
-                    c.execute(
-                        "UPDATE questions SET status = 'validated', pack_id = ? WHERE n_quest_lie = ? AND id != ? AND status IN ('pending', 'pending_review')",
-                        (int(pack_id), qid, qid)
-                    )
-                else:
-                    c.execute(
-                        "UPDATE questions SET status = 'validated' WHERE n_quest_lie = ? AND id != ? AND status IN ('pending', 'pending_review')",
-                        (qid, qid)
-                    )
-                attached_count = c.rowcount
-            elif pack_id is not None:
-                # Si la question validée est principale et avait déjà des questions attachées validées, garder le pack cohérent
                 c.execute(
-                    "UPDATE questions SET pack_id = ? WHERE n_quest_lie = ? AND id != ? AND status = 'validated'",
-                    (int(pack_id), qid, qid)
+                    "UPDATE questions SET status = 'validated', pack_id = 2 WHERE n_quest_lie = ? AND id != ? AND classe != 8 AND status IN ('pending', 'pending_review')",
+                    (qid, qid)
                 )
+                attached_count = c.rowcount
 
             conn.commit()
             conn.close()
@@ -4250,13 +4236,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if pack_id is not None:
                 pack_val = int(pack_id)
                 if action == "all":
-                    c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE status IN ('pending', 'pending_review')", (pack_val,))
+                    c.execute("UPDATE questions SET status = 'validated', pack_id = CASE WHEN n_quest_lie > 0 AND n_quest_lie != id AND classe != 8 THEN 2 ELSE ? END WHERE status IN ('pending', 'pending_review')", (pack_val,))
                 elif action.startswith("classe_"):
                     cl = int(action.split("_")[1])
-                    c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE status IN ('pending', 'pending_review') AND classe = ?", (pack_val, cl))
+                    c.execute("UPDATE questions SET status = 'validated', pack_id = CASE WHEN n_quest_lie > 0 AND n_quest_lie != id AND classe != 8 THEN 2 ELSE ? END WHERE status IN ('pending', 'pending_review') AND classe = ?", (pack_val, cl))
                 elif ids_list:
                     placeholders = ",".join("?" for _ in ids_list)
-                    c.execute(f"UPDATE questions SET status = 'validated', pack_id = ? WHERE id IN ({placeholders})", (pack_val,) + tuple(ids_list))
+                    c.execute(f"UPDATE questions SET status = 'validated', pack_id = CASE WHEN n_quest_lie > 0 AND n_quest_lie != id AND classe != 8 THEN 2 ELSE ? END WHERE id IN ({placeholders})", (pack_val,) + tuple(ids_list))
                 else:
                     conn.close()
                     return self._send_json({"error": "Action ou liste d'identifiants requise."}, 400)
@@ -4813,7 +4799,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                forced_put_pack = pq["pack_id"]
+                forced_put_pack = 2
             elif data.get("pack_id") is not None:
                 forced_put_pack = int(data.get("pack_id"))
 
@@ -4842,8 +4828,6 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     forced_put_pack,
                     qid
                 ))
-                if n_quest_lie == 0:
-                    c.execute("UPDATE questions SET pack_id = ? WHERE n_quest_lie = ? AND id != ?", (forced_put_pack, qid, qid))
             else:
                 c.execute("""
                     UPDATE questions SET

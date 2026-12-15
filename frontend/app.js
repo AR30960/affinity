@@ -1350,7 +1350,7 @@ function initEventListeners() {
       cible: parseInt(document.getElementById('editQCible').value, 10),
       texte: document.getElementById('editQTexte').value.trim(),
       n_quest_lie: nQuestLieVal,
-      pack_id: parentQObj ? parentQObj.pack_id : undefined,
+      pack_id: (nQuestLieVal > 0 && classeVal !== 8) ? 2 : undefined,
       config_reponses: configReponses
     };
 
@@ -5073,11 +5073,17 @@ function renderQuestionsDeck() {
     { val: 9, label: 'Impossible' }
   ];
 
-  function renderSingleQuestionCard(q, isSub = false) {
+  function renderSingleQuestionCard(q, isSub = false, isContextOnly = false) {
     const isMulti = (q.type === 'M' || q.type === 'MULTI');
     let answersUi = '';
 
-    if (!isMulti) {
+    if (isContextOnly) {
+      answersUi = `
+        <div style="font-size: 12px; color: var(--text-muted); padding: 6px 10px; background: rgba(56,189,248,0.06); border: 1px solid rgba(56,189,248,0.2); border-radius: 8px;">
+          🌳 Question principale de référence (${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}) — ses questions attachées du Jeu sélectionné s'affichent ci-dessous.
+        </div>
+      `;
+    } else if (!isMulti) {
       // Type G (Goûts)
       const currentVal = state.answersMap[`${q.id}_G`] || 0;
       answersUi = `
@@ -5221,12 +5227,35 @@ function renderQuestionsDeck() {
     const mainQuestions = filtered.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || q.classe === 8);
     const subQuestions = filtered.filter(q => q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
 
+    // Si un filtre de Jeu (ex: Jeu 2) est actif et exclut la question principale d'une sous-question,
+    // ajouter quand même la question principale en tête pour conserver l'arborescence.
+    const eligibleIds = new Set(eligible.map(eq => eq.id));
+    const treeMains = [...mainQuestions];
+    if (packFilter !== 'ALL' && subQuestions.length > 0) {
+      const existingMainIds = new Set(treeMains.map(mq => mq.id));
+      const allSourceQuestions = Array.isArray(state.questions) ? state.questions : [];
+      subQuestions.forEach(sq => {
+        const pid = sq.n_quest_lie;
+        if (!pid || existingMainIds.has(pid)) return;
+        const parentObj = eligible.find(item => item.id === pid)
+          || allSourceQuestions.find(item => item.id === pid);
+        if (parentObj && Number(parentObj.classe) !== 8) {
+          existingMainIds.add(pid);
+          treeMains.push({
+            ...parentObj,
+            _isPackContextOnly: !eligibleIds.has(pid),
+            _isOutsidePackFilter: true
+          });
+        }
+      });
+    }
+
     const renderedSubIds = new Set();
     let deckHtml = '';
 
-    mainQuestions.forEach(mainQ => {
+    treeMains.forEach(mainQ => {
       // 1. Carte de la question d'origine
-      deckHtml += renderSingleQuestionCard(mainQ, false);
+      deckHtml += renderSingleQuestionCard(mainQ, false, !!mainQ._isPackContextOnly);
 
       // 2. Questions de précision attachées à cette question d'origine
       const attachedSubs = subQuestions.filter(sq => sq.n_quest_lie === mainQ.id);
@@ -7838,13 +7867,33 @@ function renderBankDeck() {
       return;
     }
 
-    mainQuestions.forEach(mainQ => {
-      // Questions attachées à cette question principale (sur toute la banque, comme pour le Jeu 1)
+    // Lorsqu'un filtre par Jeu (ex: Jeu 2) est sélectionné pour des questions attachées,
+    // afficher quand même l'arborescence sous la question principale même si celle-ci n'est pas du même jeu.
+    const treeMains = [...mainQuestions];
+    if (filterPack !== 'ALL' && filterHier !== 'MAIN' && subQuestions.length > 0) {
+      const existingMainIds = new Set(treeMains.map(mq => mq.id));
+      subQuestions.forEach(sq => {
+        const pid = sq.n_quest_lie;
+        if (!pid || existingMainIds.has(pid)) return;
+        const parentObj = questionsList.find(item => item.id === pid);
+        if (parentObj && Number(parentObj.classe) !== 8) {
+          existingMainIds.add(pid);
+          treeMains.push({ ...parentObj, _isOutsidePackContext: true });
+        }
+      });
+    }
+
+    treeMains.forEach(mainQ => {
+      // Questions attachées à cette question principale
       const attachedSubs = subQuestions.filter(sq => sq.n_quest_lie === mainQ.id);
       const totalAttachedSubs = questionsList.filter(sq => sq.n_quest_lie === mainQ.id && sq.classe !== 8 && sq.id !== mainQ.id);
       const subsToDisplay = (filterHier === 'MAIN')
         ? []
-        : (attachedSubs.length > 0 ? attachedSubs : (filterClasse === 'ALL' && filterCible === 'ALL' && filterType === 'ALL' ? totalAttachedSubs : []));
+        : (attachedSubs.length > 0
+            ? attachedSubs
+            : (filterPack === 'ALL' && filterClasse === 'ALL' && filterCible === 'ALL' && filterType === 'ALL'
+                ? totalAttachedSubs
+                : []));
 
       subsToDisplay.forEach(sq => renderedSubIds.add(sq.id));
 
@@ -7872,8 +7921,12 @@ function renderBankDeck() {
         ? `<span class="badge-tag parent-tag" title="Question principale regroupant ${totalChildrenCount} question(s) attachée(s)">📂 Question principale (${totalChildrenCount})</span>`
         : '';
 
+      const contextPackBadge = mainQ._isOutsidePackContext
+        ? `<span class="badge-tag" style="background:rgba(56,189,248,0.12); color:#7dd3fc; border:1px solid rgba(56,189,248,0.3);" title="Question principale issue d'un autre jeu affichée pour l'arborescence">🌳 Arborescence</span>`
+        : '';
+
       deckHtml += `
-        <div class="question-card" id="bank-qcard-${mainQ.id}">
+        <div class="question-card ${mainQ._isOutsidePackContext ? 'bank-parent-context' : ''}" id="bank-qcard-${mainQ.id}">
           <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
             <div class="q-badge-group" style="flex: 1 1 360px;">
               <span class="badge-tag">#${mainQ.id} &bull; ${escapeHtml(mainQ.thematique || '')} &bull; ${escapeHtml(mainQ.sujet || '')}</span>
@@ -7882,6 +7935,7 @@ function renderBankDeck() {
               ${typeBadgeHtml}
               ${cibleBadgeHtml}
               ${parentCountBadge}
+              ${contextPackBadge}
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               ${isCurrentAdmin() ? `
