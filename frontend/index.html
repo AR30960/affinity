@@ -2306,7 +2306,7 @@
           <div class="doc-section-card" id="apropos-questions">
             <div class="doc-card-header">
               <h3>❓ Les questions</h3>
-              <p class="text-dim-sm">Types de questions (G, M, P, T), thématiques, classes de sensibilité, sujets, cibles, niveaux, jeux, hiérarchie et statuts de validation.</p>
+              <p class="text-dim-sm">Types de questions (G, M, P, T), thématiques, classes de sensibilité, sujets, cibles et jeux.</p>
             </div>
 
             <div class="apropos-qtypes-grid">
@@ -2400,15 +2400,14 @@
             <h4 class="apropos-subtitle">Thématiques</h4>
             <p class="text-dim-sm" style="margin-bottom: 12px;">Les questions d’Affinity sont organisées en grandes thématiques couvrant l’ensemble de la vie quotidienne, relationnelle et personnelle :</p>
             <div class="apropos-qtype-card" style="margin-bottom: 22px;">
-              <ul class="apropos-mini-list" style="margin-top: 0;">
-                <li><strong>Activités</strong> : Activités physiques, pratique sportive, plein air, nature et tâches du quotidien.</li>
-                <li><strong>Comportement</strong> : Caractère, émotions, finances, tenue vestimentaire, style de vie et vie de couple.</li>
-                <li><strong>Divertissements &amp; Loisirs</strong> : Sorties, événements, baignade, relaxation, médias, lecture, vacances et voyages.</li>
-                <li><strong>Goûts</strong> : Préférences alimentaires et culinaires (dont fruits et légumes), boissons, culture et tabac.</li>
-                <li><strong>Identité</strong> : Questions personnelles descriptives (« + sur moi », Type P) et critères de tolérance (« + sur l’autre », Type T).</li>
-                <li><strong>Sexualité</strong> : Pratiques, sensualité, partenaires et fantasmes (accès encadré selon la classe de sensibilité).</li>
-                <li><strong>Technique</strong> : Questions système ou de paramétrage technique.</li>
-              </ul>
+              <div class="apropos-chips" style="margin-top: 0;">
+                <span class="badge-tag">Activités</span>
+                <span class="badge-tag">Comportement</span>
+                <span class="badge-tag">Divertissements &amp; Loisirs</span>
+                <span class="badge-tag">Goûts</span>
+                <span class="badge-tag">Identité</span>
+                <span class="badge-tag">Sexualité</span>
+              </div>
             </div>
 
             <h4 class="apropos-subtitle">Classes de sensibilité</h4>
@@ -2422,7 +2421,6 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr><td><strong>0</strong></td><td>Non définies</td><td>Questions générales ou techniques sans niveau de sensibilité classé.</td></tr>
                   <tr><td><strong>1</strong></td><td>Standards</td><td>Questions générales sur les centres d'intérêt et habitudes quotidiennes.</td></tr>
                   <tr><td><strong>2</strong></td><td>Personnelles</td><td>Questions sur les convictions, le mode de vie et la personnalité.</td></tr>
                   <tr><td><strong>3</strong></td><td>Intimes</td><td>Questions abordant la vie privée et les attentes relationnelles approfondies.</td></tr>
@@ -2451,13 +2449,11 @@
                   <tr><td><strong>Goûts</strong></td><td>Alimentation &amp; Cuisine, Boissons &amp; Alcools, Culture &amp; Médias, Tabac</td></tr>
                   <tr><td><strong>Identité</strong></td><td>Identité</td></tr>
                   <tr><td><strong>Sexualité</strong></td><td>Fantasmes, Partenaires, Pratiques &amp; Sensualité</td></tr>
-                  <tr><td><strong>Technique</strong></td><td>Système</td></tr>
                 </tbody>
               </table>
             </div>
 
-            <h4 class="apropos-subtitle">Cibles &amp; Niveaux</h4>
-            <div class="apropos-qtypes-grid" style="margin-bottom: 22px;">
+            <div class="apropos-qtypes-grid">
               <div class="apropos-qtype-card">
                 <h4>Cibles</h4>
                 <p class="text-dim-sm" style="margin-bottom: 8px;">Chaque question précise le public auquel elle s’adresse :</p>
@@ -2469,43 +2465,12 @@
               </div>
 
               <div class="apropos-qtype-card">
-                <h4>Niveaux</h4>
-                <p class="text-dim-sm" style="margin-bottom: 8px;">La notion de niveau organise la progressivité du questionnaire et la graduation des réponses :</p>
-                <ul class="apropos-mini-list">
-                  <li><strong>Niveaux de sensibilité (Classes 0 à 9)</strong> : Encadrent la confidentialité des questions (de Standard [1] jusqu’à Privées [4], À caractère sexuel [5] et Interdits / Fantasmes [9], ainsi que la Classe 8 dédiée à l’Identité).</li>
-                  <li><strong>Échelles d’intensité et de tolérance</strong> : Nuancent les réponses sur les axes Vécu (V), Actuel (A), Découverte (D) et Partage (P) (codes 1 à 5 et code 9), ainsi que sur les Goûts (G) (codes 1 à 6), en distinguant le degré d’adhésion du rejet ou de l’allergie.</li>
-                  <li><strong>Niveaux hiérarchiques</strong> : Distinguent les questions principales (niveau général d’entrée) des questions attachées (niveau de précision détaillé).</li>
-                </ul>
-              </div>
-            </div>
-
-            <h4 class="apropos-subtitle">Autres regroupements &amp; organisation</h4>
-            <div class="apropos-qtypes-grid">
-              <div class="apropos-qtype-card">
                 <h4>Jeux (Packs de questions)</h4>
                 <p class="text-dim-sm" style="margin-bottom: 8px;">Parcours progressif adapté aux souhaits de chaque membre :</p>
                 <ul class="apropos-mini-list">
-                  <li><strong>Jeu 1 — Questionnaire initial</strong> : Socle de découverte regroupant les questions principales de base ainsi que les questions d’identité (Classe 8 : « + sur moi » et « + sur l’autre »).</li>
-                  <li><strong>Jeu 2 — Approfondissement (Questions attachées)</strong> : Regroupe les questions de précision rattachées aux questions principales afin d’affiner les goûts et habitudes (ex. détail par aliment, activité ou comportement).</li>
-                  <li><strong>Jeu 3 — Explorations avancées &amp; propositions</strong> : Regroupe les questions portant sur l’intimité avancée ainsi que les nouvelles questions soumises par les membres ou proposées en attente de validation.</li>
-                </ul>
-              </div>
-
-              <div class="apropos-qtype-card">
-                <h4>Hiérarchie (Questions principales &amp; attachées)</h4>
-                <p class="text-dim-sm" style="margin-bottom: 8px;">Pour éviter des questionnaires trop longs tout en permettant un grand niveau de détail :</p>
-                <ul class="apropos-mini-list">
-                  <li><strong>Questions principales</strong> : Questions générales d’entrée d’un thème (ex. « Manger des légumes », « Fruits », « Téléphoner »).</li>
-                  <li><strong>Questions attachées</strong> : Questions de précision rattachées à une question principale (basculées dans le Jeu 2) et affichées en arborescence sous celle-ci lors de la consultation ou de la réponse.</li>
-                </ul>
-              </div>
-
-              <div class="apropos-qtype-card">
-                <h4>Statuts de validation</h4>
-                <p class="text-dim-sm" style="margin-bottom: 8px;">Cycle de publication d’une question dans la banque :</p>
-                <ul class="apropos-mini-list">
-                  <li><strong>Validée</strong> : Question active et disponible dans la banque officielle et les questionnaires selon les accès du profil.</li>
-                  <li><strong>En attente d’arbitrage</strong> : Proposition en cours d’examen par l’administrateur (Espace d’Arbitrage) avant affectation à un Jeu et mise en ligne.</li>
+                  <li><strong>Jeu 1 — Questionnaire initial</strong> : Socle de découverte regroupant les questions de base ainsi que les questions d’identité (« + sur moi » et « + sur l’autre »).</li>
+                  <li><strong>Jeu 2 — Approfondissement</strong> : Regroupe les questions complémentaires permettant d’affiner vos goûts et habitudes (ex. détail par aliment, activité ou comportement).</li>
+                  <li><strong>Jeu 3 — Explorations avancées</strong> : Regroupe les questions portant sur l’intimité avancée et les compléments réservés aux membres confirmés.</li>
                 </ul>
               </div>
             </div>
