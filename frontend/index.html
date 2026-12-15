@@ -859,13 +859,13 @@
         <!-- CONTENEUR 1 : LISTE & FILTRES DU QUESTIONNAIRE -->
         <div id="questionnaireQuestionsContainer">
 
-        <!-- 2. BARRE DE FILTRES SUR UNE SEULE LIGNE (IDENTIQUE À BANQUE ACTIVE) -->
+        <!-- 2. BARRE DE FILTRES SUR UNE SEULE LIGNE : Jeux -> Classes -> Types -> Thématiques -> Sujets -> Cibles -> Statut de réponse -->
         <div class="bank-filters-single-row">
-          <!-- 1. Thématique -->
+          <input type="hidden" id="qFilterHierarchie" value="ALL">
+
+          <!-- 1. Jeux / Pack -->
           <div class="bank-filter-item">
-            <select id="qFilterThematique" class="custom-select" onchange="onQThematiqueChange()" title="Filtrer par Thématique">
-              <option value="ALL">Toutes les thématiques</option>
-            </select>
+            <select id="qFilterPack" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Jeu"></select>
           </div>
 
           <!-- 2. Classes (0 à 9 harmonisées) -->
@@ -883,14 +883,30 @@
             </select>
           </div>
 
-          <!-- 3. Sujets (dynamiques selon la thématique sélectionnée) -->
+          <!-- 3. Types -->
+          <div class="bank-filter-item">
+            <select id="qFilterType" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Type">
+              <option value="ALL">Tous les types</option>
+              <option value="M">M - Multi-Axes (V-A-D-P)</option>
+              <option value="G">G - Goût Unique</option>
+            </select>
+          </div>
+
+          <!-- 4. Thématiques -->
+          <div class="bank-filter-item">
+            <select id="qFilterThematique" class="custom-select" onchange="onQThematiqueChange()" title="Filtrer par Thématique">
+              <option value="ALL">Toutes les thématiques</option>
+            </select>
+          </div>
+
+          <!-- 5. Sujets (dynamiques selon la thématique sélectionnée) -->
           <div class="bank-filter-item">
             <select id="qFilterSujet" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Sujet">
               <option value="ALL">Tous les sujets</option>
             </select>
           </div>
 
-          <!-- 4. Cible -->
+          <!-- 6. Cibles -->
           <div class="bank-filter-item">
             <select id="qFilterCible" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Cible">
               <option value="ALL">Toutes les cibles</option>
@@ -900,26 +916,12 @@
             </select>
           </div>
 
-          <!-- 5. Jeu / Pack -->
-          <div class="bank-filter-item">
-            <select id="qFilterPack" class="custom-select" onchange="renderQuestionsDeck()" title="Jeu / Pack"></select>
-          </div>
-
-          <!-- 6. Statut de réponse -->
+          <!-- 7. Statut de réponse -->
           <div class="bank-filter-item">
             <select id="qFilterStatus" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par statut de réponse">
               <option value="ALL">Toutes les questions</option>
               <option value="UNANSWERED">Non répondues uniquement</option>
               <option value="ANSWERED">Répondues uniquement</option>
-            </select>
-          </div>
-
-          <!-- 7. Niveau hiérarchique -->
-          <div class="bank-filter-item">
-            <select id="qFilterHierarchie" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par niveau (Principales / Sous-questions)">
-              <option value="ALL">Tous les niveaux</option>
-              <option value="MAIN">Questions principales</option>
-              <option value="SUB">Sous-questions</option>
             </select>
           </div>
 
@@ -1383,23 +1385,16 @@
 
         <!-- CONTENEUR 1 : BANQUE ACTIVE (QUESTIONS VALIDÉES) -->
         <div id="bankViewActiveContainer">
-          <!-- BARRE DE FILTRES SUR UNE SEULE LIGNE : Jeu -> Thématique -> Classes -> Sujets -> Cible -> Type -> Hiérarchie -->
+          <!-- BARRE DE FILTRES SUR UNE SEULE LIGNE : Jeux -> Classes -> Types -> Thématiques -> Sujets -> Cibles -> Niveaux -->
           <div class="bank-filters-single-row">
-            <!-- 1. Jeu / Pack de question -->
+            <!-- 1. Jeux / Pack de question -->
             <div class="bank-filter-item">
               <select id="bankFilterPack" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Jeu">
                 <option value="ALL">Jeux</option>
               </select>
             </div>
 
-            <!-- 2. Thématique (filtre automatiquement les sujets) -->
-            <div class="bank-filter-item">
-              <select id="bankFilterThematique" class="custom-select" onchange="onBankThematiqueChange()" title="Filtrer par Thématique">
-                <option value="ALL">Thématiques</option>
-              </select>
-            </div>
-
-            <!-- 3. Les Classes -->
+            <!-- 2. Classes -->
             <div class="bank-filter-item">
               <select id="bankFilterClasse" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Classe">
                 <option value="ALL">Classes</option>
@@ -1414,24 +1409,7 @@
               </select>
             </div>
 
-            <!-- 4. Les Sujets (affichés par rapport à la thématique sélectionnée) -->
-            <div class="bank-filter-item">
-              <select id="bankFilterSujet" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Sujet">
-                <option value="ALL">Sujets</option>
-              </select>
-            </div>
-
-            <!-- 5. La Cible -->
-            <div class="bank-filter-item">
-              <select id="bankFilterCible" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Cible">
-                <option value="ALL">Cibles</option>
-                <option value="0">0 - Mixte (Tous)</option>
-                <option value="1">1 - Hommes</option>
-                <option value="2">2 - Femmes</option>
-              </select>
-            </div>
-
-            <!-- 6. Le Type -->
+            <!-- 3. Types -->
             <div class="bank-filter-item">
               <select id="bankFilterType" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Type">
                 <option value="ALL">Types</option>
@@ -1442,9 +1420,33 @@
               </select>
             </div>
 
-            <!-- 7. Niveau hiérarchique (Questions principales vs attachées) -->
+            <!-- 4. Thématiques (filtre automatiquement les sujets) -->
             <div class="bank-filter-item">
-              <select id="bankFilterHierarchie" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par rattachement (Questions principales / Questions attachées)">
+              <select id="bankFilterThematique" class="custom-select" onchange="onBankThematiqueChange()" title="Filtrer par Thématique">
+                <option value="ALL">Thématiques</option>
+              </select>
+            </div>
+
+            <!-- 5. Sujets (affichés par rapport à la thématique sélectionnée) -->
+            <div class="bank-filter-item">
+              <select id="bankFilterSujet" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Sujet">
+                <option value="ALL">Sujets</option>
+              </select>
+            </div>
+
+            <!-- 6. Cibles -->
+            <div class="bank-filter-item">
+              <select id="bankFilterCible" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Cible">
+                <option value="ALL">Cibles</option>
+                <option value="0">0 - Mixte (Tous)</option>
+                <option value="1">1 - Hommes</option>
+                <option value="2">2 - Femmes</option>
+              </select>
+            </div>
+
+            <!-- 7. Niveaux (Questions principales vs attachées) -->
+            <div class="bank-filter-item">
+              <select id="bankFilterHierarchie" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par niveau (Questions principales / Questions attachées)">
                 <option value="ALL">Tous les niveaux</option>
                 <option value="MAIN">Questions principales</option>
                 <option value="SUB">Questions attachées</option>
@@ -4230,6 +4232,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>

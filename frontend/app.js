@@ -1213,13 +1213,13 @@ function initEventListeners() {
   });
 
   // Filtres questionnaire
+  document.getElementById('qFilterPack')?.addEventListener('change', renderQuestionsDeck);
+  document.getElementById('qFilterClasse')?.addEventListener('change', renderQuestionsDeck);
+  document.getElementById('qFilterType')?.addEventListener('change', renderQuestionsDeck);
   document.getElementById('qFilterThematique')?.addEventListener('change', () => onQThematiqueChange());
   document.getElementById('qFilterSujet')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterClasse')?.addEventListener('change', renderQuestionsDeck);
   document.getElementById('qFilterCible')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterPack')?.addEventListener('change', renderQuestionsDeck);
   document.getElementById('qFilterStatus')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterHierarchie')?.addEventListener('change', renderQuestionsDeck);
   document.getElementById('btnResetQFilters')?.addEventListener('click', resetQuestionnaireFilters);
 
   // Recherche Profils
@@ -4824,6 +4824,7 @@ function updateQuestionnaireFilters() {
   const filterThema = document.getElementById('qFilterThematique');
   const filterPack = document.getElementById('qFilterPack');
   const filterClasse = document.getElementById('qFilterClasse');
+  const filterType = document.getElementById('qFilterType');
   const filterStatus = document.getElementById('qFilterStatus');
   const filterCible = document.getElementById('qFilterCible');
   if (!filterPack || !filterClasse) return;
@@ -4832,6 +4833,7 @@ function updateQuestionnaireFilters() {
   const availableThemas = Array.from(new Set(eligible.map(q => normalizeThematique(q.thematique)).filter(Boolean))).sort();
   const availablePackIds = new Set(eligible.map(q => q.pack_id));
   const availableClasses = new Set(eligible.map(q => q.classe));
+  const availableTypes = new Set(eligible.map(q => normalizeQuestionTypeCode(q.type)).filter(Boolean));
 
   if (filterThema) {
     const prevThema = filterThema.value;
@@ -4879,6 +4881,24 @@ function updateQuestionnaireFilters() {
     filterClasse.value = prevClasse;
   } else {
     filterClasse.value = 'ALL';
+  }
+
+  // Filtre Types dans le questionnaire
+  if (filterType) {
+    const prevType = filterType.value || 'ALL';
+    const typeDefs = [
+      { code: 'M', label: 'M - Multi-Axes (V-A-D-P)' },
+      { code: 'G', label: 'G - Goût Unique' },
+      { code: 'P', label: 'P - Sur Moi (Personnelles)' },
+      { code: 'T', label: 'T - Sur l\'Autre (Tolérance)' }
+    ].filter(td => availableTypes.has(td.code) || td.code === 'M' || td.code === 'G');
+    filterType.innerHTML = `<option value="ALL">Tous les types (${availableTypes.size})</option>` +
+      typeDefs.map(td => `<option value="${td.code}">${escapeHtml(td.label)}</option>`).join('');
+    if (prevType === 'ALL' || availableTypes.has(prevType)) {
+      filterType.value = prevType;
+    } else {
+      filterType.value = 'ALL';
+    }
   }
 
   // Filtre Cible dans le questionnaire
@@ -4950,15 +4970,17 @@ function onQThematiqueChange() {
 window.onQThematiqueChange = onQThematiqueChange;
 
 function resetQuestionnaireFilters() {
+  const fPack = document.getElementById('qFilterPack');
+  if (fPack) fPack.value = 'ALL';
+  const fClasse = document.getElementById('qFilterClasse');
+  if (fClasse) fClasse.value = 'ALL';
+  const fType = document.getElementById('qFilterType');
+  if (fType) fType.value = 'ALL';
   const fThema = document.getElementById('qFilterThematique');
   if (fThema) fThema.value = 'ALL';
   updateQuestionnaireSujetsDropdown();
   const fSujet = document.getElementById('qFilterSujet');
   if (fSujet) fSujet.value = 'ALL';
-  const fPack = document.getElementById('qFilterPack');
-  if (fPack) fPack.value = 'ALL';
-  const fClasse = document.getElementById('qFilterClasse');
-  if (fClasse) fClasse.value = 'ALL';
   const fCible = document.getElementById('qFilterCible');
   if (fCible) fCible.value = 'ALL';
   const fStatus = document.getElementById('qFilterStatus');
@@ -5010,19 +5032,21 @@ function renderQuestionsDeck() {
     return;
   }
 
-  const themaFilter = document.getElementById('qFilterThematique')?.value || 'ALL';
-  const sujetFilter = document.getElementById('qFilterSujet')?.value || 'ALL';
   const packFilter = document.getElementById('qFilterPack')?.value || 'ALL';
   const classeFilter = document.getElementById('qFilterClasse')?.value || 'ALL';
+  const typeFilter = document.getElementById('qFilterType')?.value || 'ALL';
+  const themaFilter = document.getElementById('qFilterThematique')?.value || 'ALL';
+  const sujetFilter = document.getElementById('qFilterSujet')?.value || 'ALL';
   const cibleFilter = document.getElementById('qFilterCible')?.value || 'ALL';
   const statusFilter = document.getElementById('qFilterStatus')?.value || 'ALL';
   const hierarchieFilter = document.getElementById('qFilterHierarchie')?.value || 'ALL';
 
   const filtered = eligible.filter(q => {
-    if (themaFilter !== 'ALL' && normalizeThematique(q.thematique) !== themaFilter) return false;
-    if (sujetFilter !== 'ALL' && String(q.sujet) !== String(sujetFilter)) return false;
     if (packFilter !== 'ALL' && String(q.pack_id) !== String(packFilter)) return false;
     if (classeFilter !== 'ALL' && String(q.classe) !== String(classeFilter)) return false;
+    if (typeFilter !== 'ALL' && normalizeQuestionTypeCode(q.type) !== typeFilter) return false;
+    if (themaFilter !== 'ALL' && normalizeThematique(q.thematique) !== themaFilter) return false;
+    if (sujetFilter !== 'ALL' && String(q.sujet) !== String(sujetFilter)) return false;
     if (cibleFilter !== 'ALL' && String(q.cible) !== String(cibleFilter)) return false;
     if (statusFilter === 'UNANSWERED' && isQuestionAnswered(q)) return false;
     if (statusFilter === 'ANSWERED' && !isQuestionAnswered(q)) return false;
@@ -5374,17 +5398,24 @@ function applyQStatFilter(filterKind, filterVal, extraVal = '') {
   // Réinitialiser d'abord les filtres pour cibler proprement le regroupement choisi
   const setVal = (id, val) => {
     const el = document.getElementById(id);
-    if (el && Array.from(el.options).some(o => String(o.value) === String(val))) {
+    if (!el) return;
+    if (el.options) {
+      if (Array.from(el.options).some(o => String(o.value) === String(val))) {
+        el.value = String(val);
+      }
+    } else {
       el.value = String(val);
     }
   };
-  ['qFilterThematique', 'qFilterSujet', 'qFilterPack', 'qFilterClasse', 'qFilterCible', 'qFilterStatus', 'qFilterHierarchie'].forEach(id => setVal(id, 'ALL'));
+  ['qFilterPack', 'qFilterClasse', 'qFilterType', 'qFilterThematique', 'qFilterSujet', 'qFilterCible', 'qFilterStatus', 'qFilterHierarchie'].forEach(id => setVal(id, 'ALL'));
   updateQuestionnaireSujetsDropdown();
 
   if (filterKind === 'pack') {
     setVal('qFilterPack', filterVal);
   } else if (filterKind === 'classe') {
     setVal('qFilterClasse', filterVal);
+  } else if (filterKind === 'type') {
+    setVal('qFilterType', filterVal);
   } else if (filterKind === 'thematique') {
     setVal('qFilterThematique', filterVal);
     updateQuestionnaireSujetsDropdown();
@@ -11605,18 +11636,20 @@ function buildClioSteps(mode) {
 
   if (mode === 'questionnaire') {
     const eligible = getActiveProfileEligibleQuestions();
-    const themaFilter = document.getElementById('qFilterThematique')?.value || 'ALL';
-    const sujetFilter = document.getElementById('qFilterSujet')?.value || 'ALL';
     const packFilter = document.getElementById('qFilterPack')?.value || 'ALL';
     const classeFilter = document.getElementById('qFilterClasse')?.value || 'ALL';
+    const typeFilter = document.getElementById('qFilterType')?.value || 'ALL';
+    const themaFilter = document.getElementById('qFilterThematique')?.value || 'ALL';
+    const sujetFilter = document.getElementById('qFilterSujet')?.value || 'ALL';
     const cibleFilter = document.getElementById('qFilterCible')?.value || 'ALL';
     const hierarchieFilter = document.getElementById('qFilterHierarchie')?.value || 'ALL';
 
     const filtered = eligible.filter(q => {
-      if (themaFilter !== 'ALL' && normalizeThematique(q.thematique) !== themaFilter) return false;
-      if (sujetFilter !== 'ALL' && String(q.sujet) !== String(sujetFilter)) return false;
       if (packFilter !== 'ALL' && String(q.pack_id) !== String(packFilter)) return false;
       if (classeFilter !== 'ALL' && String(q.classe) !== String(classeFilter)) return false;
+      if (typeFilter !== 'ALL' && normalizeQuestionTypeCode(q.type) !== typeFilter) return false;
+      if (themaFilter !== 'ALL' && normalizeThematique(q.thematique) !== themaFilter) return false;
+      if (sujetFilter !== 'ALL' && String(q.sujet) !== String(sujetFilter)) return false;
       if (cibleFilter !== 'ALL' && String(q.cible) !== String(cibleFilter)) return false;
       if (hierarchieFilter === 'MAIN') {
         if (q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8) return false;
