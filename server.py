@@ -1517,23 +1517,54 @@ def init_db():
                 ]
             ),
             (
-                "Desserts, Pâtisseries & Douceurs",
+                "Desserts",
                 [
-                    "Chocolat noir",
-                    "Chocolat au lait",
-                    "Chocolat blanc",
-                    "Tarte aux fruits",
                     "Tiramisu",
                     "Crème brûlée",
                     "Mousse au chocolat",
                     "Île flottante",
-                    "Éclairs / Paris-Brest",
-                    "Mille-feuille",
-                    "Macarons",
+                    "Panna cotta",
+                    "Crème caramel / Flan",
+                    "Riz au lait",
+                    "Compotes de fruits",
+                    "Salade de fruits",
                     "Crêpes / Gaufres",
                     "Glaces & Sorbets",
+                    "Profiteroles"
+                ]
+            ),
+            (
+                "Pâtisseries",
+                [
+                    "Tarte aux fruits (fraises, pommes, citron...)",
+                    "Tarte au chocolat",
+                    "Éclairs / Religieuses",
+                    "Paris-Brest",
+                    "Mille-feuille",
+                    "Opéra / Forêt-Noire",
+                    "Saint-Honoré",
+                    "Macarons",
+                    "Financiers / Madeleines",
+                    "Canelés",
+                    "Fondant / Moelleux au chocolat",
+                    "Cheesecake"
+                ]
+            ),
+            (
+                "Douceurs",
+                [
+                    "Chocolat noir",
+                    "Chocolat au lait",
+                    "Chocolat blanc",
+                    "Pralines / Truffes au chocolat",
                     "Miel",
-                    "Confitures"
+                    "Confitures",
+                    "Pâte à tartiner",
+                    "Caramel / Caramels",
+                    "Nougat / Calissons",
+                    "Bonbons gélifiés / acidulés",
+                    "Réglisse",
+                    "Pâtes de fruits"
                 ]
             ),
             (
@@ -1708,6 +1739,99 @@ def init_db():
             """, [(nom, parent_id) for nom in attached_items])
 
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_alimentation_g_v2_split')")
+        conn.commit()
+
+    # Séparation Desserts / Pâtisseries / Douceurs
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_alimentation_g_v3_desserts'")
+    if not c.fetchone():
+        c.execute(
+            "SELECT id FROM questions WHERE LOWER(TRIM(texte)) = LOWER(TRIM(?)) AND UPPER(type) = 'G'",
+            ("Desserts, Pâtisseries & Douceurs",)
+        )
+        for opid_row in c.fetchall():
+            opid = opid_row["id"]
+            c.execute("DELETE FROM questions WHERE n_quest_lie = ? AND id != ?", (opid, opid))
+            c.execute("DELETE FROM questions WHERE id = ?", (opid,))
+
+        dessert_split_groups = [
+            (
+                "Desserts",
+                [
+                    "Tiramisu",
+                    "Crème brûlée",
+                    "Mousse au chocolat",
+                    "Île flottante",
+                    "Panna cotta",
+                    "Crème caramel / Flan",
+                    "Riz au lait",
+                    "Compotes de fruits",
+                    "Salade de fruits",
+                    "Crêpes / Gaufres",
+                    "Glaces & Sorbets",
+                    "Profiteroles"
+                ]
+            ),
+            (
+                "Pâtisseries",
+                [
+                    "Tarte aux fruits (fraises, pommes, citron...)",
+                    "Tarte au chocolat",
+                    "Éclairs / Religieuses",
+                    "Paris-Brest",
+                    "Mille-feuille",
+                    "Opéra / Forêt-Noire",
+                    "Saint-Honoré",
+                    "Macarons",
+                    "Financiers / Madeleines",
+                    "Canelés",
+                    "Fondant / Moelleux au chocolat",
+                    "Cheesecake"
+                ]
+            ),
+            (
+                "Douceurs",
+                [
+                    "Chocolat noir",
+                    "Chocolat au lait",
+                    "Chocolat blanc",
+                    "Pralines / Truffes au chocolat",
+                    "Miel",
+                    "Confitures",
+                    "Pâte à tartiner",
+                    "Caramel / Caramels",
+                    "Nougat / Calissons",
+                    "Bonbons gélifiés / acidulés",
+                    "Réglisse",
+                    "Pâtes de fruits"
+                ]
+            )
+        ]
+
+        for main_title, attached_items in dessert_split_groups:
+            c.execute("""
+                SELECT id FROM questions
+                WHERE LOWER(TRIM(texte)) = LOWER(TRIM(?)) AND UPPER(type) = 'G'
+                LIMIT 1
+            """, (main_title,))
+            if c.fetchone():
+                continue
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (1, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', 0)
+            """, (main_title,))
+            parent_id = c.lastrowid
+            c.executemany("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (2, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
+            """, [(nom, parent_id) for nom in attached_items])
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_alimentation_g_v3_desserts')")
         conn.commit()
 
     init_user_actions_history_table(conn, c)
