@@ -5207,8 +5207,8 @@ function renderQuestionsDeck() {
 
     return `
       <div class="question-card ${isSub ? 'is-subquestion' : ''}" id="qcard-${q.id}">
-        <div class="q-card-header">
-          <div class="q-badge-group">
+        <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
+          <div class="q-badge-group" style="flex: 1 1 320px;">
             <span class="badge-tag">#${q.id} &bull; ${escapeHtml(q.thematique || '')} &bull; ${escapeHtml(q.sujet || '')}</span>
             <span class="badge-tag badge-pack">🎮 ${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}</span>
             <span class="badge-tag classe">${classeLabels[q.classe] || 'Classe ' + q.classe}</span>
@@ -7880,8 +7880,8 @@ function renderBankDeck() {
 
       deckHtml += `
         <div class="question-card" id="bank-qcard-${mainQ.id}">
-          <div class="q-card-header">
-            <div class="q-badge-group">
+          <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
+            <div class="q-badge-group" style="flex: 1 1 360px;">
               <span class="badge-tag">#${mainQ.id} &bull; ${escapeHtml(mainQ.thematique || '')} &bull; ${escapeHtml(mainQ.sujet || '')}</span>
               <span class="badge-tag badge-pack">🎮 ${escapeHtml(mainQ.pack_nom || ('Jeu ' + (mainQ.pack_id || 1)))}</span>
               <span class="badge-tag classe">${classeLabels[mainQ.classe] || `Classe ${mainQ.classe}`}</span>
@@ -9322,7 +9322,7 @@ function renderPendingQuestionsTable() {
     if (filterThema !== 'ALL' && normalizeThematique(q.thematique) !== filterThema) return false;
     if (filterSujet !== 'ALL' && String(q.sujet) !== String(filterSujet)) return false;
     if (filterClasse !== 'ALL' && String(q.classe) !== String(filterClasse)) return false;
-    if (filterType !== 'ALL' && String(q.type).toUpperCase() !== String(filterType).toUpperCase()) return false;
+    if (filterType !== 'ALL' && normalizeQuestionTypeCode(q.type) !== normalizeQuestionTypeCode(filterType)) return false;
     if (filterCible !== 'ALL' && String(q.cible) !== String(filterCible)) return false;
     if (searchTerm) {
       const matchText = (q.texte || '').toLowerCase().includes(searchTerm);
@@ -9368,49 +9368,118 @@ function renderPendingQuestionsTable() {
     9: '9 - Amorales / Interdits'
   };
 
+  const buildPendingBadges = (q, extraBadgeHtml = '') => {
+    const isMulti = (q.type === 'M' || q.type === 'MULTI');
+    const typeBadgeHtml = isMulti
+      ? '<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (V-A-D-P)</span>'
+      : (q.type === 'P'
+          ? '<span class="badge-tag type" style="background:rgba(59,130,246,0.18); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">Sur Moi (P)</span>'
+          : (q.type === 'T'
+              ? '<span class="badge-tag type" style="background:rgba(236,72,153,0.18); color:#f472b6; border:1px solid rgba(236,72,153,0.35);">Sur l\'Autre (T)</span>'
+              : '<span class="badge-tag type">Goût (G)</span>'));
+
+    const cibleBadgeHtml = q.cible === 0
+      ? '<span class="badge-tag" style="background:rgba(148,163,184,0.15); color:#cbd5e1;">Mixte (0)</span>'
+      : (q.cible === 1
+          ? '<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">Homme (1)</span>'
+          : '<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;">Femme (2)</span>');
+
+    const sujetLabel = (q.n_sujet !== undefined && q.n_sujet !== null && q.n_sujet > 0)
+      ? `#${q.n_sujet} &bull; ${escapeHtml(q.sujet || '')}`
+      : escapeHtml(q.sujet || '');
+
+    return `
+      <span class="badge-tag">#${q.id} &bull; ${escapeHtml(q.thematique || '')} &bull; ${sujetLabel}</span>
+      <span class="badge-tag badge-pack">🎮 ${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}</span>
+      <span class="badge-tag classe">${classeLabels[q.classe] || 'Classe ' + q.classe}</span>
+      ${typeBadgeHtml}
+      ${cibleBadgeHtml}
+      ${extraBadgeHtml}
+      <span class="badge-soft" style="background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); font-size: 11px; padding: 3px 8px; font-weight: 600;">
+        ⏳ En attente
+      </span>
+    `;
+  };
+
+  const renderPendingSubCard = (sq) => {
+    const parentObj = (state.pendingQuestions || []).find(p => p.id === sq.n_quest_lie)
+      || (state.questions || []).find(p => p.id === sq.n_quest_lie);
+    const rawParentTxt = (parentObj && parentObj.texte) || sq.parent_texte || '';
+    const shortParent = rawParentTxt.length > 42 ? `${rawParentTxt.slice(0, 42)}…` : rawParentTxt;
+    const attachedBadgeHtml = sq.n_quest_lie && sq.n_quest_lie !== sq.id
+      ? `<span class="badge-tag subquestion-tag" title="Question attachée à #${sq.n_quest_lie} : ${escapeHtml(rawParentTxt)}">↳ Attachée à #${sq.n_quest_lie}${shortParent ? ' • ' + escapeHtml(shortParent) : ''}</span>`
+      : '';
+
+    return `
+      <div class="question-card is-subquestion" id="pending-qcard-${sq.id}">
+        <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
+          <div class="q-badge-group" style="flex: 1 1 320px;">
+            ${buildPendingBadges(sq, attachedBadgeHtml)}
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0;">
+            <select id="select-pack-${sq.id}" class="custom-select" style="width: auto; min-width: 78px; max-width: 100px; padding: 4px 8px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,0.06);" title="Choisir le Jeu auquel affecter la question">
+              <option value="1" ${sq.pack_id === 1 ? 'selected' : ''}>Jeu 1</option>
+              <option value="2" ${sq.pack_id === 2 ? 'selected' : ''}>Jeu 2</option>
+              <option value="3" ${sq.pack_id === 3 ? 'selected' : ''}>Jeu 3</option>
+            </select>
+            <button class="btn btn-sm" onclick="validatePendingQuestion(${sq.id}, false)" style="background: #10b981; color: #fff; border: none; padding: 4px 10px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;" title="Valider cette question dans le jeu sélectionné">
+              ✅ Valider
+            </button>
+            <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${sq.id})" style="padding: 4px 8px; font-size: 11.5px; border-radius: 6px;" title="Modifier le libellé, le sujet ou la cible avant validation">
+              ✏️ Modifier
+            </button>
+            <button class="btn btn-sm btn-outline" onclick="deletePendingQuestion(${sq.id})" style="background: rgba(239,68,68,0.12); color: #f87171; border-color: rgba(239,68,68,0.3); padding: 4px 8px; font-size: 11.5px; cursor: pointer; border-radius: 6px;" title="Supprimer définitivement cette proposition">
+              🗑️ Supprimer
+            </button>
+          </div>
+        </div>
+        <div class="q-text" style="font-size: 15px; margin-bottom: 6px;">
+          <span class="subquestion-indicator">↳</span> ${escapeHtml(sq.texte || '')}
+        </div>
+      </div>
+    `;
+  };
+
   if (deck) {
-    deck.innerHTML = filtered.map(q => {
-      const isMulti = (q.type === 'M' || q.type === 'MULTI');
-      const typeBadgeHtml = isMulti
-        ? '<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (V-A-D-P)</span>'
-        : (q.type === 'P'
-            ? '<span class="badge-tag type" style="background:rgba(59,130,246,0.18); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">Sur Moi (P)</span>'
-            : (q.type === 'T'
-                ? '<span class="badge-tag type" style="background:rgba(236,72,153,0.18); color:#f472b6; border:1px solid rgba(236,72,153,0.35);">Sur l\'Autre (T)</span>'
-                : '<span class="badge-tag type">Goût (G)</span>'));
+    const mainPending = filtered.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || Number(q.classe) === 8);
+    const subPending = filtered.filter(q => q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && Number(q.classe) !== 8);
+    const renderedSubIds = new Set();
+    let html = '';
 
-      const cibleBadgeHtml = q.cible === 0 
-        ? '<span class="badge-tag" style="background:rgba(148,163,184,0.15); color:#cbd5e1;">Mixte (0)</span>'
-        : (q.cible === 1 
-            ? '<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">Homme (1)</span>'
-            : '<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;">Femme (2)</span>');
+    mainPending.forEach(q => {
+      const attachedSubs = subPending.filter(sq => sq.n_quest_lie === q.id);
+      attachedSubs.forEach(sq => renderedSubIds.add(sq.id));
+      const hasSubs = attachedSubs.length > 0;
+      const parentCountBadge = hasSubs
+        ? `<span class="badge-tag parent-tag" title="Question principale regroupant ${attachedSubs.length} question(s) attachée(s)">📂 Question principale (${attachedSubs.length})</span>`
+        : '';
 
-      const sujetLabel = (q.n_sujet !== undefined && q.n_sujet !== null && q.n_sujet > 0)
-        ? `#${q.n_sujet} &bull; ${escapeHtml(q.sujet || '')}`
-        : escapeHtml(q.sujet || '');
-
-      return `
+      html += `
         <div class="question-card" id="pending-qcard-${q.id}">
-          <div class="q-card-header">
-            <div class="q-badge-group">
-              <span class="badge-tag">#${q.id} &bull; ${escapeHtml(q.thematique || '')} &bull; ${sujetLabel}</span>
-              <span class="badge-tag badge-pack">🎮 ${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}</span>
-              <span class="badge-tag classe">${classeLabels[q.classe] || 'Classe ' + q.classe}</span>
-              ${typeBadgeHtml}
-              ${cibleBadgeHtml}
-              <span class="badge-soft" style="background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); font-size: 11px; padding: 3px 8px; font-weight: 600;">
-                ⏳ En attente
-              </span>
+          <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
+            <div class="q-badge-group" style="flex: 1 1 360px;">
+              ${buildPendingBadges(q, parentCountBadge)}
             </div>
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <select id="select-pack-${q.id}" class="custom-select" style="padding: 5px 8px; font-size: 11.5px; font-weight: 600; min-width: 80px; background: rgba(255,255,255,0.06);" title="Choisir le Jeu auquel affecter la question">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0;">
+              ${hasSubs ? `
+                <button class="btn btn-sm btn-outline btn-toggle-subs" onclick="togglePendingSubquestions(${q.id})" id="btn-toggle-pending-subs-${q.id}" title="Afficher ou masquer les questions attachées" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); font-size: 12px; font-weight: 600; padding: 5px 10px; display: inline-flex; align-items: center; gap: 5px;">
+                  <span style="font-weight:bold; font-size:14px;">▼</span> Questions attachées (${attachedSubs.length})
+                </button>
+              ` : ''}
+              <select id="select-pack-${q.id}" class="custom-select" style="width: auto; min-width: 82px; max-width: 104px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,0.06);" title="Choisir le Jeu auquel affecter la question">
                 <option value="1" ${q.pack_id === 1 ? 'selected' : ''}>Jeu 1</option>
                 <option value="2" ${q.pack_id === 2 ? 'selected' : ''}>Jeu 2</option>
                 <option value="3" ${q.pack_id === 3 ? 'selected' : ''}>Jeu 3</option>
               </select>
-              <button class="btn btn-sm" onclick="validatePendingQuestion(${q.id})" style="background: #10b981; color: #fff; border: none; padding: 5px 12px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="Valider dans le jeu sélectionné">
-                ✅ Valider
-              </button>
+              ${hasSubs ? `
+                <button class="btn btn-sm" onclick="validatePendingQuestion(${q.id}, true)" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; padding: 5px 12px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="Valider cette question principale et ses ${attachedSubs.length} questions attachées dans le jeu sélectionné">
+                  ✅ Valider le groupe (${attachedSubs.length + 1})
+                </button>
+              ` : `
+                <button class="btn btn-sm" onclick="validatePendingQuestion(${q.id}, false)" style="background: #10b981; color: #fff; border: none; padding: 5px 12px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="Valider dans le jeu sélectionné">
+                  ✅ Valider
+                </button>
+              `}
               <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${q.id})" style="padding: 5px 9px; font-size: 12px; border-radius: 6px;" title="Modifier le libellé, le sujet ou la cible avant validation">
                 ✏️ Modifier
               </button>
@@ -9422,22 +9491,72 @@ function renderPendingQuestionsTable() {
           <div class="q-text">${escapeHtml(q.texte || '')}</div>
         </div>
       `;
-    }).join('');
+
+      if (hasSubs) {
+        html += `
+          <div class="q-attached-subquestions-wrap bank-attached-subs" id="pending-attached-subs-${q.id}" data-count="${attachedSubs.length}" style="display: block;">
+            <div class="q-attached-header">
+              <div class="q-attached-title">
+                <span style="font-size:14px;">📎</span>
+                <strong>${attachedSubs.length} question${attachedSubs.length > 1 ? 's' : ''} attachée${attachedSubs.length > 1 ? 's' : ''}</strong>
+                <span style="opacity:0.75; font-size:11px;">(rattachée${attachedSubs.length > 1 ? 's' : ''} à la question #${q.id})</span>
+              </div>
+            </div>
+            <div class="q-attached-list">
+              ${attachedSubs.map(sq => renderPendingSubCard(sq)).join('')}
+            </div>
+          </div>
+        `;
+      }
+    });
+
+    const orphanSubs = subPending.filter(sq => !renderedSubIds.has(sq.id));
+    if (orphanSubs.length > 0) {
+      html += orphanSubs.map(sq => renderPendingSubCard(sq)).join('');
+    }
+
+    deck.innerHTML = html;
   }
 }
 
-async function validatePendingQuestion(qid) {
+function togglePendingSubquestions(mainQId) {
+  const wrap = document.getElementById(`pending-attached-subs-${mainQId}`);
+  const btn = document.getElementById(`btn-toggle-pending-subs-${mainQId}`);
+  if (!wrap) return;
+  const count = wrap.getAttribute('data-count') || '';
+  const isHidden = (wrap.style.display === 'none');
+  if (isHidden) {
+    wrap.style.display = 'block';
+    if (btn) {
+      btn.innerHTML = `<span style="font-weight:bold; font-size:14px;">▼</span> Masquer questions attachées (${count})`;
+      btn.style.background = 'rgba(56,189,248,0.15)';
+    }
+  } else {
+    wrap.style.display = 'none';
+    if (btn) {
+      btn.innerHTML = `<span style="font-weight:bold; font-size:14px;">+</span> Voir questions attachées (${count})`;
+      btn.style.background = 'transparent';
+    }
+  }
+}
+window.togglePendingSubquestions = togglePendingSubquestions;
+
+async function validatePendingQuestion(qid, includeAttached = false) {
   const packSelect = document.getElementById(`select-pack-${qid}`);
   const packId = packSelect ? parseInt(packSelect.value, 10) : 3;
   try {
     const res = await fetch(`${API_BASE}/api/admin/questions/${qid}/validate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pack_id: packId })
+      body: JSON.stringify({ pack_id: packId, include_attached: !!includeAttached })
     });
     if (!res.ok) throw new Error('Erreur lors de la validation de la question');
     const data = await res.json();
-    showToast(`✅ Question #${qid} validée et affectée au Jeu ${packId} !`);
+    const totalCount = data.count || 1;
+    showToast(totalCount > 1
+      ? `✅ Question #${qid} et ses ${totalCount - 1} questions attachées validées dans le Jeu ${packId} !`
+      : `✅ Question #${qid} validée et affectée au Jeu ${packId} !`
+    );
     await loadPendingQuestions();
     await loadQuestions();
   } catch (err) {

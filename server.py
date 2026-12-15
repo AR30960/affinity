@@ -1009,6 +1009,73 @@ def init_db():
             VALUES (?, ?, ?, ?, ?, ?, ?)
         ''', seed_questions)
 
+    # Table de suivi des migrations de données idempotentes
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS app_migrations (
+            name TEXT PRIMARY KEY,
+            applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+
+    # Proposition en Espace d'Arbitrage : "Légumes" (type G) + 25 légumes courants rattachés
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_legumes_g_v1'")
+    if not c.fetchone():
+        c.execute("""
+            SELECT id FROM questions
+            WHERE LOWER(TRIM(texte)) = 'légumes' AND UPPER(type) = 'G'
+            LIMIT 1
+        """)
+        existing_legumes = c.fetchone()
+        if existing_legumes:
+            parent_legumes_id = existing_legumes["id"]
+        else:
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (3, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', 'Légumes', 2, 3, 'pending_review', 0)
+            """)
+            parent_legumes_id = c.lastrowid
+
+            legumes_attaches = [
+                "Tomates",
+                "Carottes",
+                "Pommes de terre",
+                "Oignons",
+                "Ail",
+                "Échalotes",
+                "Courgettes",
+                "Aubergines",
+                "Poivrons",
+                "Concombres",
+                "Salades (laitue, mâche, roquette...)",
+                "Haricots verts",
+                "Petits pois",
+                "Épinards",
+                "Brocolis",
+                "Choux-fleurs",
+                "Choux (blanc, rouge, de Bruxelles...)",
+                "Poireaux",
+                "Navets",
+                "Radis",
+                "Artichauts",
+                "Asperges",
+                "Courges (potiron, butternut...)",
+                "Avocats",
+                "Betteraves"
+            ]
+            c.executemany("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (3, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
+            """, [(nom, parent_legumes_id) for nom in legumes_attaches])
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_legumes_g_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
@@ -4060,11 +4127,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             conn.close()
             return self._send_json({"success": True, "id": qid, "message": "Question créée avec succès."}, 201)
 
-        # Validation d'une question en attente (avec choix optionnel du jeu / pack)
+        # Validation d'une question en attente (avec choix optionnel du jeu / pack et des questions attachées)
         elif path.startswith("/api/admin/questions/") and path.endswith("/validate"):
             parts = path.split("/")
             qid = int(parts[4])
             pack_id = data.get("pack_id")
+            include_attached = bool(data.get("include_attached", False))
             if pack_id is not None:
                 c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE id = ?", (int(pack_id), qid))
             else:
@@ -4072,9 +4140,36 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if c.rowcount == 0:
                 conn.close()
                 return self._send_json({"error": "Question introuvable."}, 404)
+
+            attached_count = 0
+            if include_attached:
+                if pack_id is not None:
+                    c.execute(
+                        "UPDATE questions SET status = 'validated', pack_id = ? WHERE n_quest_lie = ? AND id != ? AND status IN ('pending', 'pending_review')",
+                        (int(pack_id), qid, qid)
+                    )
+                else:
+                    c.execute(
+                        "UPDATE questions SET status = 'validated' WHERE n_quest_lie = ? AND id != ? AND status IN ('pending', 'pending_review')",
+                        (qid, qid)
+                    )
+                attached_count = c.rowcount
+            elif pack_id is not None:
+                # Si la question validée est principale et avait déjà des questions attachées validées, garder le pack cohérent
+                c.execute(
+                    "UPDATE questions SET pack_id = ? WHERE n_quest_lie = ? AND id != ? AND status = 'validated'",
+                    (int(pack_id), qid, qid)
+                )
+
             conn.commit()
             conn.close()
-            return self._send_json({"success": True, "id": qid, "message": f"Question #{qid} validée et activée avec succès !"})
+            total_val = 1 + attached_count
+            msg = (
+                f"Question #{qid} et ses {attached_count} question(s) attachée(s) validées avec succès !"
+                if attached_count > 0
+                else f"Question #{qid} validée et activée avec succès !"
+            )
+            return self._send_json({"success": True, "id": qid, "count": total_val, "message": msg})
 
         # Validation par lot de questions en attente (avec choix optionnel du jeu / pack)
         elif path == "/api/admin/questions/validate-batch":
@@ -4085,10 +4180,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if pack_id is not None:
                 pack_val = int(pack_id)
                 if action == "all":
-                    c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE status = 'pending_review'", (pack_val,))
+                    c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE status IN ('pending', 'pending_review')", (pack_val,))
                 elif action.startswith("classe_"):
                     cl = int(action.split("_")[1])
-                    c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE status = 'pending_review' AND classe = ?", (pack_val, cl))
+                    c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE status IN ('pending', 'pending_review') AND classe = ?", (pack_val, cl))
                 elif ids_list:
                     placeholders = ",".join("?" for _ in ids_list)
                     c.execute(f"UPDATE questions SET status = 'validated', pack_id = ? WHERE id IN ({placeholders})", (pack_val,) + tuple(ids_list))
@@ -4097,10 +4192,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     return self._send_json({"error": "Action ou liste d'identifiants requise."}, 400)
             else:
                 if action == "all":
-                    c.execute("UPDATE questions SET status = 'validated' WHERE status = 'pending_review'")
+                    c.execute("UPDATE questions SET status = 'validated' WHERE status IN ('pending', 'pending_review')")
                 elif action.startswith("classe_"):
                     cl = int(action.split("_")[1])
-                    c.execute("UPDATE questions SET status = 'validated' WHERE status = 'pending_review' AND classe = ?", (cl,))
+                    c.execute("UPDATE questions SET status = 'validated' WHERE status IN ('pending', 'pending_review') AND classe = ?", (cl,))
                 elif ids_list:
                     placeholders = ",".join("?" for _ in ids_list)
                     c.execute(f"UPDATE questions SET status = 'validated' WHERE id IN ({placeholders})", tuple(ids_list))
@@ -4750,6 +4845,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             qid = int(path.split("/")[3])
             conn = get_db()
             c = conn.cursor()
+            c.execute("UPDATE questions SET n_quest_lie = 0 WHERE n_quest_lie = ?", (qid,))
             c.execute("DELETE FROM questions WHERE id = ?", (qid,))
             c.execute("DELETE FROM answers WHERE question_id = ?", (qid,))
             c.execute("DELETE FROM identity_answers_self WHERE question_id = ?", (qid,))
