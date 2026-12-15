@@ -5059,14 +5059,13 @@ function renderQuestionsDeck() {
     9: '9 - Amorales / Interdits'
   };
 
-  // Échelles de réponse textuelle selon Affinity.docx
+  // Échelles de réponse textuelle
   const scalesG = [
-    { val: 1, label: 'Un peu' },
-    { val: 2, label: 'Moyennement' },
-    { val: 3, label: 'Beaucoup' },
-    { val: 4, label: 'Passionnément' },
-    { val: 5, label: 'À la folie' },
-    { val: 9, label: 'Pas du tout' }
+    { val: 1, label: 'J’aime' },
+    { val: 2, label: 'Je n’aime pas' },
+    { val: 3, label: 'Bof' },
+    { val: 4, label: 'Je déteste' },
+    { val: 5, label: 'Allergique' }
   ];
 
   const scalesVA = [
@@ -7375,6 +7374,11 @@ function filterQuestionsDetailView() {
   const formatAnswerText = (val, axis = '') => {
     if (val === undefined || val === null || val === 0) return `<span style="color:var(--text-dim); font-style:italic;">Non renseigné</span>`;
     const num = parseFloat(val);
+    if (String(axis).toUpperCase() === 'G') {
+      const decG = getAffinityScaleInfo('G', num);
+      const cls = num === 1 ? 'ans-high' : (num === 3 ? 'ans-med' : (num === 2 ? 'ans-low' : 'ans-9'));
+      return `<span class="ans-tag ${cls}">${num} : ${escapeHtml(decG.label)}</span>`;
+    }
     if (num === 9) return `<span class="ans-tag ans-9">9 : Pas du tout / Jamais</span>`;
     if (num >= 4) return `<span class="ans-tag ans-high">${num} : Très fort / Souvent</span>`;
     if (num >= 3) return `<span class="ans-tag ans-med">${num} : Modéré / Régulier</span>`;
@@ -7395,11 +7399,11 @@ function filterQuestionsDetailView() {
         <div class="q-answers-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
           <div class="q-ans-box" style="padding:8px 10px; background:rgba(255,255,255,0.03); border-radius:6px; font-size:12px;">
             <div style="font-weight:700; color:var(--accent-teal); margin-bottom:2px;">${p1Pseudo} :</div>
-            <div>${formatAnswerText(p1Val)}</div>
+            <div>${formatAnswerText(p1Val, 'G')}</div>
           </div>
           <div class="q-ans-box" style="padding:8px 10px; background:rgba(255,255,255,0.03); border-radius:6px; font-size:12px;">
             <div style="font-weight:700; color:var(--accent-cyan); margin-bottom:2px;">${p2Pseudo} :</div>
-            <div>${formatAnswerText(p2Val)}</div>
+            <div>${formatAnswerText(p2Val, 'G')}</div>
           </div>
         </div>
       `;
@@ -9863,14 +9867,13 @@ function getAffinityScaleInfo(axis, val) {
   // 3. Axe G (Goûts & Appétence) : Appréciation
   if (ax === 'G') {
     switch (v) {
-      case 1: return { label: 'Un peu', code: 1, isExclusion: false, meaning: 'Léger intérêt' };
-      case 2: return { label: 'Moyennement', code: 2, isExclusion: false, meaning: 'Intérêt modéré' };
-      case 3: return { label: 'Beaucoup', code: 3, isExclusion: false, meaning: 'Grand attrait personnel' };
-      case 4: return { label: 'Passionnément', code: 4, isExclusion: false, meaning: 'Véritable passion' };
-      case 5: return { label: 'À la folie', code: 5, isExclusion: false, meaning: 'Enthousiasme absolu' };
-      case 9: return { label: 'Pas du tout', code: 9, isExclusion: true, meaning: 'Code d\'aversion : Aucun goût pour ce sujet' };
+      case 1: return { label: 'J’aime', code: 1, isExclusion: false, meaning: 'Appréciation positive' };
+      case 2: return { label: 'Je n’aime pas', code: 2, isExclusion: false, meaning: 'Aversion modérée' };
+      case 3: return { label: 'Bof', code: 3, isExclusion: false, meaning: 'Avis neutre ou tiède' };
+      case 4: return { label: 'Je déteste', code: 4, isExclusion: true, meaning: 'Forte aversion' };
+      case 5: return { label: 'Allergique', code: 5, isExclusion: true, meaning: 'Contrainte allergique / exclusion' };
       case 0: return { label: 'Non renseigné', code: 0, isExclusion: false, meaning: 'Non renseigné' };
-      default: return { label: `Niveau ${v}`, code: v, isExclusion: false, meaning: `Évaluation de goût niveau ${v}` };
+      default: return { label: `Choix ${v}`, code: v, isExclusion: false, meaning: `Réponse goût ${v}` };
     }
   }
 
@@ -10876,12 +10879,11 @@ window.confirmExecuteUahPurge = confirmExecuteUahPurge;
 // ==========================================================================
 
 const CLIO_SCALES_G = [
-  { val: 1, label: 'Un peu' },
-  { val: 2, label: 'Moyennement' },
-  { val: 3, label: 'Beaucoup' },
-  { val: 4, label: 'Passionnément' },
-  { val: 5, label: 'À la folie' },
-  { val: 9, label: 'Pas du tout' }
+  { val: 1, label: 'J’aime' },
+  { val: 2, label: 'Je n’aime pas' },
+  { val: 3, label: 'Bof' },
+  { val: 4, label: 'Je déteste' },
+  { val: 5, label: 'Allergique' }
 ];
 
 const CLIO_SCALES_VA = [
@@ -11533,6 +11535,10 @@ function renderClioCurrentStep(shouldSpeak = true) {
   if (btnPrev) btnPrev.disabled = clioState.currentIndex <= 0;
   if (btnNext) btnNext.disabled = false;
   if (textRow) textRow.style.display = isReadingMode ? 'none' : 'flex';
+  if (textInp) {
+    const maxNumChoice = (step && Array.isArray(step.scales) && step.scales.length === 5) ? 5 : 6;
+    textInp.placeholder = `Répondre par chiffre (1 à ${maxNumChoice}) ou par texte...`;
+  }
 
   if (chipProg) chipProg.textContent = `${clioState.currentIndex + 1} / ${total}`;
 
@@ -12351,11 +12357,16 @@ function buildVoiceChoicesForCurrentStep() {
 
   if (step.kind === 'questionnaire' && Array.isArray(step.scales)) {
     const scalePhrases = step.scales.map(s => s.label.toLowerCase());
-    const extraPhrases = [
-      'très peu', 'un petit peu', 'pas beaucoup', 'un tout petit peu',
-      'ça me gêne', 'ça ne me gêne pas', 'ne me gêne pas', 'pour faire plaisir',
-      'j ai envie', 'envie', 'aucun', 'rien'
-    ];
+    const extraPhrases = step.axis === 'G'
+      ? [
+          'j aime', 'j aime bien', 'jaime', 'je n aime pas', 'j aime pas',
+          'bof', 'moyen', 'sans plus', 'je deteste', 'horreur', 'allergique', 'allergie'
+        ]
+      : [
+          'très peu', 'un petit peu', 'pas beaucoup', 'un tout petit peu',
+          'ça me gêne', 'ça ne me gêne pas', 'ne me gêne pas', 'pour faire plaisir',
+          'j ai envie', 'envie', 'aucun', 'rien'
+        ];
     return Array.from(new Set([...scalePhrases, ...extraPhrases, ...baseNums]));
   }
   if (step.kind === 'identity-self' && step.question && Array.isArray(step.question.options)) {
@@ -12688,14 +12699,23 @@ function clioNotifyNotUnderstood(rawTranscript) {
 }
 
 function matchClioScaleFromAlternatives(alternatives, scales) {
-  const synonymsByVal = {
-    1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
-    2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'regulierement', 'regulier', 'reguliere', 'pour faire plaisir', 'faire plaisir', 'plaisir', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
-    3: ['beaucoup', 'pas mal', 'souvent', 'ca ne me gene pas', 'ne me gene pas', 'ne gene pas', 'pas genant', 'gene pas', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
-    4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
-    5: ['a la folie', 'folie', 'follement', 'enormement', 'accro', 'accroc', 'a cro', 'a croc', 'tout le temps', 'toujours', 'obligatoire', 'oblige', 'indispensable', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
-    9: ['pas du tout', 'pas tout', 'du tout', 'aucun', 'rien', 'jamais', 'j aimais', 'jaimais', 'aucunement', 'impossible', 'hors de question', 'impensable', 'non', 'zero', '6', 'six', 'le six', 'la six', 'sixieme', 'neuf']
-  };
+  const isTypeGScale = Array.isArray(scales) && scales.some(s => s.val === 5 && /allergique/i.test(s.label || ''));
+  const synonymsByVal = isTypeGScale
+    ? {
+        1: ['j aime bien', 'j aime', 'jaime', 'aime bien', 'oui j aime', 'adore', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
+        2: ['je n aime pas', 'je naime pas', 'j aime pas', 'jaime pas', 'n aime pas', 'aime pas', 'pas aime', 'non', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
+        3: ['bof', 'boff', 'moyen', 'sans plus', 'mouais', 'neutre', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
+        4: ['je deteste', 'deteste', 'j ai horreur', 'horreur', 'pas du tout', 'impossible', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
+        5: ['je suis allergique', 'allergique', 'allergie', 'intolerant', 'intolerance', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme']
+      }
+    : {
+        1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
+        2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'regulierement', 'regulier', 'reguliere', 'pour faire plaisir', 'faire plaisir', 'plaisir', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
+        3: ['beaucoup', 'pas mal', 'souvent', 'ca ne me gene pas', 'ne me gene pas', 'ne gene pas', 'pas genant', 'gene pas', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
+        4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
+        5: ['a la folie', 'folie', 'follement', 'enormement', 'accro', 'accroc', 'a cro', 'a croc', 'tout le temps', 'toujours', 'obligatoire', 'oblige', 'indispensable', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
+        9: ['pas du tout', 'pas tout', 'du tout', 'aucun', 'rien', 'jamais', 'j aimais', 'jaimais', 'aucunement', 'impossible', 'hors de question', 'impensable', 'non', 'zero', '6', 'six', 'le six', 'la six', 'sixieme', 'neuf']
+      };
 
   // Construit les candidats (libellés officiels + synonymes correspondants) triés du plus long au plus court
   const candidates = [];

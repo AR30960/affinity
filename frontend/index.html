@@ -2277,12 +2277,11 @@
                 <h4>Type (G) Questions à réponse unique</h4>
                 <p class="text-dim-sm" style="margin-bottom: 8px;">Évaluation d'une préférence simple. Réponses possibles :</p>
                 <div class="apropos-chips">
-                  <span class="badge-tag">1-</span>
-                  <span class="badge-tag">2-</span>
-                  <span class="badge-tag">3-</span>
-                  <span class="badge-tag">4-</span>
-                  <span class="badge-tag">5-</span>
-                  <span class="badge-tag">9-</span>
+                  <span class="badge-tag">1- J’aime</span>
+                  <span class="badge-tag">2- Je n’aime pas</span>
+                  <span class="badge-tag">3- Bof</span>
+                  <span class="badge-tag">4- Je déteste</span>
+                  <span class="badge-tag">5- Allergique</span>
                 </div>
               </div>
 
@@ -2678,7 +2677,7 @@
             <label for="editQType">Type de question *</label>
             <select id="editQType" class="form-control" onchange="toggleConfigReponsesSection()">
               <option value="M">M - (V) Le Vécu (Passé), (A) Actuel (Présent), (D) Découverte ou Poursuite (Futur), (P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)</option>
-              <option value="G">G - Goûts unique (1 à 5, 9: Pas du tout)</option>
+              <option value="G">G - Goût unique (1: J’aime, 2: Je n’aime pas, 3: Bof, 4: Je déteste, 5: Allergique)</option>
               <option value="P">P - Précis (Identité : + sur moi)</option>
               <option value="T">T - Tolérance (Identité : + sur l'autre)</option>
             </select>
@@ -3730,15 +3729,13 @@
                 </div>
               </div>
               <div style="background: rgba(236, 72, 153, 0.06); border: 1px solid rgba(236, 72, 153, 0.2); border-radius: 6px; padding: 8px 10px;">
-                <strong style="color: #f472b6; display: block; margin-bottom: 4px;">🟡 Axe G (Goûts &amp; Appétence)</strong>
+                <strong style="color: #f472b6; display: block; margin-bottom: 4px;">🟡 Axe G (Goûts)</strong>
                 <div style="color: var(--text-bright); line-height: 1.5;">
-                  &bull; <strong>1</strong> = Un peu<br>
-                  &bull; <strong>2</strong> = Moyennement<br>
-                  &bull; <strong>3</strong> = Beaucoup<br>
-                  &bull; <strong>4</strong> = Passionnément<br>
-                  &bull; <strong>5</strong> = À la folie<br>
-                  &bull; <strong>6 à 8</strong> = Note d'évaluation 6 à 8 / 10<br>
-                  &bull; <strong style="color: #f87171;">9 = Pas du tout</strong> <em style="color:#94a3b8;">(Aversion)</em>
+                  &bull; <strong>1</strong> = J’aime<br>
+                  &bull; <strong>2</strong> = Je n’aime pas<br>
+                  &bull; <strong>3</strong> = Bof<br>
+                  &bull; <strong>4</strong> = Je déteste<br>
+                  &bull; <strong style="color: #f87171;">5 = Allergique</strong> <em style="color:#94a3b8;">(Contrainte)</em>
                 </div>
               </div>
             </div>
@@ -4066,6 +4063,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>

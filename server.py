@@ -1076,6 +1076,65 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_legumes_g_v1')")
         conn.commit()
 
+    # Proposition en Espace d'Arbitrage : "Fruits" (type G, Jeu 1) + 25 fruits courants rattachés
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_fruits_g_v1'")
+    if not c.fetchone():
+        c.execute("""
+            SELECT id FROM questions
+            WHERE LOWER(TRIM(texte)) = 'fruits' AND UPPER(type) = 'G'
+            LIMIT 1
+        """)
+        existing_fruits = c.fetchone()
+        if existing_fruits:
+            parent_fruits_id = existing_fruits["id"]
+        else:
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (1, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', 'Fruits', 2, 3, 'pending_review', 0)
+            """)
+            parent_fruits_id = c.lastrowid
+
+            fruits_attaches = [
+                "Pommes",
+                "Poires",
+                "Bananes",
+                "Oranges",
+                "Clémentines / Mandarines",
+                "Citrons",
+                "Pamplemousses",
+                "Fraises",
+                "Framboises",
+                "Cerises",
+                "Myrtilles",
+                "Raisins",
+                "Pêches",
+                "Nectarines / Brugnons",
+                "Abricots",
+                "Prunes",
+                "Melons",
+                "Pastèques",
+                "Kiwis",
+                "Ananas",
+                "Mangues",
+                "Fruits de la passion",
+                "Figues",
+                "Grenades",
+                "Noix de coco"
+            ]
+            c.executemany("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (1, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
+            """, [(nom, parent_fruits_id) for nom in fruits_attaches])
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_fruits_g_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
@@ -1120,16 +1179,15 @@ def format_axis_answer_label(axis, val):
         return f"{lbl} ({v})" if v != 9 else "Impossible (code 9)"
     elif ax == "G":
         labels = {
-            1: "Un peu",
-            2: "Moyennement",
-            3: "Beaucoup",
-            4: "Passionnément",
-            5: "À la folie",
-            9: "Pas du tout",
+            1: "J’aime",
+            2: "Je n’aime pas",
+            3: "Bof",
+            4: "Je déteste",
+            5: "Allergique",
             0: "Non renseigné"
         }
-        lbl = labels.get(v, f"Note {v}/10")
-        return f"{lbl} ({v})" if v != 9 else "Pas du tout (code 9)"
+        lbl = labels.get(v, f"Choix {v}")
+        return f"{lbl} ({v})" if v != 0 else "Non renseigné"
     return f"{v}"
 
 def init_user_actions_history_table(conn, c):
@@ -1682,6 +1740,18 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         sim = max(0.0, 1.0 - (diff / 5.0))
         return sim
 
+    def compute_g_similarity(v1, v2):
+        # 0 = non répondu ; 1=J'aime, 2=Je n'aime pas, 3=Bof, 4=Je déteste, 5=Allergique
+        if v1 == 0 or v2 == 0:
+            return None
+        if v1 == v2:
+            return 1.0
+        # Position sémantique de -1.0 (rejet/allergie) à +1.0 (j'aime)
+        sem_pos = {1: 1.0, 3: 0.15, 2: -0.65, 4: -1.0, 5: -1.0}
+        if v1 in sem_pos and v2 in sem_pos:
+            return max(0.0, 1.0 - abs(sem_pos[v1] - sem_pos[v2]) / 2.0)
+        return compute_axis_similarity(v1, v2)
+
     for qid in common_questions:
         q = questions_meta[qid]
         th = q["thematique"]
@@ -1700,7 +1770,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         if q["type"] == "G":
             v1 = p1_answers.get((qid, "G"), 0)
             v2 = p2_answers.get((qid, "G"), 0)
-            sim = compute_axis_similarity(v1, v2)
+            sim = compute_g_similarity(v1, v2)
             if sim is not None:
                 q_sim_sum += sim
                 q_axes_evaluated += 1
