@@ -11622,6 +11622,12 @@ function buildClioSteps(mode) {
           { axis: 'P', scales: CLIO_SCALES_DP }
         ];
         axes.forEach(ax => {
+          const curVal = state.answersMap[`${q.id}_${ax.axis}`] || 0;
+          if (clioState.unansweredOnly && curVal) return;
+          steps.push({
+            kind: 'questionnaire',
+            question: q,
+            axis: ax.axis,
             scales: ax.scales
           });
         });
