@@ -1287,6 +1287,292 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_fruits_g_v1')")
         conn.commit()
 
+    # Propositions en Espace d'Arbitrage : Viandes, Poisson, Crustacés, Coquillages, Fromages et autres aliments (Type G, Classe 1)
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_alimentation_g_v1'")
+    if not c.fetchone():
+        alimentation_groups = [
+            (
+                "Viandes rouges & Gibier",
+                [
+                    "Bœuf (steaks, entrecôte, bavette...)",
+                    "Veau (escalope, blanquette, rôti...)",
+                    "Agneau (gigot, côtelettes, souris...)",
+                    "Mouton",
+                    "Porc (côtes, filet mignon, rôti...)",
+                    "Cheval",
+                    "Lapin",
+                    "Chevreuil / Cerf",
+                    "Sanglier",
+                    "Lièvre / Faisan",
+                    "Tartare / Viande crue"
+                ]
+            ),
+            (
+                "Volailles",
+                [
+                    "Poulet",
+                    "Dinde",
+                    "Canard (magret, confit...)",
+                    "Pintade",
+                    "Caille",
+                    "Pigeon",
+                    "Oie",
+                    "Chapon"
+                ]
+            ),
+            (
+                "Charcuterie & Abats",
+                [
+                    "Jambon blanc",
+                    "Jambon cru / sec (Parme, Bayonne, Serrano...)",
+                    "Saucisson sec",
+                    "Pâtés & Terrines",
+                    "Rillettes",
+                    "Boudin noir / blanc",
+                    "Andouillette",
+                    "Foie gras",
+                    "Foie (veau, volaille...)",
+                    "Rognons / Ris de veau / Tripes",
+                    "Lardons / Bacon",
+                    "Merguez / Chipolatas"
+                ]
+            ),
+            (
+                "Poisson",
+                [
+                    "Saumon",
+                    "Thon",
+                    "Cabillaud / Morue",
+                    "Sole",
+                    "Bar (Loup)",
+                    "Dorade",
+                    "Truite",
+                    "Maquereau",
+                    "Sardine",
+                    "Anchois",
+                    "Hareng",
+                    "Lieu / Colin",
+                    "Lotte",
+                    "Turbot",
+                    "Raie",
+                    "Espadon",
+                    "Rouget",
+                    "Poisson pané",
+                    "Poisson fumé (saumon, truite, haddock...)",
+                    "Poisson cru (sushis, sashimis, ceviche...)"
+                ]
+            ),
+            (
+                "Crustacés",
+                [
+                    "Crevettes roses / grises",
+                    "Gambas",
+                    "Langoustines",
+                    "Homard",
+                    "Langouste",
+                    "Crabe / Tourteau",
+                    "Araignée de mer",
+                    "Écrevisses"
+                ]
+            ),
+            (
+                "Coquillages & Mollusques",
+                [
+                    "Huîtres",
+                    "Moules",
+                    "Coquilles Saint-Jacques",
+                    "Pétoncles",
+                    "Palourdes",
+                    "Bulots",
+                    "Bigorneaux",
+                    "Praires / Amandes de mer",
+                    "Couteaux",
+                    "Calamars / Encornets",
+                    "Poulpe",
+                    "Seiche"
+                ]
+            ),
+            (
+                "Fromages à pâte molle (croûte fleurie ou lavée)",
+                [
+                    "Camembert",
+                    "Brie",
+                    "Coulommiers",
+                    "Mont d’Or",
+                    "Époisses",
+                    "Maroilles",
+                    "Munster",
+                    "Livarot",
+                    "Pont-l’Évêque",
+                    "Chaource",
+                    "Neufchâtel"
+                ]
+            ),
+            (
+                "Fromages à pâte pressée (cuite ou non cuite)",
+                [
+                    "Comté",
+                    "Emmental / Gruyère",
+                    "Beaufort",
+                    "Abondance",
+                    "Cantal",
+                    "Saint-Nectaire",
+                    "Reblochon",
+                    "Raclette",
+                    "Tomme de Savoie",
+                    "Mimolette",
+                    "Gouda / Edam",
+                    "Cheddar",
+                    "Parmesan / Grana Padano",
+                    "Ossau-Iraty (brebis)"
+                ]
+            ),
+            (
+                "Fromages à pâte persillée (Bleus)",
+                [
+                    "Roquefort",
+                    "Bleu d’Auvergne",
+                    "Fourme d’Ambert",
+                    "Gorgonzola",
+                    "Bleu de Bresse",
+                    "Bleu des Causses",
+                    "Stilton"
+                ]
+            ),
+            (
+                "Fromages de chèvre & Fromages frais",
+                [
+                    "Crottin de Chavignol",
+                    "Sainte-Maure-de-Touraine",
+                    "Rocamadour",
+                    "Pélardon",
+                    "Bûche de chèvre",
+                    "Chèvre frais",
+                    "Mozzarella",
+                    "Burrata",
+                    "Ricotta",
+                    "Feta",
+                    "Mascarpone",
+                    "Fromage blanc / Faisselle"
+                ]
+            ),
+            (
+                "Féculents, Pâtes & Céréales",
+                [
+                    "Pâtes (spaghetti, penne, tagliatelles...)",
+                    "Riz (basmati, thaï, risotto...)",
+                    "Pain / Baguette",
+                    "Semoule / Couscous",
+                    "Quinoa",
+                    "Boulgour",
+                    "Lentilles",
+                    "Pois chiches",
+                    "Haricots secs (blancs, rouges)",
+                    "Polenta",
+                    "Gnocchis"
+                ]
+            ),
+            (
+                "Œufs & Produits laitiers",
+                [
+                    "Œufs au plat",
+                    "Œufs à la coque / mollets",
+                    "Œufs durs",
+                    "Œufs brouillés / Omelette",
+                    "Yaourts nature",
+                    "Yaourts aux fruits",
+                    "Crème fraîche",
+                    "Beurre doux",
+                    "Beurre demi-sel"
+                ]
+            ),
+            (
+                "Desserts, Pâtisseries & Douceurs",
+                [
+                    "Chocolat noir",
+                    "Chocolat au lait",
+                    "Chocolat blanc",
+                    "Tarte aux fruits",
+                    "Tiramisu",
+                    "Crème brûlée",
+                    "Mousse au chocolat",
+                    "Île flottante",
+                    "Éclairs / Paris-Brest",
+                    "Mille-feuille",
+                    "Macarons",
+                    "Crêpes / Gaufres",
+                    "Glaces & Sorbets",
+                    "Miel",
+                    "Confitures"
+                ]
+            ),
+            (
+                "Épices, Herbes & Condiments",
+                [
+                    "Piment / Plats très épicés",
+                    "Curry",
+                    "Poivre",
+                    "Moutarde",
+                    "Mayonnaise",
+                    "Ketchup",
+                    "Cornichons / Câpres",
+                    "Huile d’olive",
+                    "Vinaigre balsamique",
+                    "Coriandre fraîche",
+                    "Basilic",
+                    "Persil / Ciboulette",
+                    "Menthe",
+                    "Cannelle",
+                    "Gingembre"
+                ]
+            ),
+            (
+                "Cuisines du monde",
+                [
+                    "Cuisine française traditionnelle",
+                    "Cuisine italienne",
+                    "Cuisine espagnole",
+                    "Cuisine japonaise",
+                    "Cuisine chinoise",
+                    "Cuisine thaïlandaise",
+                    "Cuisine indienne",
+                    "Cuisine libanaise / méditerranéenne",
+                    "Cuisine maghrébine",
+                    "Cuisine mexicaine"
+                ]
+            )
+        ]
+
+        for main_title, attached_items in alimentation_groups:
+            c.execute("""
+                SELECT id FROM questions
+                WHERE LOWER(TRIM(texte)) = LOWER(TRIM(?)) AND UPPER(type) = 'G'
+                LIMIT 1
+            """, (main_title,))
+            existing_parent = c.fetchone()
+            if existing_parent:
+                continue
+
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (1, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', 0)
+            """, (main_title,))
+            parent_id = c.lastrowid
+
+            c.executemany("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (2, 0, 1, 'Goûts', 'Alimentation & Cuisine', 'G', ?, 2, 3, 'pending_review', ?)
+            """, [(nom, parent_id) for nom in attached_items])
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_alimentation_g_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
