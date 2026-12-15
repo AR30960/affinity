@@ -1834,6 +1834,192 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_alimentation_g_v3_desserts')")
         conn.commit()
 
+    # Propositions en Espace d'Arbitrage : Boissons sans alcool et Alcools par famille (Type G, Classe 1)
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_boissons_g_v1'")
+    if not c.fetchone():
+        boissons_groups = [
+            (
+                "Boissons chaudes",
+                [
+                    "Café expresso / allongé",
+                    "Cappuccino / Latte / Café au lait",
+                    "Café décaféiné",
+                    "Thé noir",
+                    "Thé vert",
+                    "Thé blanc / Oolong",
+                    "Infusions / Tisanes (verveine, camomille, menthe...)",
+                    "Rooibos",
+                    "Chocolat chaud",
+                    "Matcha",
+                    "Chicorée"
+                ]
+            ),
+            (
+                "Eaux & Boissons fraîches / Sodas",
+                [
+                    "Eau plate",
+                    "Eau gazeuse / pétillante",
+                    "Cola (Coca-Cola, Pepsi...)",
+                    "Limonade / Citronnade",
+                    "Tonic / Schweppes",
+                    "Thé glacé",
+                    "Sirops à l’eau (grenadine, menthe, citron...)",
+                    "Ginger beer / Ginger ale",
+                    "Boissons énergisantes",
+                    "Kombucha / Kéfir de fruits"
+                ]
+            ),
+            (
+                "Jus de fruits, Smoothies & Boissons lactées",
+                [
+                    "Jus d’orange",
+                    "Jus de pomme",
+                    "Jus d’ananas",
+                    "Jus de pamplemousse",
+                    "Jus de raisin",
+                    "Jus de tomate",
+                    "Nectar (mangue, abricot, poire...)",
+                    "Smoothies aux fruits",
+                    "Milkshakes",
+                    "Lait (vache)",
+                    "Boissons végétales (amande, avoine, soja, coco...)"
+                ]
+            ),
+            (
+                "Cocktails sans alcool (Mocktails)",
+                [
+                    "Virgin Mojito",
+                    "Virgin Piña Colada",
+                    "Virgin Spritz",
+                    "Shirley Temple",
+                    "Bora Bora",
+                    "Diabolo (menthe, grenadine, fraise...)"
+                ]
+            ),
+            (
+                "Vins",
+                [
+                    "Vin rouge léger / fruité (Pinot noir, Beaujolais...)",
+                    "Vin rouge corsé / tannique (Bordeaux, Syrah, Malbec...)",
+                    "Vin blanc sec (Chablis, Sancerre, Sauvignon...)",
+                    "Vin blanc moelleux / liquoreux (Sauternes, Monbazillac...)",
+                    "Vin rosé",
+                    "Champagne",
+                    "Crémant / Prosecco / Vins effervescents",
+                    "Vin chaud",
+                    "Sangria"
+                ]
+            ),
+            (
+                "Bières & Cidres",
+                [
+                    "Bière blonde",
+                    "Bière blanche",
+                    "Bière ambrée / rousse",
+                    "Bière brune / Stout",
+                    "Bière IPA / houblonnée",
+                    "Bière triple / d’abbaye",
+                    "Bière aromatisée / fruitée",
+                    "Bière sans alcool",
+                    "Cidre doux",
+                    "Cidre brut",
+                    "Poiré"
+                ]
+            ),
+            (
+                "Apéritifs & Anisés",
+                [
+                    "Pastis / Ricard / Anisés",
+                    "Kir / Kir royal",
+                    "Spritz (Aperol, Campari...)",
+                    "Martini / Vermouth (blanc, rouge)",
+                    "Porto",
+                    "Pineau des Charentes",
+                    "Floc de Gascogne",
+                    "Muscat / Vins doux naturels",
+                    "Suze / Gentiane"
+                ]
+            ),
+            (
+                "Spiritueux & Alcools forts",
+                [
+                    "Whisky (écossais, irlandais, japonais...)",
+                    "Bourbon",
+                    "Rhum blanc",
+                    "Rhum ambré / vieux",
+                    "Rhum arrangé",
+                    "Vodka",
+                    "Gin",
+                    "Tequila",
+                    "Mezcal",
+                    "Saké"
+                ]
+            ),
+            (
+                "Digestifs & Liqueurs",
+                [
+                    "Cognac",
+                    "Armagnac",
+                    "Calvados",
+                    "Eau-de-vie de fruits (poire, mirabelle, kirsch...)",
+                    "Grappa",
+                    "Limoncello",
+                    "Amaretto",
+                    "Get 27 / Get 31 (crème de menthe)",
+                    "Baileys / Crèmes de whisky",
+                    "Cointreau / Grand Marnier",
+                    "Chartreuse / Génépi",
+                    "Crème de cassis / mûre / pêche"
+                ]
+            ),
+            (
+                "Cocktails alcoolisés",
+                [
+                    "Mojito",
+                    "Ti’ Punch",
+                    "Caïpirinha",
+                    "Piña Colada",
+                    "Margarita",
+                    "Daiquiri",
+                    "Cosmopolitan",
+                    "Gin Tonic",
+                    "Moscow Mule",
+                    "Negroni",
+                    "Old Fashioned",
+                    "Bloody Mary",
+                    "Espresso Martini",
+                    "Cuba Libre"
+                ]
+            )
+        ]
+
+        for main_title, attached_items in boissons_groups:
+            c.execute("""
+                SELECT id FROM questions
+                WHERE LOWER(TRIM(texte)) = LOWER(TRIM(?)) AND UPPER(type) = 'G'
+                LIMIT 1
+            """, (main_title,))
+            if c.fetchone():
+                continue
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (1, 0, 1, 'Goûts', 'Boissons & Alcools', 'G', ?, 2, 2, 'pending_review', 0)
+            """, (main_title,))
+            parent_id = c.lastrowid
+            c.executemany("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (2, 0, 1, 'Goûts', 'Boissons & Alcools', 'G', ?, 2, 2, 'pending_review', ?)
+            """, [(nom, parent_id) for nom in attached_items])
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_boissons_g_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
