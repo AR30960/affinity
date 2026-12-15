@@ -5376,6 +5376,8 @@ function applyQStatFilter(filterKind, filterVal, extraVal = '') {
     setVal('qFilterCible', filterVal);
   } else if (filterKind === 'hierarchie') {
     setVal('qFilterHierarchie', filterVal);
+  } else if (filterKind === 'status') {
+    setVal('qFilterStatus', filterVal);
   }
 
   toggleQuestionnaireStatsView(false);
@@ -5471,12 +5473,13 @@ function renderQuestionnaireStatistics() {
     3: '3 - Intimes',
     4: '4 - Privées',
     5: '5 - A caractère sexuel',
+    8: '8 - Identité',
     9: '9 - Amorales / Interdits'
   };
   const classeColors = {
-    0: '#94a3b8', 1: '#38bdf8', 2: '#818cf8', 3: '#f472b6', 4: '#c084fc', 5: '#fb7185', 9: '#fbbf24'
+    0: '#94a3b8', 1: '#38bdf8', 2: '#818cf8', 3: '#f472b6', 4: '#c084fc', 5: '#fb7185', 8: '#34d399', 9: '#fbbf24'
   };
-  const classGroups = [1, 2, 3, 4, 5, 9, 0].map(cId => {
+  const classGroups = [1, 2, 3, 4, 5, 8, 9, 0].map(cId => {
     const qs = eligible.filter(q => Number(q.classe) === Number(cId));
     return {
       key: String(cId),
@@ -5523,9 +5526,11 @@ function renderQuestionnaireStatistics() {
     return b.total - a.total;
   });
 
-  // 4. Regroupement par Type (M, G) et par Axe (V, A, D, P, G)
-  const qTypeM = eligible.filter(q => q.type === 'M' || q.type === 'MULTI');
-  const qTypeG = eligible.filter(q => q.type !== 'M' && q.type !== 'MULTI');
+  // 4. Regroupement par Type (M, G, P, T) et par Axe (V, A, D, P, G)
+  const qTypeM = eligible.filter(q => normalizeQuestionTypeCode(q.type) === 'M');
+  const qTypeG = eligible.filter(q => normalizeQuestionTypeCode(q.type) === 'G');
+  const qTypeP = eligible.filter(q => normalizeQuestionTypeCode(q.type) === 'P');
+  const qTypeT = eligible.filter(q => normalizeQuestionTypeCode(q.type) === 'T');
   const typeAndAxisGroups = [
     {
       label: 'Type M — Multi-Axes (≥ 1 axe renseigné)',
@@ -5562,10 +5567,22 @@ function renderQuestionnaireStatistics() {
       total: qTypeG.length,
       answered: qTypeG.filter(isQuestionAnswered).length,
       color: '#38bdf8'
+    },
+    {
+      label: 'Type P — Sur Moi (Personnelles)',
+      total: qTypeP.length,
+      answered: qTypeP.filter(isQuestionAnswered).length,
+      color: '#10b981'
+    },
+    {
+      label: 'Type T — Sur l\'Autre (Tolérance)',
+      total: qTypeT.length,
+      answered: qTypeT.filter(isQuestionAnswered).length,
+      color: '#f59e0b'
     }
   ].filter(g => g.total > 0);
 
-  // 5. Regroupement par Cible et Hiérarchie
+  // 5. Regroupement par Cible, Hiérarchie et Statut de réponse
   const cibleGroups = [
     { key: '0', label: '0 - Mixte (Tous)', color: '#38bdf8' },
     { key: '1', label: '1 - Hommes', color: '#60a5fa' },
@@ -5575,12 +5592,17 @@ function renderQuestionnaireStatistics() {
     return { ...c, total: qs.length, answered: qs.filter(isQuestionAnswered).length };
   }).filter(g => g.total > 0);
 
-  const mainQs = eligible.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id);
-  const subQs = eligible.filter(q => q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id);
+  const mainQs = eligible.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || q.classe === 8);
+  const subQs = eligible.filter(q => q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
   const hierGroups = [
     { key: 'MAIN', label: 'Questions principales', total: mainQs.length, answered: mainQs.filter(isQuestionAnswered).length, color: '#38bdf8' },
-    { key: 'SUB', label: 'Sous-questions de précision', total: subQs.length, answered: subQs.filter(isQuestionAnswered).length, color: '#c084fc' }
+    { key: 'SUB', label: 'Questions attachées (sous-questions)', total: subQs.length, answered: subQs.filter(isQuestionAnswered).length, color: '#c084fc' }
   ].filter(g => g.total > 0);
+
+  const statusGroups = [
+    { key: 'ANSWERED', label: 'Questions répondues', total: totalQ, answered: answeredQ, color: '#10b981' },
+    { key: 'UNANSWERED', label: 'Questions non répondues', total: totalQ, answered: remainingQ, color: '#f59e0b' }
+  ];
 
   const profName = curProf ? escapeHtml(curProf.pseudo) : 'Profil actif';
 
@@ -5673,11 +5695,21 @@ function renderQuestionnaireStatistics() {
 
       <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
-          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🔀 Taux par Hiérarchie</h4>
-          <span class="badge-soft">Principales / Sous-Q</span>
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🔀 Taux par Niveau Hiérarchique</h4>
+          <span class="badge-soft">Principales / Attachées</span>
         </div>
         <div style="display:flex; flex-direction:column; gap:6px;">
           ${buildQStatGroupRows(hierGroups, it => `applyQStatFilter('hierarchie', '${escapeHtml(it.key)}')`)}
+        </div>
+      </div>
+
+      <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">📌 Répartition par Statut de réponse</h4>
+          <span class="badge-soft">${totalQ} questions</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${buildQStatGroupRows(statusGroups, it => `applyQStatFilter('status', '${escapeHtml(it.key)}')`)}
         </div>
       </div>
     </div>
@@ -8849,6 +8881,9 @@ async function switchBankView(view) {
     if (!state.questions || state.questions.length === 0) {
       await loadQuestions();
     }
+    if (typeof isRealAdmin === 'function' && isRealAdmin()) {
+      await loadPendingQuestions();
+    }
     renderBankStatistics();
   }
 }
@@ -8950,8 +8985,32 @@ function renderBankStatistics() {
   const statBadgeThemasTotal = document.getElementById('statBadgeThemasTotal');
   if (statBadgeThemasTotal) statBadgeThemasTotal.textContent = `${sortedThemas.length} thématiques`;
 
+  const attachedQs = questions.filter(q => Boolean(q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8));
+  const mainQsCount = totalQ - attachedQs.length;
+  const attachedQsCount = attachedQs.length;
+
+  const statTotalAttached = document.getElementById('statTotalAttached');
+  if (statTotalAttached) statTotalAttached.textContent = attachedQsCount;
+
   const statBadgeSujetsDetailTotal = document.getElementById('statBadgeSujetsDetailTotal');
   if (statBadgeSujetsDetailTotal) statBadgeSujetsDetailTotal.textContent = `${allSujetsList.length} sujets`;
+
+  const buildBankStatRow = (titleHtml, count, denom, color, onclickJs, titleAttr = 'Cliquer pour afficher ces questions dans la banque') => {
+    const pct = denom > 0 ? ((count / denom) * 100).toFixed(1) : '0.0';
+    return `
+      <div class="stat-row-item" ${onclickJs ? `onclick="${onclickJs}" title="${escapeHtml(titleAttr)}"` : ''}>
+        <div class="stat-row-header">
+          <span class="stat-row-title">${titleHtml}</span>
+          <span class="stat-row-count" style="color:${color};">
+            ${count} <span style="font-size:11px; color:var(--text-muted); font-weight:normal;">(${pct}%)</span>
+          </span>
+        </div>
+        <div class="stat-progress-track">
+          <div class="stat-progress-fill" style="width: ${pct}%; background: ${color};"></div>
+        </div>
+      </div>
+    `;
+  };
 
   // -------------------------------------------------------------
   // A. Bloc 1 : Répartition par Jeu (Pack)
@@ -9095,7 +9154,92 @@ function renderBankStatistics() {
   }
 
   // -------------------------------------------------------------
-  // E. Bloc 5 : Répertoire des Sujets & Volumes de Questions
+  // E. Bloc 5 : Répartition par Type de Question (M, G, P, T)
+  // -------------------------------------------------------------
+  const statListTypes = document.getElementById('statListTypes');
+  if (statListTypes) {
+    const typeDefs = [
+      { code: 'M', label: 'M - Multi-Axes (V-A-D-P)', color: '#a855f7' },
+      { code: 'G', label: 'G - Goût Unique', color: '#38bdf8' },
+      { code: 'P', label: 'P - Sur Moi (Personnelles)', color: '#10b981' },
+      { code: 'T', label: 'T - Sur l\'Autre (Tolérance)', color: '#f59e0b' }
+    ];
+    let activeTypesCount = 0;
+    const typesHtml = typeDefs.map(td => {
+      const count = questions.filter(q => normalizeQuestionTypeCode(q.type) === td.code).length;
+      if (count > 0) activeTypesCount++;
+      return buildBankStatRow(
+        `<span class="badge-tag" style="font-size:10.5px; padding:2px 7px; border-color:${td.color}55; color:${td.color};">${td.code}</span> ${escapeHtml(td.label)}`,
+        count,
+        totalQ,
+        td.color,
+        `filterBankFromStats('type', '${td.code}', '${escapeHtml(td.label)}')`
+      );
+    }).join('');
+    statListTypes.innerHTML = typesHtml;
+    const badgeTypes = document.getElementById('statBadgeTypesTotal');
+    if (badgeTypes) badgeTypes.textContent = `${activeTypesCount} actif${activeTypesCount > 1 ? 's' : ''}`;
+  }
+
+  // -------------------------------------------------------------
+  // F. Bloc 6 : Répartition par Niveau Hiérarchique (Principales / Attachées)
+  // -------------------------------------------------------------
+  const statListHierarchie = document.getElementById('statListHierarchie');
+  if (statListHierarchie) {
+    const hierDefs = [
+      { key: 'MAIN', label: 'Questions principales', color: '#38bdf8', count: mainQsCount, icon: '📌' },
+      { key: 'SUB', label: 'Questions attachées', color: '#c084fc', count: attachedQsCount, icon: '↳' }
+    ];
+    statListHierarchie.innerHTML = hierDefs.map(hd => buildBankStatRow(
+      `<span>${hd.icon}</span> ${escapeHtml(hd.label)}`,
+      hd.count,
+      totalQ,
+      hd.color,
+      `filterBankFromStats('hierarchie', '${hd.key}', '${escapeHtml(hd.label)}')`
+    )).join('');
+    const badgeHier = document.getElementById('statBadgeHierarchieTotal');
+    if (badgeHier) badgeHier.textContent = `${mainQsCount} princ. / ${attachedQsCount} attach.`;
+  }
+
+  // -------------------------------------------------------------
+  // G. Bloc 7 : Répartition par Statut de Validation
+  // -------------------------------------------------------------
+  const statListStatuts = document.getElementById('statListStatuts');
+  if (statListStatuts) {
+    const canAdmin = typeof isRealAdmin === 'function' && isRealAdmin();
+    const pendingCount = Array.isArray(state.pendingQuestions) ? state.pendingQuestions.length : 0;
+    const totalWithPending = totalQ + (canAdmin ? pendingCount : 0);
+    const statutsRows = [
+      buildBankStatRow(
+        `<span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#10b981;"></span> Validées (Banque active)`,
+        totalQ,
+        totalWithPending,
+        '#10b981',
+        `switchBankView('active')`,
+        'Cliquer pour ouvrir la banque active'
+      )
+    ];
+    if (canAdmin) {
+      statutsRows.push(buildBankStatRow(
+        `<span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#f59e0b;"></span> En attente d'arbitrage`,
+        pendingCount,
+        totalWithPending,
+        '#f59e0b',
+        `switchBankView('arbitrage')`,
+        'Cliquer pour ouvrir l\'espace d\'arbitrage'
+      ));
+    }
+    statListStatuts.innerHTML = statutsRows.join('');
+    const badgeStatuts = document.getElementById('statBadgeStatutsTotal');
+    if (badgeStatuts) {
+      badgeStatuts.textContent = canAdmin
+        ? `${totalQ} validées • ${pendingCount} en attente`
+        : `${totalQ} validées`;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // H. Bloc 8 : Répertoire des Sujets & Volumes de Questions
   // -------------------------------------------------------------
   renderStatsSujetsTable(allSujetsList, totalQ);
 }
@@ -9196,6 +9340,10 @@ async function filterBankFromStats(filterType, filterValue, extraVal = null) {
     const typeSel = document.getElementById('bankFilterType');
     if (typeSel) typeSel.value = filterValue;
     showToast(`Filtre appliqué : Type ${extraVal || filterValue}`);
+  } else if (filterType === 'hierarchie') {
+    const hierSel = document.getElementById('bankFilterHierarchie');
+    if (hierSel) hierSel.value = filterValue;
+    showToast(`Filtre appliqué : ${extraVal || filterValue}`);
   } else if (filterType === 'thematique') {
     const themaSel = document.getElementById('bankFilterThematique');
     if (themaSel) {
