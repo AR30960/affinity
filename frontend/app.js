@@ -1479,6 +1479,11 @@ window.scrollToAProposSection = scrollToAProposSection;
 
 // Bascule d'onglets
 function switchTab(tabName) {
+  // Sécurité d'accès : Questionnaires membres non accessibles directement en rôle Administrateur
+  if (tabName === 'questionnaire' && isCurrentAdmin()) {
+    showToast('⚠️ Les questionnaires ne sont pas utilisés par le rôle Administrateur.');
+    return;
+  }
   // Sécurité d'accès : Banque de questions réservée exclusivement aux Administrateurs
   if (tabName === 'questions-bank' && !isCurrentAdmin()) {
     showToast('⚠️ Accès restreint : La banque de questions est réservée aux administrateurs.');
@@ -1867,10 +1872,18 @@ function applyRolePermissionsUi() {
     }
   }
 
-  // 3c. Onglet Questionnaire dans la sidebar (accessible à tous, y compris à l'Administrateur comme un Abonné)
+  // 3c. Onglet Questionnaire dans la sidebar (masqué pour l'Administrateur, accessible aux Invités et Abonnés)
   const navQuestionnaire = document.getElementById('navQuestionnaireItem');
   if (navQuestionnaire) {
-    navQuestionnaire.style.display = 'flex';
+    if (isCurrentAdmin()) {
+      navQuestionnaire.style.display = 'none';
+      const currentActivePane = document.querySelector('.tab-pane.active');
+      if (currentActivePane && currentActivePane.id === 'tab-questionnaire') {
+        switchTab('dashboard');
+      }
+    } else {
+      navQuestionnaire.style.display = 'flex';
+    }
   }
 
   // 3d. Adaptation du Hero Banner du Dashboard selon le rôle
