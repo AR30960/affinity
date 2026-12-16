@@ -5,6 +5,10 @@ import sqlite3
 import os
 import sys
 import urllib.parse
+import urllib.request
+import urllib.error
+import re
+import unicodedata
 import math
 import hashlib
 import secrets
@@ -3248,6 +3252,782 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         "identity_compatibility": identity_compat
     }
 
+
+# ==========================================
+# ASSISTANT IA D'EXPLORATION DE MATCH & SIMULATION ADMIN
+# ==========================================
+_AI_G_LABELS = {
+    1: "J'aime",
+    2: "Je n'aime pas",
+    3: "Sans plus",
+    4: "J'adore",
+    5: "Je déteste",
+    6: "Allergique",
+    7: "Inconnu"
+}
+
+_AI_VA_LABELS = {
+    1: "Peu",
+    2: "Régulièrement",
+    3: "Souvent",
+    4: "Très souvent",
+    5: "Accro",
+    9: "Jamais"
+}
+
+_AI_DP_LABELS = {
+    1: "Me gêne",
+    2: "Faire plaisir",
+    3: "Ne gêne pas",
+    4: "J'en ai envie",
+    5: "Obligatoire",
+    9: "Impossible"
+}
+
+_AI_STOPWORDS = {
+    "le", "la", "les", "un", "une", "des", "du", "de", "d", "l", "a", "au", "aux", "en", "et", "ou",
+    "est", "sont", "il", "elle", "ils", "elles", "on", "nous", "vous", "ce", "cet", "cette", "ces",
+    "que", "qui", "quoi", "quel", "quelle", "quels", "quelles", "comment", "pourquoi", "ou", "quand",
+    "combien", "y", "t", "dans", "sur", "pour", "par", "avec", "sans", "chez", "mon", "ma", "mes",
+    "son", "sa", "ses", "notre", "nos", "votre", "vos", "leur", "leurs", "je", "tu", "se", "me", "te",
+    "ne", "pas", "plus", "moins", "tres", "trop", "peu", "bien", "mal", "tout", "tous", "toute",
+    "toutes", "autre", "autres", "membre", "personne", "question", "questions", "reponse", "reponses",
+    "repondu", "dit", "pense", "penser", "avis", "faire", "fait", "avoir", "etre", "aime", "aimer"
+}
+
+_AI_SYNONYM_GROUPS = [
+    {"manger", "cuisine", "cuisiner", "aliment", "alimentation", "nourriture", "repas", "gastronomie", "plat", "plats", "gout", "gouts"},
+    {"legume", "legumes", "tomate", "carotte", "courgette", "salade", "potager", "vert"},
+    {"fruit", "fruits", "pomme", "fraise", "banane", "orange", "sucre"},
+    {"viande", "viandes", "boeuf", "poulet", "porc", "agneau", "canard", "charcuterie", "abat"},
+    {"poisson", "poissons", "crustace", "crustaces", "fruit_mer", "saumon", "crevette", "huitre"},
+    {"fromage", "fromages", "chevre", "lait", "laitier"},
+    {"dessert", "desserts", "patisserie", "patisseries", "douceur", "douceurs", "chocolat", "gateau", "glace"},
+    {"boisson", "boissons", "boire", "alcool", "alcools", "vin", "biere", "cocktail", "aperitif", "cafe", "the", "infusion"},
+    {"sport", "sportif", "sportive", "exercice", "courir", "course", "velo", "natation", "fitness", "activite", "activites"},
+    {"culture", "media", "medias", "cinema", "film", "films", "serie", "series", "tele", "television", "theatre", "expo", "musee"},
+    {"musique", "chanson", "concert", "danse", "danser", "instrument", "chanter"},
+    {"livre", "livres", "lire", "lecture", "roman", "bd"},
+    {"voyage", "voyager", "voyages", "vacance", "vacances", "mer", "montagne", "camping", "avion", "etranger"},
+    {"sexe", "sexualite", "intime", "intimite", "sensuel", "sensuelle", "erotique", "plaisir", "desir", "calin", "tendresse", "baiser"},
+    {"couple", "amour", "relation", "relations", "fidele", "fidelite", "jaloux", "jalousie", "engagement", "mariage", "vie_couple"},
+    {"famille", "enfant", "enfants", "parent", "parents", "bebe"},
+    {"caractere", "personnalite", "comportement", "humour", "rire", "calme", "timide", "sociable", "colere", "patience", "qualite", "defaut"},
+    {"sortie", "sorties", "ami", "amis", "soiree", "soirees", "fete", "restaurant", "bar"},
+    {"animal", "animaux", "chien", "chat"},
+    {"age", "ans", "naissance", "ne", "nee", "anniversaire"},
+    {"ville", "habite", "habiter", "region", "commune", "adresse", "localisation", "distance"},
+    {"physique", "taille", "poids", "cheveux", "yeux", "style", "look", "corpulence", "origine", "origines"}
+]
+
+
+def _ai_strip_accents(text: str) -> str:
+    if not text:
+        return ""
+    norm = unicodedata.normalize("NFKD", str(text))
+    return "".join(ch for ch in norm if not unicodedata.combining(ch))
+
+
+def _ai_tokenize(text: str, keep_stopwords: bool = False):
+    clean = _ai_strip_accents(text).lower()
+    raw_tokens = re.findall(r"[a-z0-9]{2,}", clean)
+    tokens = []
+    for tok in raw_tokens:
+        if not keep_stopwords and tok in _AI_STOPWORDS:
+            continue
+        tokens.append(tok)
+        if len(tok) > 4 and tok.endswith(("s", "x")):
+            tokens.append(tok[:-1])
+    return tokens
+
+
+def _ai_expand_tokens(tokens):
+    expanded = set(tokens)
+    for tok in list(tokens):
+        for grp in _AI_SYNONYM_GROUPS:
+            if tok in grp:
+                expanded.update(grp)
+    return expanded
+
+
+def _ai_calc_age(date_naissance: str):
+    if not date_naissance:
+        return None
+    s = str(date_naissance).strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%Y/%m/%d"):
+        try:
+            dob = datetime.strptime(s[:10], fmt)
+            today = datetime.now()
+            return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+        except Exception:
+            continue
+    return None
+
+
+def _ai_parse_class_modes(classes_raw, restitution_raw):
+    """Construit le mapping {classe_int: 'detail'|'percentage'} autorisé."""
+    all_classes = [1, 2, 3, 4, 5, 9]
+    if classes_raw in (None, "ALL"):
+        allowed = list(all_classes)
+    else:
+        parsed = classes_raw
+        if isinstance(classes_raw, str):
+            try:
+                parsed = json.loads(classes_raw)
+            except Exception:
+                parsed = all_classes
+        if parsed == "ALL":
+            allowed = list(all_classes)
+        elif isinstance(parsed, list):
+            allowed = []
+            for x in parsed:
+                try:
+                    allowed.append(int(x))
+                except Exception:
+                    pass
+        else:
+            allowed = list(all_classes)
+
+    rest_dict = {}
+    default_mode = "percentage"
+    if isinstance(restitution_raw, dict):
+        rest_dict = {str(k): str(v).lower() for k, v in restitution_raw.items()}
+    elif isinstance(restitution_raw, str):
+        r_str = restitution_raw.strip()
+        if r_str.startswith("{"):
+            try:
+                parsed_r = json.loads(r_str)
+                if isinstance(parsed_r, dict):
+                    rest_dict = {str(k): str(v).lower() for k, v in parsed_r.items()}
+            except Exception:
+                pass
+        elif r_str.lower() in ("detail", "percentage"):
+            default_mode = r_str.lower()
+
+    modes = {}
+    for cl in allowed:
+        m = rest_dict.get(str(cl), default_mode)
+        modes[cl] = "detail" if m == "detail" else "percentage"
+    return modes
+
+
+def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None):
+    """Vérifie qu'un match accepté (non discret) relie viewer_id et target_id et extrait son périmètre."""
+    if match_id:
+        c.execute("""
+            SELECT * FROM match_requests
+            WHERE id = ? AND status = 'accepted'
+              AND (is_admin_discreet = 0 OR is_admin_discreet IS NULL)
+              AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
+        """, (int(match_id), viewer_id, target_id, target_id, viewer_id))
+        row = c.fetchone()
+        if not row:
+            return None
+        rows = [row]
+    else:
+        c.execute("""
+            SELECT * FROM match_requests
+            WHERE status = 'accepted'
+              AND (is_admin_discreet = 0 OR is_admin_discreet IS NULL)
+              AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
+            ORDER BY COALESCE(responded_at, created_at) DESC, id DESC
+        """, (viewer_id, target_id, target_id, viewer_id))
+        rows = c.fetchall()
+        if not rows:
+            return None
+
+    # Si un match précis est passé on garde ses droits, sinon on retient le meilleur accord bilatéral accepté
+    merged_modes = {}
+    chosen_match_id = rows[0]["id"]
+    rows_to_use = [rows[0]] if match_id else rows
+    for r in rows_to_use:
+        modes = _ai_parse_class_modes(r["validated_classes"], r["validated_restitution"])
+        for cl, mode in modes.items():
+            if cl not in merged_modes or mode == "detail":
+                merged_modes[cl] = mode
+
+    return {
+        "match_id": chosen_match_id,
+        "class_modes": merged_modes
+    }
+
+
+def _format_answer_summary_fr(q_type: str, ans_dict: dict) -> str:
+    if not ans_dict:
+        return "Non renseigné"
+    if q_type == "G":
+        val = ans_dict.get("G")
+        if val in _AI_G_LABELS:
+            return f"{val} - {_AI_G_LABELS[val]}"
+        return str(val) if val is not None else "Non renseigné"
+
+    parts = []
+    axis_names = {
+        "V": ("Vécu (passé)", _AI_VA_LABELS),
+        "A": ("Actuel (présent)", _AI_VA_LABELS),
+        "D": ("Découverte (envie)", _AI_DP_LABELS),
+        "P": ("Partage souhaité", _AI_DP_LABELS)
+    }
+    for ax in ("V", "A", "D", "P"):
+        if ax in ans_dict and ans_dict[ax] is not None:
+            v = ans_dict[ax]
+            lbl_title, scale_map = axis_names[ax]
+            lbl_val = scale_map.get(v, str(v))
+            parts.append(f"{lbl_title} : {v} - {lbl_val}")
+    return " ; ".join(parts) if parts else "Non renseigné"
+
+
+def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=None):
+    """Charge le contexte strictement autorisé sur target_id en respectant les classes et modes de restitution."""
+    c.execute("SELECT id, pseudo, role FROM profiles WHERE id = ?", (target_id,))
+    prof = c.fetchone()
+    if not prof:
+        return None
+
+    c.execute("SELECT * FROM identity_cards WHERE profile_id = ?", (target_id,))
+    card_row = c.fetchone()
+    card = dict(card_row) if card_row else {}
+    age = _ai_calc_age(card.get("date_naissance"))
+    ville = card.get("habite_commune") or card.get("ville") or ""
+    sexe_lbl = "Femme" if card.get("sexe") == 2 else ("Homme" if card.get("sexe") == 1 else "Non précisé")
+
+    # Réponses '+ sur moi' (Classe 8)
+    c.execute("""
+        SELECT q.id, q.texte, q.sujet, q.cible, q.config_reponses,
+               ias.valeur_num, ias.valeur_text
+        FROM identity_answers_self ias
+        JOIN questions q ON ias.question_id = q.id
+        WHERE ias.profile_id = ?
+        ORDER BY q.id
+    """, (target_id,))
+    identity_self_items = []
+    for r in c.fetchall():
+        cfg = {}
+        if r["config_reponses"]:
+            try:
+                cfg = json.loads(r["config_reponses"])
+            except Exception:
+                pass
+        unit = cfg.get("unit", "")
+        val_txt = (r["valeur_text"] or "").strip()
+        if not val_txt and r["valeur_num"] is not None:
+            vnum = r["valeur_num"]
+            v_str = str(int(vnum)) if float(vnum).is_integer() else str(vnum)
+            val_txt = f"{v_str} {unit}".strip()
+        if val_txt:
+            identity_self_items.append({
+                "id": r["id"],
+                "question": r["texte"],
+                "sujet": r["sujet"] or "Identité",
+                "reponse": val_txt
+            })
+
+    # Réponses aux questionnaires (regroupées par question)
+    c.execute("""
+        SELECT a.question_id, a.axis, a.value,
+               q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
+               pq.texte as parent_texte
+        FROM answers a
+        JOIN questions q ON a.question_id = q.id
+        LEFT JOIN questions pq ON q.n_quest_lie = pq.id
+        WHERE a.profile_id = ?
+        ORDER BY q.classe, q.thematique, q.sujet, q.id
+    """, (target_id,))
+    grouped_answers = {}
+    for r in c.fetchall():
+        qid = r["question_id"]
+        if qid not in grouped_answers:
+            full_text = f"{r['parent_texte']} — {r['texte']}" if r["parent_texte"] else r["texte"]
+            grouped_answers[qid] = {
+                "id": qid,
+                "classe": int(r["classe"] or 1),
+                "thematique": r["thematique"] or "Général",
+                "sujet": r["sujet"] or "Général",
+                "type": r["type"] or "MULTI",
+                "texte": full_text,
+                "axes": {}
+            }
+        grouped_answers[qid]["axes"][r["axis"]] = r["value"]
+
+    detailed_items = []
+    percentage_classes = set()
+    percentage_topics = {}
+    forbidden_classes = set()
+
+    for qid, qitem in grouped_answers.items():
+        cl = qitem["classe"]
+        if cl not in class_modes:
+            forbidden_classes.add(cl)
+            continue
+        mode = class_modes[cl]
+        if mode == "detail":
+            qitem["reponse_lisible"] = _format_answer_summary_fr(qitem["type"], qitem["axes"])
+            detailed_items.append(qitem)
+        else:
+            percentage_classes.add(cl)
+            th = qitem["thematique"]
+            suj = qitem["sujet"]
+            percentage_topics.setdefault(th, set()).add(suj)
+
+    # Calcul de compatibilité si un comparateur (abonné ou partenaire simulé) est fourni
+    affinity_summary = None
+    if viewer_id and int(viewer_id) != int(target_id):
+        allowed_list = sorted(class_modes.keys())
+        rest_str_dict = {str(k): v for k, v in class_modes.items()}
+        try:
+            aff = calculate_affinity(int(viewer_id), int(target_id), allowed_classes=allowed_list, mode_restitution=rest_str_dict)
+            if aff and "error" not in aff:
+                affinity_summary = aff
+        except Exception:
+            affinity_summary = None
+
+    return {
+        "profile": {
+            "id": prof["id"],
+            "pseudo": prof["pseudo"],
+            "role": prof["role"],
+            "sexe": sexe_lbl,
+            "age": age,
+            "ville": ville,
+            "statut": card.get("statut") or "",
+            "bio": card.get("bio") or "",
+            "aime_chez_moi": card.get("aime_chez_moi") or "",
+            "aime_pas_chez_moi": card.get("aime_pas_chez_moi") or ""
+        },
+        "class_modes": class_modes,
+        "identity_self": identity_self_items,
+        "detailed_items": detailed_items,
+        "percentage_classes": sorted(percentage_classes),
+        "percentage_topics": {k: sorted(v) for k, v in percentage_topics.items()},
+        "forbidden_classes": sorted(forbidden_classes),
+        "affinity_summary": affinity_summary
+    }
+
+
+def _answer_ai_via_external_llm(question: str, ctx: dict):
+    """Utilise un LLM externe via HTTPS uniquement si une clé API est configurée dans l'environnement."""
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if not (gemini_key or openai_key or anthropic_key):
+        return None
+
+    p = ctx["profile"]
+    lines = [
+        f"Membre analysé : {p['pseudo']} ({p['sexe']}, {p['age']} ans)" if p.get("age") else f"Membre analysé : {p['pseudo']} ({p['sexe']})",
+        f"Ville : {p['ville'] or 'Non précisée'} | Statut : {p['statut'] or 'Non précisé'}",
+        f"Présentation : {p['bio'] or 'Non renseignée'}",
+        f"Ce qu'il/elle aime chez soi : {p['aime_chez_moi'] or 'Non renseigné'}",
+        f"Ce qu'il/elle n'aime pas chez soi : {p['aime_pas_chez_moi'] or 'Non renseigné'}",
+    ]
+    if ctx["identity_self"]:
+        lines.append("\nCritères personnels (+ sur moi) :")
+        for it in ctx["identity_self"]:
+            lines.append(f"- {it['question']} : {it['reponse']}")
+
+    aff = ctx.get("affinity_summary")
+    if aff:
+        lines.append(f"\nCompatibilité avec le demandeur : score global {aff.get('score_global', 0)}% ({aff.get('questions_evaluees', 0)} questions communes).")
+        if aff.get("thematiques"):
+            th_str = ", ".join(f"{k}: {v}%" for k, v in aff["thematiques"].items())
+            lines.append(f"Scores par thématique : {th_str}")
+        if aff.get("points_de_fusion"):
+            pf_str = " | ".join(f"{x['texte']} ({x['score']}%)" for x in aff["points_de_fusion"][:5])
+            lines.append(f"Points de fusion : {pf_str}")
+        if aff.get("zones_de_vigilance"):
+            zv_str = " | ".join(f"{x['texte']} ({x['score']}%)" for x in aff["zones_de_vigilance"][:5])
+            lines.append(f"Zones de vigilance : {zv_str}")
+
+    if ctx["detailed_items"]:
+        lines.append("\nRéponses détaillées autorisées aux questions :")
+        for q in ctx["detailed_items"][:220]:
+            lines.append(f"- [C{q['classe']} | {q['thematique']} / {q['sujet']}] {q['texte']} -> {q['reponse_lisible']}")
+
+    if ctx["percentage_classes"]:
+        cls_str = ", ".join(f"Classe {c}" for c in ctx["percentage_classes"])
+        lines.append(f"\nClasses autorisées uniquement en mode pourcentage (ne pas divulguer de réponses unitaires) : {cls_str}.")
+
+    system_prompt = (
+        "Tu es l'assistant IA bienveillant et rigoureux de la plateforme Affinity. "
+        "Réponds exclusivement en français à la question de l'utilisateur au sujet du membre analysé, "
+        "en t'appuyant UNIQUEMENT sur les données fournies ci-dessous. "
+        "Cite explicitement les questions de référence et leurs réponses quand elles existent. "
+        "N'invente jamais d'information absente. Si le sujet relève d'une classe autorisée uniquement en pourcentage "
+        "ou non partagée, indique clairement la limite de confidentialité sans inventer ni extrapoler."
+    )
+    user_prompt = "DONNÉES AUTORISÉES :\n" + "\n".join(lines) + f"\n\nQUESTION POSÉE :\n{question}"
+
+    try:
+        if gemini_key:
+            model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash").strip()
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(gemini_key)}"
+            payload = {
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "generationConfig": {"temperature": 0.3, "maxOutputTokens": 700}
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=18) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                txt = body["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if txt:
+                    return txt, "gemini"
+
+        if openai_key:
+            model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip()
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                "temperature": 0.3,
+                "max_tokens": 700
+            }
+            req = urllib.request.Request(
+                "https://api.openai.com/v1/chat/completions",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {openai_key}"
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=18) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                txt = body["choices"][0]["message"]["content"].strip()
+                if txt:
+                    return txt, "openai"
+
+        if anthropic_key:
+            model = os.environ.get("ANTHROPIC_MODEL", "claude-3-5-haiku-latest").strip()
+            payload = {
+                "model": model,
+                "max_tokens": 700,
+                "system": system_prompt,
+                "messages": [{"role": "user", "content": user_prompt}]
+            }
+            req = urllib.request.Request(
+                "https://api.anthropic.com/v1/messages",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "x-api-key": anthropic_key,
+                    "anthropic-version": "2023-06-01"
+                },
+                method="POST"
+            )
+            with urllib.request.urlopen(req, timeout=18) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                txt = body["content"][0]["text"].strip()
+                if txt:
+                    return txt, "anthropic"
+    except Exception:
+        return None
+    return None
+
+
+def _build_ai_suggestions(ctx: dict):
+    p = ctx["profile"]
+    pseudo = p["pseudo"]
+    suggestions = []
+    if ctx.get("affinity_summary"):
+        suggestions.append(f"Quels sont nos points forts et zones de vigilance avec {pseudo} ?")
+    suggestions.append(f"Résume le profil et la personnalité de {pseudo}.")
+
+    topics = list(dict.fromkeys(q["thematique"] for q in ctx["detailed_items"] if q.get("thematique")))
+    if "Gouts" in topics or "Goûts" in topics:
+        suggestions.append(f"Qu'est-ce que {pseudo} adore ou n'aime pas dans ses goûts ?")
+    for th in topics:
+        if th not in ("Gouts", "Goûts") and len(suggestions) < 5:
+            suggestions.append(f"Que pense {pseudo} du thème « {th} » ?")
+    if ctx["identity_self"] and len(suggestions) < 5:
+        suggestions.append(f"Quels sont les traits physiques et critères personnels de {pseudo} ?")
+    return suggestions[:5]
+
+
+def _answer_ai_locally(question: str, ctx: dict):
+    """Moteur analytique sémantique local en français fidèle aux réponses autorisées du membre."""
+    p = ctx["profile"]
+    pseudo = p["pseudo"]
+    q_norm = _ai_strip_accents(question).lower()
+    raw_tokens = _ai_tokenize(question, keep_stopwords=False)
+    expanded_tokens = _ai_expand_tokens(raw_tokens)
+    detailed = ctx["detailed_items"]
+    id_self = ctx["identity_self"]
+    aff = ctx.get("affinity_summary")
+    refs = []
+
+    is_compat_q = any(w in q_norm for w in ["compatibil", "match", "affinit", "point commun", "points communs", "point fort", "points forts", "fusion", "vigilance", "divergen", "difference", "ensemble"])
+    is_summary_q = any(w in q_norm for w in ["resum", "portrait", "qui est", "present", "personnalit", "profil", "decrit", "decrire", "global"])
+    is_taste_extreme_q = any(w in q_norm for w in ["adore", "prefere", "passion", "deteste", "allerg", "n'aime pas", "aime pas", "gouts", "gout"])
+    is_identity_q = any(w in q_norm for w in ["age", "ans", "ville", "habite", "taille", "poids", "cheveux", "yeux", "origine", "fume", "enfant", "physique", "statut", "celibataire", "qualite", "defaut"])
+
+    # 1. Recherche sémantique dans les questions détaillées + identité
+    scored_q = []
+    for item in detailed:
+        text_full = f"{item['thematique']} {item['sujet']} {item['texte']}"
+        item_tokens = set(_ai_tokenize(text_full, keep_stopwords=False))
+        item_norm = _ai_strip_accents(text_full).lower()
+        score = 0.0
+        for t in raw_tokens:
+            if t in item_tokens:
+                score += 4.0
+            elif len(t) >= 4 and t in item_norm:
+                score += 2.5
+        for t in expanded_tokens:
+            if t not in raw_tokens and t in item_tokens:
+                score += 1.6
+        if score > 0:
+            scored_q.append((score, item))
+    scored_q.sort(key=lambda x: (-x[0], x[1]["classe"], x[1]["id"]))
+
+    scored_id = []
+    for item in id_self:
+        text_full = f"{item['sujet']} {item['question']} {item['reponse']}"
+        item_tokens = set(_ai_tokenize(text_full, keep_stopwords=False))
+        item_norm = _ai_strip_accents(text_full).lower()
+        score = 0.0
+        for t in raw_tokens:
+            if t in item_tokens:
+                score += 4.5
+            elif len(t) >= 4 and t in item_norm:
+                score += 2.5
+        for t in expanded_tokens:
+            if t not in raw_tokens and t in item_tokens:
+                score += 1.6
+        if score > 0:
+            scored_id.append((score, item))
+    scored_id.sort(key=lambda x: -x[0])
+
+    # 2. Cas compatibilité / points communs / vigilance
+    if is_compat_q and aff and (not scored_q or scored_q[0][0] < 6.0):
+        parts = [f"Sur la base de votre périmètre de match avec **{pseudo}**, votre score d'affinité global est de **{aff.get('score_global', 0)}%** ({aff.get('questions_evaluees', 0)} question(s) commune(s) évaluée(s))."]
+        if aff.get("thematiques"):
+            top_th = sorted(aff["thematiques"].items(), key=lambda kv: -kv[1])[:4]
+            parts.append("• **Thématiques principales** : " + ", ".join(f"{th} ({sc}%)" for th, sc in top_th) + ".")
+        if aff.get("points_de_fusion"):
+            pf = aff["points_de_fusion"][:3]
+            parts.append("• **Points de fusion** : " + " ; ".join(f"{x['texte']} ({x['score']}%)" for x in pf) + ".")
+            for x in pf:
+                refs.append({"type": "fusion", "label": f"{x['thematique']} • {x['sujet']}", "texte": x["texte"], "reponse": f"Affinité {x['score']}%"})
+        if aff.get("zones_de_vigilance"):
+            zv = aff["zones_de_vigilance"][:3]
+            parts.append("• **Zones de vigilance** : " + " ; ".join(f"{x['texte']} ({x['score']}%)" for x in zv) + ".")
+            for x in zv:
+                refs.append({"type": "vigilance", "label": f"{x['thematique']} • {x['sujet']}", "texte": x["texte"], "reponse": f"Affinité {x['score']}%"})
+        id_compat = aff.get("identity_compatibility") or {}
+        if id_compat.get("compatibility_score") is not None:
+            parts.append(f"• **Compatibilité identité (+ sur moi / + sur l'autre)** : {id_compat.get('compatibility_score')}%.")
+        return "\n".join(parts), refs
+
+    # 3. Cas portrait / résumé
+    if is_summary_q and (not scored_q or scored_q[0][0] < 6.0):
+        lines = []
+        intro = f"**{pseudo}** ({p['sexe']}"
+        if p.get("age"):
+            intro += f", {p['age']} ans"
+        if p.get("ville"):
+            intro += f", {p['ville']}"
+        intro += ")"
+        if p.get("statut"):
+            intro += f" — Statut : {p['statut']}"
+        lines.append(intro + ".")
+        if p.get("bio"):
+            lines.append(f"• **Présentation** : « {p['bio']} »")
+        if p.get("aime_chez_moi"):
+            lines.append(f"• **Points forts revendiqués** : {p['aime_chez_moi']}")
+        if p.get("aime_pas_chez_moi"):
+            lines.append(f"• **Axes d'amélioration** : {p['aime_pas_chez_moi']}")
+        if id_self:
+            sample_id = ", ".join(f"{x['question']} ({x['reponse']})" for x in id_self[:5])
+            lines.append(f"• **Repères (+ sur moi)** : {sample_id}.")
+            for x in id_self[:3]:
+                refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": x["question"], "reponse": x["reponse"]})
+        if detailed:
+            favs = [q for q in detailed if (q["type"] == "G" and q["axes"].get("G") in (4, 1)) or q["axes"].get("A") in (4, 5) or q["axes"].get("D") in (4, 5)]
+            if favs:
+                lines.append("• **Centres d'intérêt marquants** :")
+                for q in favs[:4]:
+                    lines.append(f"  - {q['texte']} → {q['reponse_lisible']}")
+                    refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
+            else:
+                for q in detailed[:3]:
+                    lines.append(f"  - {q['texte']} → {q['reponse_lisible']}")
+                    refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
+        elif ctx["percentage_classes"]:
+            lines.append("• Les questions de questionnaire autorisées pour ce match sont configurées en **mode pourcentage uniquement** (le détail question par question reste confidentiel).")
+        return "\n".join(lines), refs
+
+    # 4. Cas préférences / goûts extrêmes (adore, aime, déteste, allergique)
+    if is_taste_extreme_q and (not scored_q or scored_q[0][0] < 5.0):
+        want_negative = any(w in q_norm for w in ["deteste", "n'aime pas", "aime pas", "allerg", "evite", "refus", "impossible"])
+        want_positive = any(w in q_norm for w in ["adore", "aime", "prefere", "passion", "envie", "accro"]) or not want_negative
+        matches = []
+        for q in detailed:
+            g_val = q["axes"].get("G")
+            a_val = q["axes"].get("A")
+            d_val = q["axes"].get("D")
+            if want_negative and (g_val in (2, 5, 6) or a_val == 9 or d_val in (1, 9)):
+                matches.append(q)
+            elif want_positive and (g_val in (1, 4) or a_val in (4, 5) or d_val in (4, 5)):
+                matches.append(q)
+        if matches:
+            lines = [f"Voici ce qui ressort des réponses détaillées de **{pseudo}** :"]
+            for q in matches[:6]:
+                lines.append(f"• **{q['texte']}** ({q['thematique']} / {q['sujet']}) → {q['reponse_lisible']}")
+                refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
+            return "\n".join(lines), refs
+
+    # 5. Réponses ciblées trouvées (identité + questions détaillées)
+    if scored_id or scored_q:
+        lines = []
+        if scored_id and (is_identity_q or not scored_q or scored_id[0][0] >= scored_q[0][0]):
+            lines.append(f"D'après les informations de profil et **+ sur moi** de **{pseudo}** :")
+            if is_identity_q:
+                if any(w in q_norm for w in ["age", "ans", "naissance"]) and p.get("age") is not None:
+                    lines.append(f"• **Âge** : {p['age']} ans")
+                if any(w in q_norm for w in ["ville", "habite", "commune", "localisation"]) and p.get("ville"):
+                    lines.append(f"• **Localisation** : {p['ville']}")
+                if any(w in q_norm for w in ["qualite", "aime chez"]) and p.get("aime_chez_moi"):
+                    lines.append(f"• **Ce qu'il/elle aime chez soi** : {p['aime_chez_moi']}")
+                if any(w in q_norm for w in ["defaut", "n'aime pas"]) and p.get("aime_pas_chez_moi"):
+                    lines.append(f"• **Ce qu'il/elle n'aime pas chez soi** : {p['aime_pas_chez_moi']}")
+            for _, item in scored_id[:4]:
+                lines.append(f"• **{item['question']}** → {item['reponse']}")
+                refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": item["question"], "reponse": item["reponse"]})
+
+        if scored_q:
+            if not lines:
+                lines.append(f"D'après les réponses autorisées de **{pseudo}** en lien avec votre question :")
+            else:
+                lines.append("\nEt dans ses réponses au questionnaire :")
+            for _, q in scored_q[:5]:
+                lines.append(f"• **{q['texte']}** *(Classe {q['classe']} • {q['thematique']} / {q['sujet']})* → {q['reponse_lisible']}")
+                refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
+        return "\n".join(lines), refs
+
+    # 6. Cas questions identité directes (âge, ville, bio) même sans correspondance identity_self
+    if is_identity_q:
+        direct = []
+        if p.get("age") is not None:
+            direct.append(f"Âge : {p['age']} ans")
+        if p.get("ville"):
+            direct.append(f"Ville : {p['ville']}")
+        if p.get("statut"):
+            direct.append(f"Statut : {p['statut']}")
+        if p.get("bio"):
+            direct.append(f"Présentation : « {p['bio']} »")
+        if direct:
+            return f"Voici les éléments de fiche disponibles pour **{pseudo}** :\n• " + "\n• ".join(direct), refs
+
+    # 7. Cas où le sujet porte sur une classe uniquement en mode pourcentage
+    if ctx["percentage_classes"] and aff:
+        pct_hits = []
+        for th, sc in (aff.get("thematiques") or {}).items():
+            th_tokens = set(_ai_tokenize(th))
+            if th_tokens & expanded_tokens:
+                pct_hits.append(f"**{th}** : {sc}% de compatibilité")
+        for th, suj_map in (aff.get("sujets") or {}).items():
+            for suj, sc in suj_map.items():
+                if set(_ai_tokenize(suj)) & expanded_tokens:
+                    pct_hits.append(f"**{th} — {suj}** : {sc}% de compatibilité")
+        if pct_hits:
+            return (
+                f"Dans ce match avec **{pseudo}**, ce thème est autorisé en **mode pourcentage uniquement** (les réponses question par question restent confidentielles) :\n• "
+                + "\n• ".join(pct_hits[:5])
+            ), refs
+
+    # 8. Aucun résultat trouvé dans le périmètre autorisé
+    avail_topics = sorted({q["thematique"] for q in detailed})
+    msg = f"Je n'ai pas trouvé de réponse précise de **{pseudo}** sur ce sujet dans le périmètre accessible."
+    if avail_topics:
+        msg += "\nThématiques détaillées déjà renseignées pour ce profil : " + ", ".join(avail_topics) + "."
+    elif ctx["percentage_classes"]:
+        msg += "\nLes classes ouvertes sur ce match sont actuellement limitées au **mode pourcentage (%)**, sans accès aux réponses individuelles."
+    if ctx["forbidden_classes"]:
+        cls_txt = ", ".join(f"Classe {c}" for c in ctx["forbidden_classes"])
+        msg += f"\nNote : des réponses existent dans d'autres classes non incluses dans cet accord ({cls_txt})."
+    return msg, refs
+
+
+def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_id=None, admin_mode: bool = False, sim_classes=None, sim_restitution="detail"):
+    """Répond à une question IA sur un membre en respectant strictement l'accord de match ou le mode superviseur admin."""
+    question_clean = (question or "").strip()
+    if not question_clean:
+        return {"error": "Veuillez saisir une question à poser à l'assistant IA."}, 400
+
+    conn = get_db()
+    c = conn.cursor()
+    try:
+        c.execute("SELECT id, pseudo, role FROM profiles WHERE id = ?", (int(target_id),))
+        target_prof = c.fetchone()
+        if not target_prof:
+            return {"error": "Membre ciblé introuvable."}, 404
+        if target_prof["role"] == "admin":
+            return {"error": "Un compte administrateur ne participe pas aux questionnaires membres."}, 400
+
+        effective_match_id = match_id
+        comparator_id = viewer_id
+
+        if admin_mode:
+            class_modes = _ai_parse_class_modes(sim_classes or "ALL", sim_restitution or "detail")
+            if comparator_id and int(comparator_id) == int(target_id):
+                comparator_id = None
+        else:
+            if not viewer_id:
+                return {"error": "Profil demandeur requis."}, 400
+            if int(viewer_id) == int(target_id):
+                return {"error": "Sélectionnez un autre membre avec lequel vous avez un match accepté."}, 400
+
+            c.execute("SELECT id, role FROM profiles WHERE id = ?", (int(viewer_id),))
+            viewer_prof = c.fetchone()
+            if not viewer_prof or viewer_prof["role"] != "subscriber":
+                return {"error": "Cette fonctionnalité est réservée aux abonnés ayant un match accepté."}, 403
+
+            scope = _resolve_match_scope_for_ai(c, int(viewer_id), int(target_id), match_id=match_id)
+            if not scope:
+                return {"error": "Vous devez avoir un match accepté avec ce membre pour interroger l'IA à son sujet."}, 403
+            class_modes = scope["class_modes"]
+            effective_match_id = scope["match_id"]
+
+        ctx = _build_member_ai_context(c, int(target_id), class_modes, viewer_id=comparator_id)
+        if not ctx:
+            return {"error": "Impossible de charger les données du membre."}, 404
+
+        ext_res = _answer_ai_via_external_llm(question_clean, ctx)
+        if ext_res:
+            answer_text, engine_name = ext_res
+            _, refs = _answer_ai_locally(question_clean, ctx)
+        else:
+            answer_text, refs = _answer_ai_locally(question_clean, ctx)
+            engine_name = "affinity-local"
+
+        return {
+            "ok": True,
+            "target_id": int(target_id),
+            "target_pseudo": ctx["profile"]["pseudo"],
+            "match_id": effective_match_id,
+            "admin_mode": bool(admin_mode),
+            "engine": engine_name,
+            "answer": answer_text,
+            "references": refs[:6],
+            "suggestions": _build_ai_suggestions(ctx),
+            "scope_summary": {
+                "detailed_count": len(ctx["detailed_items"]),
+                "identity_count": len(ctx["identity_self"]),
+                "class_modes": {str(k): v for k, v in ctx["class_modes"].items()},
+                "percentage_classes": ctx["percentage_classes"]
+            }
+        }, 200
+    finally:
+        conn.close()
+
 # ==========================================
 # ==========================================
 class AffinityHandler(http.server.SimpleHTTPRequestHandler):
@@ -5351,6 +6131,63 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "affinity_result": aff_result,
                 "message": "Match discret calculé et enregistré avec succès."
             }, 201)
+
+        # Exploration IA d'un membre matché (Abonné) ou simulation confidentielle (Administrateur)
+        elif path == "/api/affinity/ai-ask":
+            conn.close()
+            cur_u = self.get_current_user()
+            if not cur_u:
+                return self._send_json({"error": "Authentification requise pour utiliser l'assistant IA."}, 401)
+
+            req_admin_mode = bool(data.get("admin_mode", False))
+            question_txt = data.get("question", "")
+            try:
+                target_id = int(data.get("target_id") or 0)
+            except (TypeError, ValueError):
+                target_id = 0
+            if not target_id:
+                return self._send_json({"error": "Membre ciblé requis (target_id)."}, 400)
+
+            match_id = data.get("match_id")
+            if cur_u.get("role") == "admin":
+                if req_admin_mode:
+                    partner_id = data.get("partner_id")
+                    sim_classes = data.get("classes", "ALL")
+                    sim_restitution = data.get("restitution", "detail")
+                    res_payload, status_code = answer_ai_about_member(
+                        target_id=target_id,
+                        question=question_txt,
+                        viewer_id=partner_id,
+                        admin_mode=True,
+                        sim_classes=sim_classes,
+                        sim_restitution=sim_restitution
+                    )
+                else:
+                    # Permet à l'admin en mode simulation de rôle d'incarner l'abonné viewer_id
+                    sim_viewer = data.get("viewer_id") or cur_u.get("id")
+                    res_payload, status_code = answer_ai_about_member(
+                        target_id=target_id,
+                        question=question_txt,
+                        viewer_id=sim_viewer,
+                        match_id=match_id,
+                        admin_mode=False
+                    )
+                return self._send_json(res_payload, status_code)
+
+            elif cur_u.get("role") == "subscriber":
+                if req_admin_mode:
+                    return self._send_json({"error": "La simulation superviseur est réservée aux administrateurs."}, 403)
+                res_payload, status_code = answer_ai_about_member(
+                    target_id=target_id,
+                    question=question_txt,
+                    viewer_id=cur_u.get("id"),
+                    match_id=match_id,
+                    admin_mode=False
+                )
+                return self._send_json(res_payload, status_code)
+
+            else:
+                return self._send_json({"error": "Fonctionnalité réservée aux membres abonnés ayant un match accepté."}, 403)
 
         # Rattachement ou détachement d'une question existante à une autre question (n_quest_lie)
         elif path.startswith("/api/questions/") and path.endswith("/attach"):

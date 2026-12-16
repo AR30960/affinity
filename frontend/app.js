@@ -2135,6 +2135,7 @@ function updateAffinityAccessUi() {
     if (adminSupervision) {
       adminSupervision.style.display = 'block';
       populateAdminDiscreetProfileSelectors();
+      populateAdminAiSelectors();
       loadAdminSupervisionMatches();
     }
 
@@ -6826,13 +6827,18 @@ function renderMatchRequests(data) {
             ` : ''}
 
             ${isAccepted && req.affinity_result ? `
-              <div class="mrc-actions-row" style="justify-content: space-between; align-items:center; margin-top:14px;">
+              <div class="mrc-actions-row" style="justify-content: space-between; align-items:center; margin-top:14px; flex-wrap:wrap; gap:8px;">
                 <span style="font-size:13px; color:var(--accent-emerald); font-weight:700;">
                   🎉 Affinité calculée : ${req.affinity_result.score_global}%
                 </span>
-                <button class="btn btn-sm btn-primary" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${req.sender_pseudo} ⇄ ${req.receiver_pseudo}', subtitle: 'Accord bilatéral validé' })">
-                  📊 Voir le rapport complet dans la fenêtre dédiée
-                </button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-outline" style="border-color:rgba(16,185,129,0.45); color:#34d399;" onclick="focusSubscriberAiOnMatch(${req.id}, ${req.sender_id})">
+                    🤖 Questions IA
+                  </button>
+                  <button class="btn btn-sm btn-primary" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${req.sender_pseudo} ⇄ ${req.receiver_pseudo}', subtitle: 'Accord bilatéral validé' })">
+                    📊 Voir le rapport complet dans la fenêtre dédiée
+                  </button>
+                </div>
               </div>
             ` : ''}
           </div>
@@ -6903,13 +6909,18 @@ function renderMatchRequests(data) {
             </div>
 
             ${isAccepted && req.affinity_result ? `
-              <div class="mrc-actions-row" style="justify-content: space-between; align-items:center; margin-top:14px;">
+              <div class="mrc-actions-row" style="justify-content: space-between; align-items:center; margin-top:14px; flex-wrap:wrap; gap:8px;">
                 <span style="font-size:13px; color:var(--accent-cyan); font-weight:700;">
                   🎉 Match Validé &bull; Score d'affinité : ${req.affinity_result.score_global}%
                 </span>
-                <button class="btn btn-sm btn-gradient" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${req.receiver_pseudo}', subtitle: 'Demande acceptée' })">
-                  📊 Découvrir le rapport dans la fenêtre dédiée
-                </button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm btn-outline" style="border-color:rgba(16,185,129,0.45); color:#34d399;" onclick="focusSubscriberAiOnMatch(${req.id}, ${req.receiver_id})">
+                    🤖 Questions IA
+                  </button>
+                  <button class="btn btn-sm btn-gradient" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${req.receiver_pseudo}', subtitle: 'Demande acceptée' })">
+                    📊 Découvrir le rapport dans la fenêtre dédiée
+                  </button>
+                </div>
               </div>
             ` : ''}
           </div>
@@ -6917,6 +6928,8 @@ function renderMatchRequests(data) {
       }).join('');
     }
   }
+
+  refreshSubscriberAiMatchSelector();
 }
 
 async function respondMatchRequestAction(requestId, action) {
@@ -7136,6 +7149,9 @@ function renderAdminSupervisionTable(matches) {
 
         <!-- Actions -->
         <div style="display:flex; align-items:center; gap:8px;" onclick="event.stopPropagation();">
+          <button type="button" class="btn btn-xs btn-outline" style="border-color:rgba(56,189,248,0.45); color:#7dd3fc;" onclick="focusAdminAiOnMatch(${m.id})" title="Simuler des questions IA sur ce couple de match">
+            <span>🤖</span> IA
+          </button>
           <button type="button" class="btn btn-xs btn-primary" onclick="viewAdminSupervisionMatch(${m.id})" title="Voir le rapport complet de ce match">
             <span>👁️</span> Détail
           </button>
@@ -7270,6 +7286,409 @@ async function deleteAdminSupervisionMatch(matchId) {
   } catch (err) {
     alert("Erreur : " + err.message);
   }
+}
+
+// ==========================================
+// MODULE IA AFFINITÉ (ABONNÉ & SIMULATEUR SUPERVISEUR)
+// ==========================================
+const affinityAiState = {
+  subscriber: {
+    mountId: 'subscriberAiChatMount',
+    targetId: null,
+    targetPseudo: '',
+    matchId: null,
+    scopeText: '',
+    loading: false,
+    messages: [],
+    suggestions: []
+  },
+  admin: {
+    mountId: 'adminAiChatMount',
+    targetId: null,
+    targetPseudo: '',
+    partnerId: null,
+    partnerPseudo: '',
+    scopeText: '',
+    loading: false,
+    messages: [],
+    suggestions: []
+  }
+};
+
+function formatAiMarkdownSafe(rawText) {
+  const safe = escapeHtml(String(rawText || ''));
+  return safe
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\n/g, '<br>');
+}
+
+function describeAiScopeModes(classesRaw, restRaw) {
+  const allCls = classesRaw === 'ALL'
+    ? [1, 2, 3, 4, 5, 9]
+    : (Array.isArray(classesRaw) ? classesRaw.map(x => parseInt(x, 10)) : [1, 2]);
+  const restObj = (typeof restRaw === 'object' && restRaw !== null) ? restRaw : {};
+  const defMode = (typeof restRaw === 'string' && restRaw.toLowerCase() === 'detail') ? 'detail' : 'percentage';
+  return allCls.map(cl => {
+    const m = (restObj[String(cl)] || defMode).toLowerCase() === 'detail' ? 'Détail' : '%';
+    return `C${cl} (${m})`;
+  }).join(', ');
+}
+
+function getDefaultAiSuggestions(ctxKey, pseudo) {
+  const p = pseudo || 'ce membre';
+  const base = [
+    `Résume le profil et la personnalité de ${p}.`,
+    `Qu'est-ce que ${p} adore ou n'aime pas dans ses goûts ?`,
+    `Quels sont ses traits personnels (+ sur moi) et son mode de vie ?`
+  ];
+  if (ctxKey === 'subscriber' || affinityAiState.admin.partnerId) {
+    base.unshift(`Quels sont nos points forts et zones de vigilance avec ${p} ?`);
+  }
+  return base.slice(0, 4);
+}
+
+function renderAffinityAiChat(ctxKey) {
+  const st = affinityAiState[ctxKey];
+  if (!st) return;
+  const mount = document.getElementById(st.mountId);
+  if (!mount) return;
+
+  if (!st.targetId) {
+    mount.innerHTML = `<div class="empty-requests-msg">Sélectionnez un membre pour démarrer l'exploration IA.</div>`;
+    return;
+  }
+
+  const suggs = (st.suggestions && st.suggestions.length > 0)
+    ? st.suggestions
+    : getDefaultAiSuggestions(ctxKey, st.targetPseudo);
+  st.suggestions = suggs;
+
+  const suggHtml = suggs.map((q, idx) => `
+    <button type="button" class="ai-qa-chip" onclick="askAffinityAiSuggestion('${ctxKey}', ${idx})" ${st.loading ? 'disabled' : ''}>
+      💡 ${escapeHtml(q)}
+    </button>
+  `).join('');
+
+  const msgsHtml = st.messages.length === 0
+    ? `
+      <div class="ai-qa-msg is-assistant">
+        <div class="ai-qa-msg-meta">🤖 Assistant IA Affinity</div>
+        <div>
+          Posez une question sur <strong>${escapeHtml(st.targetPseudo)}</strong> (goûts, habitudes, envies, personnalité ou affinités).
+          Les réponses s'appuient exclusivement sur ses réponses renseignées dans le périmètre affiché ci-dessus.
+        </div>
+      </div>
+    `
+    : st.messages.map(msg => {
+        if (msg.role === 'user') {
+          return `
+            <div class="ai-qa-msg is-user">
+              <div class="ai-qa-msg-meta"><span>👤</span> Vous</div>
+              <div>${escapeHtml(msg.text)}</div>
+            </div>
+          `;
+        }
+        const refs = Array.isArray(msg.references) ? msg.references : [];
+        const refsHtml = refs.length > 0
+          ? `
+            <div class="ai-qa-refs">
+              <div style="font-size:11px; color:var(--text-dim); font-weight:700;">📌 Questions de référence (${refs.length}) :</div>
+              ${refs.map(r => `
+                <div class="ai-qa-ref-pill">
+                  <span style="color:var(--text-dim);">[${escapeHtml(r.label || '')}]</span>
+                  <strong>${escapeHtml(r.texte || '')}</strong> &rarr; ${escapeHtml(r.reponse || '')}
+                </div>
+              `).join('')}
+            </div>
+          `
+          : '';
+        const engineLabel = msg.engine && msg.engine !== 'affinity-local' ? ` • ${escapeHtml(msg.engine)}` : '';
+        return `
+          <div class="ai-qa-msg is-assistant">
+            <div class="ai-qa-msg-meta">🤖 Réponse IA${engineLabel}</div>
+            <div>${formatAiMarkdownSafe(msg.text)}</div>
+            ${refsHtml}
+          </div>
+        `;
+      }).join('');
+
+  const inputId = `aiQaInput_${ctxKey}`;
+  mount.innerHTML = `
+    <div class="ai-qa-scope-bar">
+      <span>🎯 Cible : <strong style="color:var(--text-bright);">${escapeHtml(st.targetPseudo)}</strong>${st.partnerPseudo ? ` &bull; Comparaison : <strong>${escapeHtml(st.partnerPseudo)}</strong>` : ''}</span>
+      <span>📚 Périmètre : <strong>${escapeHtml(st.scopeText || 'Périmètre du match')}</strong></span>
+    </div>
+    <div class="ai-qa-suggestions">${suggHtml}</div>
+    <div class="ai-qa-thread" id="aiQaThread_${ctxKey}">${msgsHtml}</div>
+    <div class="ai-qa-input-row">
+      <input type="text" id="${inputId}" class="ai-qa-input"
+             placeholder="Posez une question sur ${escapeHtml(st.targetPseudo)} (ex: aime-t-il le sport, la cuisine, les voyages ?)"
+             ${st.loading ? 'disabled' : ''}
+             onkeydown="if(event.key==='Enter'){event.preventDefault(); sendAffinityAiQuestion('${ctxKey}');}">
+      <button type="button" class="btn btn-sm btn-primary" onclick="sendAffinityAiQuestion('${ctxKey}')" ${st.loading ? 'disabled' : ''}>
+        ${st.loading ? '⏳ Analyse...' : '🤖 Poser la question'}
+      </button>
+      ${st.messages.length > 0 ? `
+        <button type="button" class="btn btn-sm btn-outline" onclick="clearAffinityAiThread('${ctxKey}')" title="Effacer l'historique de cette discussion">
+          🧹 Effacer
+        </button>
+      ` : ''}
+    </div>
+  `;
+
+  const threadEl = document.getElementById(`aiQaThread_${ctxKey}`);
+  if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
+}
+
+function clearAffinityAiThread(ctxKey) {
+  const st = affinityAiState[ctxKey];
+  if (!st) return;
+  st.messages = [];
+  renderAffinityAiChat(ctxKey);
+}
+
+function askAffinityAiSuggestion(ctxKey, idx) {
+  const st = affinityAiState[ctxKey];
+  if (!st || !st.suggestions || !st.suggestions[idx]) return;
+  sendAffinityAiQuestion(ctxKey, st.suggestions[idx]);
+}
+
+async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
+  const st = affinityAiState[ctxKey];
+  if (!st || st.loading) return;
+
+  const inputEl = document.getElementById(`aiQaInput_${ctxKey}`);
+  const questionText = (forcedQuestion !== null ? forcedQuestion : (inputEl ? inputEl.value : '')).trim();
+  if (!questionText) {
+    if (inputEl) inputEl.focus();
+    return;
+  }
+  if (!st.targetId) {
+    showToast('⚠️ Sélectionnez d\'abord un membre à analyser.');
+    return;
+  }
+
+  st.messages.push({ role: 'user', text: questionText });
+  st.loading = true;
+  if (inputEl) inputEl.value = '';
+  renderAffinityAiChat(ctxKey);
+
+  try {
+    let payload;
+    if (ctxKey === 'admin') {
+      const scopeMode = document.getElementById('selectAdminAiScope')?.value || 'all_detail';
+      let simClasses = 'ALL';
+      let simRestitution = 'detail';
+      if (scopeMode === 'c1_c2_detail') {
+        simClasses = [1, 2];
+        simRestitution = 'detail';
+      } else if (scopeMode === 'all_pct') {
+        simClasses = 'ALL';
+        simRestitution = 'percentage';
+      }
+      payload = {
+        admin_mode: true,
+        target_id: st.targetId,
+        partner_id: st.partnerId || null,
+        classes: simClasses,
+        restitution: simRestitution,
+        question: questionText
+      };
+    } else {
+      payload = {
+        admin_mode: false,
+        viewer_id: state.activeProfileId,
+        target_id: st.targetId,
+        match_id: st.matchId || null,
+        question: questionText
+      };
+    }
+
+    const res = await authFetch(`${API_BASE}/api/affinity/ai-ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Impossible de générer une réponse IA.');
+    }
+
+    if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+      st.suggestions = data.suggestions;
+    }
+    st.messages.push({
+      role: 'assistant',
+      text: data.answer || 'Aucune réponse disponible.',
+      references: data.references || [],
+      engine: data.engine || 'affinity-local'
+    });
+  } catch (err) {
+    st.messages.push({
+      role: 'assistant',
+      text: `⚠️ Erreur : ${err.message}`,
+      references: []
+    });
+  } finally {
+    st.loading = false;
+    renderAffinityAiChat(ctxKey);
+    const nextInput = document.getElementById(`aiQaInput_${ctxKey}`);
+    if (nextInput) nextInput.focus();
+  }
+}
+
+function getAcceptedMatchesForSubscriberAi() {
+  const myId = state.activeProfileId;
+  const raw = Array.isArray(state.myAcceptedMatches) ? state.myAcceptedMatches : [];
+  return raw.map(m => {
+    const amSender = Number(m.sender_id) === Number(myId);
+    const partnerId = amSender ? Number(m.receiver_id) : Number(m.sender_id);
+    const partnerPseudo = amSender ? (m.receiver_pseudo || `Membre #${partnerId}`) : (m.sender_pseudo || `Membre #${partnerId}`);
+    const score = m.score_global ?? m.affinity_result?.score_global ?? 0;
+    const scopeTxt = describeAiScopeModes(m.validated_classes, m.validated_restitution);
+    return { match: m, matchId: m.id, partnerId, partnerPseudo, score, scopeTxt };
+  });
+}
+
+function refreshSubscriberAiMatchSelector(preferredMatchId = null) {
+  const emptyEl = document.getElementById('subscriberAiEmptyState');
+  const activeEl = document.getElementById('subscriberAiActiveArea');
+  const selEl = document.getElementById('selectSubscriberAiMatch');
+  if (!emptyEl || !activeEl || !selEl) return;
+
+  const list = getAcceptedMatchesForSubscriberAi();
+  if (list.length === 0) {
+    emptyEl.style.display = 'block';
+    activeEl.style.display = 'none';
+    affinityAiState.subscriber.targetId = null;
+    affinityAiState.subscriber.matchId = null;
+    return;
+  }
+
+  emptyEl.style.display = 'none';
+  activeEl.style.display = 'block';
+
+  const prevVal = preferredMatchId ? String(preferredMatchId) : selEl.value;
+  selEl.innerHTML = list.map(item =>
+    `<option value="${item.matchId}" data-partner="${item.partnerId}">🤝 ${escapeHtml(item.partnerPseudo)} (${formatAffId(item.partnerId)}) • Match #${item.matchId} • ${item.score}% (${escapeHtml(item.scopeTxt)})</option>`
+  ).join('');
+
+  const matchFound = list.find(it => String(it.matchId) === String(prevVal)) || list[0];
+  selEl.value = String(matchFound.matchId);
+  onSubscriberAiMatchChange();
+}
+
+function onSubscriberAiMatchChange() {
+  const selEl = document.getElementById('selectSubscriberAiMatch');
+  if (!selEl) return;
+  const chosenId = parseInt(selEl.value, 10);
+  const item = getAcceptedMatchesForSubscriberAi().find(x => x.matchId === chosenId);
+  if (!item) return;
+
+  const st = affinityAiState.subscriber;
+  const changed = (st.matchId !== item.matchId || st.targetId !== item.partnerId);
+  st.matchId = item.matchId;
+  st.targetId = item.partnerId;
+  st.targetPseudo = item.partnerPseudo;
+  st.scopeText = item.scopeTxt;
+  if (changed) {
+    st.messages = [];
+    st.suggestions = [];
+  }
+  renderAffinityAiChat('subscriber');
+}
+
+function focusSubscriberAiOnMatch(matchId, partnerId) {
+  refreshSubscriberAiMatchSelector(matchId);
+  const sec = document.getElementById('subscriberAiQaSection');
+  if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const inp = document.getElementById('aiQaInput_subscriber');
+  if (inp) setTimeout(() => inp.focus(), 350);
+}
+
+function populateAdminAiSelectors() {
+  const selTarget = document.getElementById('selectAdminAiTarget');
+  const selPartner = document.getElementById('selectAdminAiPartner');
+  if (!selTarget || !selPartner) return;
+
+  const prevT = selTarget.value;
+  const prevP = selPartner.value;
+  const eligible = (state.profiles || []).filter(p => p.role === 'subscriber' || p.role === 'guest');
+  const optsHtml = eligible.map(p => {
+    const roleBadge = p.role === 'subscriber' ? '⭐ Abonné' : '👤 Invité';
+    return `<option value="${p.id}">[${formatAffId(p.id)}] ${escapeHtml(p.pseudo)} (${roleBadge})</option>`;
+  }).join('');
+
+  selTarget.innerHTML = `<option value="">-- Sélectionner le membre à interroger --</option>` + optsHtml;
+  selPartner.innerHTML = `<option value="">Aucun (analyse du membre seul)</option>` + optsHtml;
+
+  if (prevT && eligible.some(p => String(p.id) === String(prevT))) {
+    selTarget.value = prevT;
+  } else {
+    const alyssa = eligible.find(p => p.pseudo.toLowerCase() === 'alyssa') || eligible[0];
+    if (alyssa) selTarget.value = String(alyssa.id);
+  }
+
+  if (prevP && eligible.some(p => String(p.id) === String(prevP))) {
+    selPartner.value = prevP;
+  } else {
+    const ar30 = eligible.find(p => p.pseudo.toLowerCase() === 'ar30' && String(p.id) !== selTarget.value);
+    if (ar30) selPartner.value = String(ar30.id);
+  }
+
+  onAdminAiSelectionChange();
+}
+
+function onAdminAiSelectionChange() {
+  const selTarget = document.getElementById('selectAdminAiTarget');
+  const selPartner = document.getElementById('selectAdminAiPartner');
+  const selScope = document.getElementById('selectAdminAiScope');
+  if (!selTarget) return;
+
+  const tId = parseInt(selTarget.value, 10) || null;
+  let pId = parseInt(selPartner?.value, 10) || null;
+  if (pId && tId && pId === tId) {
+    pId = null;
+    if (selPartner) selPartner.value = '';
+  }
+
+  const profiles = state.profiles || [];
+  const tProf = profiles.find(p => p.id === tId);
+  const pProf = profiles.find(p => p.id === pId);
+  const scopeVal = selScope?.value || 'all_detail';
+  const scopeMap = {
+    'all_detail': 'C1 à C9 (Détail Admin)',
+    'c1_c2_detail': 'C1 & C2 simulées (Détail)',
+    'all_pct': 'C1 à C9 simulées (% uniquement)'
+  };
+
+  const st = affinityAiState.admin;
+  const changed = (st.targetId !== tId || st.partnerId !== pId || st.scopeText !== scopeMap[scopeVal]);
+  st.targetId = tId;
+  st.targetPseudo = tProf ? tProf.pseudo : '';
+  st.partnerId = pId;
+  st.partnerPseudo = pProf ? pProf.pseudo : '';
+  st.scopeText = scopeMap[scopeVal] || 'C1 à C9 (Détail Admin)';
+  if (changed) {
+    st.messages = [];
+    st.suggestions = [];
+  }
+  renderAffinityAiChat('admin');
+}
+
+function focusAdminAiOnMatch(matchId) {
+  const m = (state.adminSupervisionMatches || []).find(x => x.id === matchId);
+  if (!m) return;
+  const selTarget = document.getElementById('selectAdminAiTarget');
+  const selPartner = document.getElementById('selectAdminAiPartner');
+  if (selTarget) selTarget.value = String(m.receiver_id);
+  if (selPartner) selPartner.value = String(m.sender_id);
+  onAdminAiSelectionChange();
+  const card = document.getElementById('adminAiSimulatorCard');
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const inp = document.getElementById('aiQaInput_admin');
+  if (inp) setTimeout(() => inp.focus(), 350);
 }
 
 async function computeAffinityAction() {
@@ -13836,6 +14255,13 @@ if ('speechSynthesis' in window && typeof window.speechSynthesis.onvoiceschanged
   };
 }
 
+window.sendAffinityAiQuestion = sendAffinityAiQuestion;
+window.askAffinityAiSuggestion = askAffinityAiSuggestion;
+window.clearAffinityAiThread = clearAffinityAiThread;
+window.onSubscriberAiMatchChange = onSubscriberAiMatchChange;
+window.focusSubscriberAiOnMatch = focusSubscriberAiOnMatch;
+window.onAdminAiSelectionChange = onAdminAiSelectionChange;
+window.focusAdminAiOnMatch = focusAdminAiOnMatch;
 window.onClioOptionToggle = onClioOptionToggle;
 window.onClioAdminTargetChange = onClioAdminTargetChange;
 window.onClioQuickFilterChange = onClioQuickFilterChange;

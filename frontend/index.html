@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <div class="app-container">
@@ -1211,6 +1211,45 @@
               </div>
             </div>
 
+            <!-- 1b. Simulateur IA Superviseur : poser des questions sur les réponses d'un membre / couple -->
+            <div id="adminAiSimulatorCard" class="admin-ai-simulator-card ai-qa-card">
+              <div class="ai-qa-card-header">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <span style="font-size: 26px;">🤖</span>
+                  <div>
+                    <h4 style="margin: 0; font-size: 16.5px; color: #38bdf8;">Simuler des Questions IA sur un Membre (Superviseur)</h4>
+                    <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-dim);">
+                      Interrogez l'assistant IA sur les réponses et le profil d'un membre, seul ou en contexte de match avec un second membre. <strong>Simulation confidentielle</strong> sans notification.
+                    </p>
+                  </div>
+                </div>
+                <span class="role-badge" style="background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc; font-weight: 700;">
+                  🔒 Simulation IA Confidentielle
+                </span>
+              </div>
+
+              <div class="ai-qa-admin-controls">
+                <div>
+                  <label for="selectAdminAiTarget" class="ai-qa-label">👤 Membre analysé (cible des questions) :</label>
+                  <select id="selectAdminAiTarget" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
+                </div>
+                <div>
+                  <label for="selectAdminAiPartner" class="ai-qa-label">🤝 Membre de référence (comparaison optionnelle) :</label>
+                  <select id="selectAdminAiPartner" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
+                </div>
+                <div>
+                  <label for="selectAdminAiScope" class="ai-qa-label">📚 Périmètre simulé :</label>
+                  <select id="selectAdminAiScope" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()">
+                    <option value="all_detail">👑 Vue complète Admin (C1 à C9 • Détail)</option>
+                    <option value="c1_c2_detail">🔍 Simuler match C1 &amp; C2 (Détail)</option>
+                    <option value="all_pct">📊 Simuler match C1 à C9 (% uniquement)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="adminAiChatMount"></div>
+            </div>
+
             <!-- 2. Supervision de TOUS les Matchs demandés & réalisés -->
             <div class="admin-all-matches-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
@@ -1356,6 +1395,36 @@
             <div id="paneSentMatches" class="mrw-pane" style="display:none;">
               <div id="listSentMatches" class="mrw-list">
                 <!-- Rempli par JavaScript -->
+              </div>
+            </div>
+
+            <!-- Sous-module : Assistant IA sur les membres matchés -->
+            <div id="subscriberAiQaSection" class="ai-qa-card ai-qa-subscriber-card" style="margin-top: 26px;">
+              <div class="ai-qa-card-header">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <span style="font-size: 24px;">🤖</span>
+                  <div>
+                    <h4 style="margin: 0; font-size: 16px; color: var(--text-bright);">Questions via IA sur un membre matché</h4>
+                    <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-dim);">
+                      Interrogez l'IA sur les goûts, attentes, personnalité ou compatibilité d'un membre ayant accepté un match avec vous (dans le respect strict des classes autorisées).
+                    </p>
+                  </div>
+                </div>
+                <span class="role-badge" style="background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; font-weight: 700;">
+                  ✨ Référencé sur ses réponses
+                </span>
+              </div>
+
+              <div id="subscriberAiEmptyState" class="empty-requests-msg" style="display: none; margin-top: 10px;">
+                🤝 Aucun match accepté pour le moment. Dès qu'un match est validé avec un autre membre, vous pourrez poser vos questions à l'IA ici.
+              </div>
+
+              <div id="subscriberAiActiveArea" style="display: none;">
+                <div class="ai-qa-sub-selector-row">
+                  <label for="selectSubscriberAiMatch" class="ai-qa-label" style="margin: 0; white-space: nowrap;">Membre / Match sélectionné :</label>
+                  <select id="selectSubscriberAiMatch" class="custom-select" style="flex: 1; min-width: 240px;" onchange="onSubscriberAiMatchChange()"></select>
+                </div>
+                <div id="subscriberAiChatMount"></div>
               </div>
             </div>
           </div>
@@ -4301,6 +4370,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=32"></script>
+  <script src="app.js?v=33"></script>
 </body>
 </html>
