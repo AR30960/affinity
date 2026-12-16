@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
   <div class="app-container">
@@ -686,6 +686,9 @@
             <div class="cockpit-card cockpit-right-card">
               <!-- Barre d'onglets internes -->
               <div class="ckp-tabs-bar">
+                <button class="ckp-tab-btn" id="btnCkpTabAdminOverview" onclick="switchCockpitSubTab('admin-overview')" style="display:none;">
+                  <span>👑</span> Supervision Plateforme <span class="badge-count" id="badgeCountAdminOverview">0</span>
+                </button>
                 <button class="ckp-tab-btn active" id="btnCkpTabCatalog" onclick="switchCockpitSubTab('catalog')">
                   <span>📚</span> Droits d'Accès <span class="badge-count" id="badgeCountCatalog">--</span>
                 </button>
@@ -695,6 +698,108 @@
                 <button class="ckp-tab-btn" id="btnCkpTabMatches" onclick="switchCockpitSubTab('matches')" style="display:none;">
                   <span>💌</span> Mes Matchs <span class="badge-count" id="badgeCountMyMatches">0</span>
                 </button>
+              </div>
+
+              <!-- CONTENU ADMIN : Supervision & Pilotage Administrateur -->
+              <div id="paneCkpAdminOverview" class="ckp-subpane" style="display:none;">
+                <div class="ckp-pane-header" style="margin-bottom: 12px;">
+                  <div>
+                    <h4>Supervision &amp; Pilotage Administrateur</h4>
+                    <p class="text-dim-sm">Indicateurs de la plateforme, tâches en attente et raccourcis d'administration.</p>
+                  </div>
+                  <button type="button" class="btn btn-xs btn-outline" onclick="loadAdminProfileOverview()" title="Actualiser la supervision">
+                    <span>🔄</span> Actualiser
+                  </button>
+                </div>
+
+                <!-- 4 KPI Administrateur -->
+                <div class="admin-ov-kpi-grid">
+                  <div class="ckp-kpi-card" style="cursor:pointer;" onclick="switchTab('admin'); switchAdminSubTab('users');" title="Ouvrir la gestion des profils">
+                    <div class="ckp-kpi-icon">👥</div>
+                    <div class="ckp-kpi-data">
+                      <div class="ckp-kpi-val" id="admOvTotalMembers">0</div>
+                      <div class="ckp-kpi-lbl" id="admOvMembersSub">Membres actifs</div>
+                    </div>
+                  </div>
+                  <div class="ckp-kpi-card" style="cursor:pointer;" onclick="switchTab('admin'); switchAdminSubTab('requests');" title="Traiter les demandes d'accès">
+                    <div class="ckp-kpi-icon">✉️</div>
+                    <div class="ckp-kpi-data">
+                      <div class="ckp-kpi-val" id="admOvPendingReqs">0</div>
+                      <div class="ckp-kpi-lbl">Demandes en attente</div>
+                    </div>
+                  </div>
+                  <div class="ckp-kpi-card" style="cursor:pointer;" onclick="switchTab('questions-bank'); switchBankView('arbitrage');" title="Ouvrir l'espace d'arbitrage">
+                    <div class="ckp-kpi-icon">⚖️</div>
+                    <div class="ckp-kpi-data">
+                      <div class="ckp-kpi-val" id="admOvPendingQuestions">0</div>
+                      <div class="ckp-kpi-lbl" id="admOvPendingQSub">À arbitrer</div>
+                    </div>
+                  </div>
+                  <div class="ckp-kpi-card" style="cursor:pointer;" onclick="switchTab('questions-bank'); switchBankView('active');" title="Ouvrir la banque de questions">
+                    <div class="ckp-kpi-icon">📚</div>
+                    <div class="ckp-kpi-data">
+                      <div class="ckp-kpi-val" id="admOvBankQuestions">0</div>
+                      <div class="ckp-kpi-lbl">Catalogue validé</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- À traiter maintenant -->
+                <div class="admin-ov-section">
+                  <div class="admin-ov-section-head">
+                    <h5>⚡ À traiter maintenant</h5>
+                  </div>
+                  <div id="adminOverviewAlertsBox" class="admin-ov-alerts-list">
+                    <div class="empty-requests-msg">Chargement des alertes...</div>
+                  </div>
+                </div>
+
+                <!-- Accès rapides -->
+                <div class="admin-ov-section">
+                  <div class="admin-ov-section-head">
+                    <h5>🛠️ Raccourcis d'Administration</h5>
+                    <span class="text-dim-sm" id="admOvBackupsHint"></span>
+                  </div>
+                  <div class="admin-ov-shortcuts">
+                    <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('admin'); switchAdminSubTab('users');">
+                      <span>👥</span>
+                      <div><strong>Profils &amp; Rôles</strong><small>Droits, abonnements, tests</small></div>
+                    </button>
+                    <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('admin'); switchAdminSubTab('requests');">
+                      <span>✉️</span>
+                      <div><strong>Demandes d'accès</strong><small>Accorder ou refuser</small></div>
+                    </button>
+                    <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('questions-bank'); switchBankView('arbitrage');">
+                      <span>⚖️</span>
+                      <div><strong>Espace d'Arbitrage</strong><small>Valider les propositions</small></div>
+                    </button>
+                    <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('admin'); switchAdminSubTab('history');">
+                      <span>📜</span>
+                      <div><strong>Journal &amp; Réponses</strong><small>Audit horodaté membres</small></div>
+                    </button>
+                    <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('admin'); switchAdminSubTab('backups');">
+                      <span>💾</span>
+                      <div><strong>Sauvegardes</strong><small>Sécurité base de données</small></div>
+                    </button>
+                    <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('affinity');">
+                      <span>🔮</span>
+                      <div><strong>Calculateur &amp; Matchs</strong><small>Matchs discrets &amp; radar</small></div>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Activité récente des membres -->
+                <div class="admin-ov-section">
+                  <div class="admin-ov-section-head">
+                    <h5>🕒 Dernières activités des membres</h5>
+                    <button type="button" class="btn btn-xs btn-outline" onclick="switchTab('admin'); switchAdminSubTab('history');">
+                      Voir tout →
+                    </button>
+                  </div>
+                  <div id="adminOverviewRecentActivity" class="admin-ov-activity-list">
+                    <div class="empty-requests-msg">Chargement de l'activité récente...</div>
+                  </div>
+                </div>
               </div>
 
               <!-- CONTENU 1 : Catalogue Thématiques / Sujets / Classes avec indicateurs d'accès graphiques -->
@@ -4232,6 +4337,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>

@@ -3284,18 +3284,20 @@ async function renderSingleUserProfile() {
 
   const isAdminProfile = (p.role === 'admin');
 
-  // Pour l'administrateur : masquer l'accès aux questionnaires d'identité (+ sur moi / + sur l'autre)
+  // Pour l'administrateur : masquer les accès questionnaires/identité/demandes (inutiles) et afficher Supervision Plateforme
   const btnIdentitySelf = document.getElementById('btnOpenIdentityQuestionsTop');
   const btnIdentityPartner = document.getElementById('btnOpenPartnerQuestionsTop');
   if (btnIdentitySelf) btnIdentitySelf.style.display = isAdminProfile ? 'none' : 'inline-flex';
   if (btnIdentityPartner) btnIdentityPartner.style.display = isAdminProfile ? 'none' : 'inline-flex';
 
-  // Pour l'administrateur : masquer la carte KPI des réponses aux questions
   const kpiAnswersCard = document.getElementById('ckpKpiAnswersCard');
   if (kpiAnswersCard) kpiAnswersCard.style.display = isAdminProfile ? 'none' : 'flex';
 
-  // Pour l'administrateur : masquer l'onglet Demandes Admin
+  const btnCkpAdminOverview = document.getElementById('btnCkpTabAdminOverview');
+  const btnCkpCatalog = document.getElementById('btnCkpTabCatalog');
   const btnCkpAdminReq = document.getElementById('btnCkpTabAdminRequests');
+  if (btnCkpAdminOverview) btnCkpAdminOverview.style.display = isAdminProfile ? 'inline-flex' : 'none';
+  if (btnCkpCatalog) btnCkpCatalog.style.display = isAdminProfile ? 'none' : 'inline-flex';
   if (btnCkpAdminReq) btnCkpAdminReq.style.display = isAdminProfile ? 'none' : 'inline-flex';
 
   // 🔐 Sécurité & Changement de mot de passe (accessible sur son propre profil)
@@ -3324,22 +3326,26 @@ async function renderSingleUserProfile() {
     loadIdentityAnswers(p.id);
   }
 
-  // 3. Visibilité de l'onglet Matchs selon le rôle
+  // 3. Visibilité de l'onglet Matchs et bascule du volet droit selon le rôle
   const btnMatches = document.getElementById('btnCkpTabMatches');
   if (btnMatches) {
-    btnMatches.style.display = isSub ? 'inline-flex' : 'none';
-    if (!isSub && document.getElementById('paneCkpMatches')?.classList.contains('active')) {
-      switchCockpitSubTab('catalog');
-    }
+    btnMatches.style.display = (!isAdminProfile && isSub) ? 'inline-flex' : 'none';
   }
 
   // 4. Chargement des sous-panneaux
-  loadProfileCatalogAccess(p.id);
-  if (!isAdminProfile) {
+  if (isAdminProfile) {
+    switchCockpitSubTab('admin-overview');
+    loadAdminProfileOverview();
+  } else {
+    if (document.getElementById('paneCkpAdminOverview')?.classList.contains('active')
+      || (!isSub && document.getElementById('paneCkpMatches')?.classList.contains('active'))) {
+      switchCockpitSubTab('catalog');
+    }
+    loadProfileCatalogAccess(p.id);
     loadProfileAdminRequests(p.id);
-  }
-  if (isSub) {
-    loadProfileCockpitMatches(p.id);
+    if (isSub) {
+      loadProfileCockpitMatches(p.id);
+    }
   }
   if (typeof syncClioOptionUi === 'function') {
     syncClioOptionUi();
@@ -3469,6 +3475,7 @@ window.submitChangePassword = submitChangePassword;
 // Bascule des onglets du cockpit profil
 function switchCockpitSubTab(tabName) {
   const tabs = {
+    'admin-overview': { btn: 'btnCkpTabAdminOverview', pane: 'paneCkpAdminOverview' },
     'catalog': { btn: 'btnCkpTabCatalog', pane: 'paneCkpCatalog' },
     'admin-requests': { btn: 'btnCkpTabAdminRequests', pane: 'paneCkpAdminRequests' },
     'matches': { btn: 'btnCkpTabMatches', pane: 'paneCkpMatches' }
@@ -3490,6 +3497,110 @@ function switchCockpitSubTab(tabName) {
     }
   });
 }
+
+async function loadAdminProfileOverview() {
+  const profiles = Array.isArray(state.profiles) ? state.profiles : [];
+  const members = profiles.filter(p => p.role !== 'admin');
+  const subsCount = members.filter(p => p.role === 'subscriber').length;
+  const guestsCount = members.filter(p => p.role !== 'subscriber').length;
+
+  const elMembers = document.getElementById('admOvTotalMembers');
+  const elMembersSub = document.getElementById('admOvMembersSub');
+  const elBank = document.getElementById('admOvBankQuestions');
+  if (elMembers) elMembers.textContent = members.length;
+  if (elMembersSub) elMembersSub.textContent = `${subsCount} abonné${subsCount > 1 ? 's' : ''} • ${guestsCount} invité${guestsCount > 1 ? 's' : ''}`;
+  if (elBank) elBank.textContent = (state.questions || []).length;
+
+  const [reqsData, pendData, bkpData, histData] = await Promise.all([
+    fetch(`${API_BASE}/api/admin/access-requests`).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(`${API_BASE}/api/admin/questions/pending`).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(`${API_BASE}/api/admin/backups`).then(r => r.ok ? r.json() : null).catch(() => null),
+    authFetch(`${API_BASE}/api/admin/user-actions-history?limit=5`).then(r => r.ok ? r.json() : null).catch(() => null)
+  ]);
+
+  const allReqs = reqsData?.requests || [];
+  const pendingReqs = allReqs.filter(r => r.status === 'pending');
+  const pendingQs = pendData?.pending_questions || [];
+  const pendingMains = pendingQs.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.classe === 8);
+
+  const elReqs = document.getElementById('admOvPendingReqs');
+  const elPendQ = document.getElementById('admOvPendingQuestions');
+  const elPendQSub = document.getElementById('admOvPendingQSub');
+  const badgeOverview = document.getElementById('badgeCountAdminOverview');
+  const bkpHint = document.getElementById('admOvBackupsHint');
+
+  if (elReqs) elReqs.textContent = pendingReqs.length;
+  if (elPendQ) elPendQ.textContent = pendingQs.length;
+  if (elPendQSub) elPendQSub.textContent = pendingQs.length > 0 ? `${pendingMains.length} princ. / ${pendingQs.length - pendingMains.length} attach.` : 'À arbitrer';
+  if (badgeOverview) badgeOverview.textContent = pendingReqs.length + pendingQs.length;
+  if (bkpHint && bkpData) {
+    const bCount = bkpData.total || 0;
+    bkpHint.textContent = `${bCount} sauvegarde${bCount > 1 ? 's' : ''} locale${bCount > 1 ? 's' : ''}`;
+  }
+
+  const alertsBox = document.getElementById('adminOverviewAlertsBox');
+  if (alertsBox) {
+    const alertRows = [];
+    if (pendingReqs.length > 0) {
+      alertRows.push(`
+        <div class="admin-ov-alert-row is-warning">
+          <div>
+            <strong>✉️ ${pendingReqs.length} demande${pendingReqs.length > 1 ? 's' : ''} d'accès en attente</strong>
+            <div class="text-dim-sm">${pendingReqs.slice(0, 3).map(r => `${escapeHtml(r.pseudo || '')} (${escapeHtml(r.target_type === 'classe' ? 'Classe ' + r.target_value : r.target_value)})`).join(' • ')}</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary" onclick="switchTab('admin'); switchAdminSubTab('requests');">Traiter</button>
+        </div>
+      `);
+    } else {
+      alertRows.push(`
+        <div class="admin-ov-alert-row is-ok">
+          <div><strong>✅ Demandes d'accès à jour</strong><div class="text-dim-sm">Aucune demande membre en attente.</div></div>
+        </div>
+      `);
+    }
+
+    if (pendingQs.length > 0) {
+      alertRows.push(`
+        <div class="admin-ov-alert-row is-warning">
+          <div>
+            <strong>⚖️ ${pendingQs.length} proposition${pendingQs.length > 1 ? 's' : ''} à arbitrer</strong>
+            <div class="text-dim-sm">${pendingMains.length} question${pendingMains.length > 1 ? 's' : ''} principale${pendingMains.length > 1 ? 's' : ''} et ${pendingQs.length - pendingMains.length} rattachée${(pendingQs.length - pendingMains.length) > 1 ? 's' : ''}.</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-outline" style="border-color:#f59e0b; color:#fbbf24;" onclick="switchTab('questions-bank'); switchBankView('arbitrage');">Arbitrer</button>
+        </div>
+      `);
+    } else {
+      alertRows.push(`
+        <div class="admin-ov-alert-row is-ok">
+          <div><strong>✅ Arbitrage à jour</strong><div class="text-dim-sm">Toutes les propositions ont été examinées.</div></div>
+        </div>
+      `);
+    }
+    alertsBox.innerHTML = alertRows.join('');
+  }
+
+  const activityBox = document.getElementById('adminOverviewRecentActivity');
+  if (activityBox) {
+    const items = histData?.items || [];
+    if (items.length === 0) {
+      activityBox.innerHTML = `<div class="empty-requests-msg">Aucune activité récente enregistrée.</div>`;
+    } else {
+      activityBox.innerHTML = items.map(it => {
+        const dt = it.created_at ? new Date(it.created_at.replace(' ', 'T')).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        return `
+          <div class="admin-ov-activity-item">
+            <div style="min-width:0; flex:1;">
+              <strong style="color:#7dd3fc;">${escapeHtml(it.pseudo || ('#' + it.profile_id))}</strong>
+              <span style="color:var(--text-main);"> — ${escapeHtml(it.summary || it.target_label || it.action_type || '')}</span>
+            </div>
+            <span style="font-size:11px; color:var(--text-dim); white-space:nowrap;">${escapeHtml(dt)}</span>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+}
+window.loadAdminProfileOverview = loadAdminProfileOverview;
 
 // Chargement du Catalogue et des Droits d'Accès du profil avec Rendu Graphique, Packs & Coches Cliquables
 async function loadProfileCatalogAccess(profileId) {
