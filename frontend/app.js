@@ -11292,6 +11292,382 @@ function extractUahAxes(item) {
   // Si c'est une modification et que changes n'est pas encore rempli, chercher dans le summary (ex: "Vécu : Peu (1) ➔ Souvent (3)")
   if (isModification && !changes && item.summary && item.summary.includes('➔')) {
     changes = {};
+    const arrowMatches = item.summary.matchAll(/([VADPG]|v[ée]cu|actuel|d[ée]sir[ée]|attendu|go[ûu]t)[^:=(]*[:=]\s*.*?\((\d+)\)\s*➔\s*.*?\((\d+)\)/gi);
+    for (const am of arrowMatches) {
+      const axisName = am[1].toUpperCase();
+      let key = 'V';
+      if (axisName.startsWith('A') && !axisName.startsWith('ATT')) key = 'A';
+      else if (axisName.startsWith('D')) key = 'D';
+      else if (axisName.startsWith('P') || axisName.startsWith('ATT')) key = 'P';
+      else if (axisName.startsWith('G')) key = 'G';
+      const oVal = parseInt(am[2], 10);
+      const nVal = parseInt(am[3], 10);
+      changes[key] = { old: oVal, new: nVal };
+      if (!axes) axes = {};
+      axes[key] = nVal;
+    }
+  }
+
+  // Extraire le sujet depuis summary s'il est au format "Question #X (Sujet) :"
+  if (!sujet && item.summary) {
+    const sMatch = item.summary.match(/\(([^)]+)\)\s*:/);
+    if (sMatch) {
+      sujet = sMatch[1];
+    }
+  }
+
+  return { axes, oldAxes, changes, isModification, nature, sujet };
+}
+
+function formatUahActionSummary(item) {
+  if (item.action_type === 'QUESTION_ANSWER') {
+    const { axes, changes, isModification, sujet } = extractUahAxes(item);
+    if (axes && Object.keys(axes).length > 0) {
+      const axisConfigs = [
+        { key: 'V', name: 'Vécu', pillClass: 'pill-v' },
+        { key: 'A', name: 'Actuel', pillClass: 'pill-a' },
+        { key: 'D', name: 'Désiré', pillClass: 'pill-d' },
+        { key: 'P', name: 'Attendu autre', pillClass: 'pill-p' },
+        { key: 'G', name: 'Goût', pillClass: 'pill-g' }
+      ];
+
+      let pills = [];
+      axisConfigs.forEach(ac => {
+        if (axes[ac.key] !== undefined) {
+          const val = axes[ac.key];
+          const info = getAffinityScaleInfo(ac.key, val);
+          const pillExtraClass = info.isExclusion ? ' pill-exclusion' : '';
+
+          // Vérifier si cet axe a été modifié
+          const axisChange = (isModification && changes && changes[ac.key]) ? changes[ac.key] : null;
+
+          if (axisChange && axisChange.old !== undefined && axisChange.old !== null && axisChange.old !== val) {
+            const oldVal = axisChange.old;
+            const oldInfo = getAffinityScaleInfo(ac.key, oldVal);
+            const tooltip = `${ac.name} modifié : ${oldInfo.label} (${oldVal}) ➔ ${info.label} (${val}) - ${info.meaning}`;
+            pills.push(`
+              <span class="uah-axis-pill ${ac.pillClass} pill-modified${pillExtraClass}" title="${escapeHtml(tooltip)}">
+                <span class="axis-name">${escapeHtml(ac.name)}</span>
+                <span class="axis-score uah-diff-score">
+                  <span class="uah-old-score" title="Ancienne valeur : ${escapeHtml(oldInfo.label)}">${escapeHtml(oldInfo.label)} (${oldVal})</span>
+                  <span class="uah-arrow">➔</span>
+                  <span class="uah-new-score" title="Nouvelle valeur : ${escapeHtml(info.label)}">${escapeHtml(info.label)} (${val})</span>
+                </span>
+              </span>
+            `);
+          } else {
+            const tooltip = `${ac.name} : ${info.label} (${val}) - ${info.meaning}`;
+            pills.push(`
+              <span class="uah-axis-pill ${ac.pillClass}${pillExtraClass}" title="${escapeHtml(tooltip)}">
+                <span class="axis-name">${escapeHtml(ac.name)}</span>
+                <span class="axis-score">${escapeHtml(info.label)} (${val})</span>
+              </span>
+            `);
+          }
+        }
+      });
+
+      return `
+        <div class="uah-axes-summary-wrap">
+          ${sujet ? `<div class="uah-axes-subject-tag" title="Thématique : ${escapeHtml(sujet)}"><span>📂</span> ${escapeHtml(sujet)}</div>` : ''}
+          <div class="uah-axes-pills-row">
+            ${pills.join('')}
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  // Formatage pour les fiches d'identité et modifications textuelles
+  const summary = item.summary || '-';
+  if (item.action_type === 'IDENTITY_CARD_UPDATE' && summary.includes('➔')) {
+    // Mise en valeur des flèches d'évolution
+    const formatted = escapeHtml(summary).replace(/➔/g, '<span style="color:#fbbf24; font-weight:800; padding:0 3px;">➔</span>');
+    return `
+      <div class="uah-summary-text" title="${escapeHtml(summary)}">
+        ${formatted}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="uah-summary-text" title="${escapeHtml(summary)}">
+      ${escapeHtml(summary)}
+    </div>
+  `;
+}
+
+function formatUahDateTime(rawDate) {
+  if (!rawDate) return '-';
+  const txt = String(rawDate).trim();
+  const isoCandidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(txt)
+    ? txt.replace(' ', 'T') + 'Z'
+    : txt;
+  const d = new Date(isoCandidate);
+  if (!isNaN(d.getTime())) {
+    return d.toLocaleString('fr-FR', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+  }
+  return txt;
+}
+
+function renderAdminActivityHistory(items, offset) {
+  const tbody = document.getElementById('adminUserActionsTableBody');
+  if (!tbody) return;
+
+  if (!items || items.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align:center; padding:32px 16px; color:var(--text-dim);">
+          <div style="font-size:24px; margin-bottom:8px;">🔍</div>
+          <div>Aucune action utilisateur ne correspond aux critères de filtre sélectionnés.</div>
+          <button class="btn btn-xs btn-outline" onclick="resetUahFilters()" style="margin-top:10px;">Réinitialiser les filtres</button>
+        </td>
+      </tr>
+    `;
+    updateUahPaginationBar(0, 0, 0);
+    return;
+  }
+
+  tbody.innerHTML = items.map(item => {
+    // Formatage de la date en heure locale précise
+    const dateStr = formatUahDateTime(item.created_at);
+
+    // Avatar et Membre
+    const pseudo = item.pseudo || `Profil #${item.profile_id}`;
+    const initial = (pseudo.charAt(0) || 'U').toUpperCase();
+    const roleBadge = item.role === 'admin' 
+      ? '<span class="role-badge admin" style="font-size:10px; padding:1px 6px;">Admin</span>' 
+      : (item.role === 'subscriber' ? '<span class="role-badge subscriber" style="font-size:10px; padding:1px 6px;">Abonné</span>' : '<span class="role-badge guest" style="font-size:10px; padding:1px 6px;">Invité</span>');
+
+    // Nature de l'action : 1ère saisie ou Modification
+    const isFirstEntry = (item.nature === '1ère saisie' || (!item.nature && item.action_category === 'reponse'));
+    const natureBadge = isFirstEntry
+      ? '<span class="uah-badge first-entry" title="Première saisie de cette réponse">✨ 1ère saisie</span>'
+      : '<span class="uah-badge modification" title="Modification d\'une valeur préexistante">🔄 Modification</span>';
+
+    // Type d'action
+    let typeClass = 'uah-type-tag';
+    let typeLabel = item.action_type || 'AUTRE';
+    if (item.action_type === 'QUESTION_ANSWER') {
+      typeClass += ' question-answer';
+      typeLabel = 'Quiz standard';
+    } else if (item.action_type === 'IDENTITY_SELF') {
+      typeClass += ' identity-self';
+      typeLabel = '+ sur vous';
+    } else if (item.action_type === 'IDENTITY_PARTNER') {
+      typeClass += ' identity-partner';
+      typeLabel = '+ sur l\'autre';
+    } else if (item.action_type === 'IDENTITY_CARD_UPDATE') {
+      typeClass += ' card-update';
+      typeLabel = 'Fiche Identité';
+    } else if (item.action_type === 'PASSWORD_CHANGE') {
+      typeClass += ' password';
+      typeLabel = 'Mot de passe';
+    } else if (item.action_type === 'ACCESS_REQUEST') {
+      typeClass += ' question-answer';
+      typeLabel = 'Demande Accès';
+    } else if (item.action_type === 'MATCH_REQUEST') {
+      typeClass += ' identity-partner';
+      typeLabel = 'Demande Match';
+    }
+
+    const targetLabel = item.target_label || (item.target_id ? `Question #${item.target_id}` : '-');
+
+    return `
+      <tr>
+        <td>
+          <span class="uah-date-text">${escapeHtml(dateStr)}</span>
+        </td>
+        <td>
+          <div class="uah-user-cell">
+            <div class="uah-user-avatar">${escapeHtml(initial)}</div>
+            <div class="uah-user-info">
+              <div class="uah-user-pseudo">
+                <span>${escapeHtml(pseudo)}</span>
+                ${roleBadge}
+              </div>
+              <div class="uah-user-code">${escapeHtml(item.code_profil || `ID #${item.profile_id}`)}</div>
+            </div>
+          </div>
+        </td>
+        <td>${natureBadge}</td>
+        <td><span class="${typeClass}">${escapeHtml(typeLabel)}</span></td>
+        <td>
+          <div style="font-size:12.5px; color:var(--text-bright); max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(targetLabel)}">
+            ${escapeHtml(targetLabel)}
+          </div>
+        </td>
+        <td>
+          ${formatUahActionSummary(item)}
+        </td>
+        <td style="text-align:right;">
+          <div style="display:flex; align-items:center; justify-content:flex-end; gap:5px;">
+            <button class="btn btn-xs btn-outline" onclick="openUahDetailsModal(${item.id})" title="Voir les détails complets">
+              <span>👁️</span>
+            </button>
+            <button class="btn btn-xs btn-danger-outline" onclick="deleteSingleUahAction(${item.id})" title="Supprimer cette action du journal d'audit">
+              <span>🗑️</span>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  const startIdx = offset + 1;
+  const endIdx = Math.min(offset + items.length, uahState.totalFiltered);
+  updateUahPaginationBar(startIdx, endIdx, uahState.totalFiltered);
+}
+
+function updateUahPaginationBar(startIdx, endIdx, total) {
+  const infoEl = document.getElementById('uahPaginationInfo');
+  const prevBtn = document.getElementById('btnUahPrevPage');
+  const nextBtn = document.getElementById('btnUahNextPage');
+  const indicator = document.getElementById('uahPageIndicator');
+
+  if (infoEl) {
+    if (total === 0) {
+      infoEl.textContent = "Aucune action trouvée";
+    } else {
+      infoEl.textContent = `Affichage de ${startIdx} à ${endIdx} sur ${total} action(s) filtrée(s)`;
+    }
+  }
+
+  if (indicator) {
+    indicator.textContent = `Page ${uahState.page} / ${uahState.totalPages}`;
+  }
+
+  if (prevBtn) {
+    prevBtn.disabled = (uahState.page <= 1);
+  }
+  if (nextBtn) {
+    nextBtn.disabled = (uahState.page >= uahState.totalPages);
+  }
+}
+
+function changeUahPage(delta) {
+  const newPage = uahState.page + delta;
+  if (newPage >= 1 && newPage <= uahState.totalPages) {
+    uahState.page = newPage;
+    loadAdminActivityHistory();
+  }
+}
+
+function updateUahResponsesQuickBtn() {
+  const btn = document.getElementById('btnUahResponsesOnly');
+  if (btn) {
+    btn.classList.toggle('active', uahState.actionType === 'ALL_ANSWERS');
+  }
+}
+
+function filterUahResponsesOnly() {
+  const typeSelect = document.getElementById('uahFilterActionType');
+  const nextVal = uahState.actionType === 'ALL_ANSWERS' ? 'all' : 'ALL_ANSWERS';
+  uahState.actionType = nextVal;
+  if (typeSelect) typeSelect.value = nextVal;
+  updateUahResponsesQuickBtn();
+  uahState.page = 1;
+  loadAdminActivityHistory();
+}
+
+function openMemberAnswersHistory(pseudo) {
+  if (!pseudo) return;
+  switchTab('admin');
+  if (typeof switchAdminSubTab === 'function') {
+    switchAdminSubTab('history');
+  }
+  uahState.pseudo = pseudo;
+  uahState.actionType = 'ALL_ANSWERS';
+  uahState.page = 1;
+  const pseudoSelect = document.getElementById('uahFilterPseudo');
+  const typeSelect = document.getElementById('uahFilterActionType');
+  if (pseudoSelect) pseudoSelect.value = pseudo;
+  if (typeSelect) typeSelect.value = 'ALL_ANSWERS';
+  updateUahResponsesQuickBtn();
+  loadAdminActivityHistory();
+}
+
+function applyHistoryFilters() {
+  const pseudoSelect = document.getElementById('uahFilterPseudo');
+  const catSelect = document.getElementById('uahFilterCategory');
+  const typeSelect = document.getElementById('uahFilterActionType');
+  const searchInput = document.getElementById('uahFilterSearch');
+  const dateFromInput = document.getElementById('uahFilterDateFrom');
+  const dateToInput = document.getElementById('uahFilterDateTo');
+
+  if (pseudoSelect) uahState.pseudo = pseudoSelect.value;
+  if (catSelect) uahState.category = catSelect.value;
+  if (typeSelect) uahState.actionType = typeSelect.value;
+  if (searchInput) uahState.search = searchInput.value;
+  if (dateFromInput) uahState.dateFrom = dateFromInput.value;
+  if (dateToInput) uahState.dateTo = dateToInput.value;
+
+  updateUahResponsesQuickBtn();
+  uahState.page = 1;
+  loadAdminActivityHistory();
+}
+
+function onUahDateInputChanged() {
+  // Désactiver les boutons de raccourcis si l'utilisateur entre une date manuelle
+  setActiveUahPeriodButton(null);
+  applyHistoryFilters();
+}
+
+function setUahPeriodShortcut(shortcut) {
+  uahState.periodShortcut = shortcut;
+  setActiveUahPeriodButton(shortcut);
+
+  const now = new Date();
+  const dateToEl = document.getElementById('uahFilterDateTo');
+  const dateFromEl = document.getElementById('uahFilterDateFrom');
+
+  const formatYmd = (d) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  if (shortcut === 'today') {
+    const todayStr = formatYmd(now);
+    uahState.dateFrom = todayStr;
+    uahState.dateTo = todayStr;
+  } else if (shortcut === '7d') {
+    const past = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+    uahState.dateFrom = formatYmd(past);
+    uahState.dateTo = formatYmd(now);
+  } else if (shortcut === '30d') {
+    const past = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
+    uahState.dateFrom = formatYmd(past);
+    uahState.dateTo = formatYmd(now);
+  } else {
+    // all
+    uahState.dateFrom = '';
+    uahState.dateTo = '';
+  }
+
+  if (dateFromEl) dateFromEl.value = uahState.dateFrom;
+  if (dateToEl) dateToEl.value = uahState.dateTo;
+
+  applyHistoryFilters();
+}
+
+function setActiveUahPeriodButton(shortcut) {
+  ['btnUahToday', 'btnUah7d', 'btnUah30d', 'btnUahAll'].forEach(id => {
+    const btn = document.getElementById(id);
+    if (btn) btn.classList.remove('active');
+  });
+  if (shortcut === 'today') document.getElementById('btnUahToday')?.classList.add('active');
+  else if (shortcut === '7d') document.getElementById('btnUah7d')?.classList.add('active');
+  else if (shortcut === '30d') document.getElementById('btnUah30d')?.classList.add('active');
+  else if (shortcut === 'all') document.getElementById('btnUahAll')?.classList.add('active');
+}
+
+function debounceUahSearch() {
+  clearTimeout(uahSearchDebounceTimer);
   uahSearchDebounceTimer = setTimeout(() => {
     applyHistoryFilters();
   }, 350);
