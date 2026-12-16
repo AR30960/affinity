@@ -1489,6 +1489,11 @@ function switchTab(tabName) {
     showToast('⚠️ Accès restreint : La banque de questions est réservée aux administrateurs.');
     return;
   }
+  // Sécurité d'accès : Aperçu Mobile & Montre réservé exclusivement aux Administrateurs
+  if (tabName === 'devices-preview' && !isCurrentAdmin()) {
+    showToast('⚠️ Accès restreint : La section Mobile & Montre est réservée aux administrateurs.');
+    return;
+  }
   // Sécurité d'accès : Console d'administration réservée aux Administrateurs
   if (tabName === 'admin' && !isCurrentAdmin()) {
     showToast('⚠️ Accès restreint : La console d\'administration est réservée aux administrateurs.');
@@ -1883,6 +1888,20 @@ function applyRolePermissionsUi() {
       }
     } else {
       navQuestionnaire.style.display = 'flex';
+    }
+  }
+
+  // 3c bis. Onglet Mobile & Montre dans la sidebar (Réservé exclusivement à l'Administrateur)
+  const navDevicesPreview = document.getElementById('navDevicesPreviewItem');
+  if (navDevicesPreview) {
+    if (isCurrentAdmin()) {
+      navDevicesPreview.style.display = 'flex';
+    } else {
+      navDevicesPreview.style.display = 'none';
+      const currentActivePane = document.querySelector('.tab-pane.active');
+      if (currentActivePane && currentActivePane.id === 'tab-devices-preview') {
+        switchTab('dashboard');
+      }
     }
   }
 
