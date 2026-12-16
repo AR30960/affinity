@@ -7393,11 +7393,25 @@ function renderAffinityAiChat(ctxKey) {
         const refsHtml = refs.length > 0
           ? `
             <div class="ai-qa-refs">
-              <div style="font-size:11px; color:var(--text-dim); font-weight:700;">📌 Questions de référence (${refs.length}) :</div>
+              <div style="font-size:11px; color:var(--text-dim); font-weight:700;">📌 Questions répondues de référence (${refs.length}) :</div>
               ${refs.map(r => `
                 <div class="ai-qa-ref-pill">
                   <span style="color:var(--text-dim);">[${escapeHtml(r.label || '')}]</span>
                   <strong>${escapeHtml(r.texte || '')}</strong> &rarr; ${escapeHtml(r.reponse || '')}
+                </div>
+              `).join('')}
+            </div>
+          `
+          : '';
+        const unans = Array.isArray(msg.unanswered_questions) ? msg.unanswered_questions : [];
+        const unansHtml = unans.length > 0
+          ? `
+            <div class="ai-qa-refs">
+              <div style="font-size:11px; color:#fbbf24; font-weight:700;">⚠️ Questions en rapport non encore répondues (${unans.length}) :</div>
+              ${unans.map(u => `
+                <div class="ai-qa-unanswered-pill">
+                  <span style="color:var(--text-dim);">[Classe ${escapeHtml(String(u.classe || ''))} • ${escapeHtml(u.thematique || '')}]</span>
+                  <strong>${escapeHtml(u.texte || '')}</strong>
                 </div>
               `).join('')}
             </div>
@@ -7409,6 +7423,7 @@ function renderAffinityAiChat(ctxKey) {
             <div class="ai-qa-msg-meta">🤖 Réponse IA${engineLabel}</div>
             <div>${formatAiMarkdownSafe(msg.text)}</div>
             ${refsHtml}
+            ${unansHtml}
           </div>
         `;
       }).join('');
@@ -7522,13 +7537,15 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
       role: 'assistant',
       text: data.answer || 'Aucune réponse disponible.',
       references: data.references || [],
+      unanswered_questions: data.unanswered_questions || [],
       engine: data.engine || 'affinity-local'
     });
   } catch (err) {
     st.messages.push({
       role: 'assistant',
       text: `⚠️ Erreur : ${err.message}`,
-      references: []
+      references: [],
+      unanswered_questions: []
     });
   } finally {
     st.loading = false;

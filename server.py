@@ -3287,37 +3287,49 @@ _AI_DP_LABELS = {
 _AI_STOPWORDS = {
     "le", "la", "les", "un", "une", "des", "du", "de", "d", "l", "a", "au", "aux", "en", "et", "ou",
     "est", "sont", "il", "elle", "ils", "elles", "on", "nous", "vous", "ce", "cet", "cette", "ces",
-    "que", "qui", "quoi", "quel", "quelle", "quels", "quelles", "comment", "pourquoi", "ou", "quand",
+    "que", "qui", "quoi", "quel", "quelle", "quels", "quelles", "comment", "pourquoi", "quand",
     "combien", "y", "t", "dans", "sur", "pour", "par", "avec", "sans", "chez", "mon", "ma", "mes",
     "son", "sa", "ses", "notre", "nos", "votre", "vos", "leur", "leurs", "je", "tu", "se", "me", "te",
     "ne", "pas", "plus", "moins", "tres", "trop", "peu", "bien", "mal", "tout", "tous", "toute",
     "toutes", "autre", "autres", "membre", "personne", "question", "questions", "reponse", "reponses",
-    "repondu", "dit", "pense", "penser", "avis", "faire", "fait", "avoir", "etre", "aime", "aimer"
+    "repondu", "dit", "pense", "penses", "penser", "faire", "fait", "fais", "faites", "avoir", "etre",
+    "aime", "aimes", "aimez", "aimer", "aimait", "aimerait", "prefere", "preferes", "veux", "veut",
+    "voulez", "souhaite", "souhaites", "dis", "peux", "savoir", "connais", "connait", "sujet", "theme"
 }
 
 _AI_SYNONYM_GROUPS = [
     {"manger", "cuisine", "cuisiner", "aliment", "alimentation", "nourriture", "repas", "gastronomie", "plat", "plats", "gout", "gouts"},
     {"legume", "legumes", "tomate", "carotte", "courgette", "salade", "potager", "vert"},
-    {"fruit", "fruits", "pomme", "fraise", "banane", "orange", "sucre"},
+    {"fruit", "fruits", "pomme", "fraise", "banane", "orange", "poire", "cerise"},
     {"viande", "viandes", "boeuf", "poulet", "porc", "agneau", "canard", "charcuterie", "abat"},
-    {"poisson", "poissons", "crustace", "crustaces", "fruit_mer", "saumon", "crevette", "huitre"},
-    {"fromage", "fromages", "chevre", "lait", "laitier"},
+    {"poisson", "poissons", "crustace", "crustaces", "saumon", "crevette", "huitre", "moule", "thon"},
+    {"fromage", "fromages", "chevre", "laitier", "camembert", "brie", "comte", "gruyere", "emmental", "roquefort", "munster", "raclette", "fondue", "parmesan", "mozzarella"},
     {"dessert", "desserts", "patisserie", "patisseries", "douceur", "douceurs", "chocolat", "gateau", "glace"},
     {"boisson", "boissons", "boire", "alcool", "alcools", "vin", "biere", "cocktail", "aperitif", "cafe", "the", "infusion"},
-    {"sport", "sportif", "sportive", "exercice", "courir", "course", "velo", "natation", "fitness", "activite", "activites"},
+    {"sport", "sportif", "sportive", "exercice", "courir", "course", "velo", "natation", "fitness", "musculation", "marche", "randonnee"},
     {"culture", "media", "medias", "cinema", "film", "films", "serie", "series", "tele", "television", "theatre", "expo", "musee"},
     {"musique", "chanson", "concert", "danse", "danser", "instrument", "chanter"},
     {"livre", "livres", "lire", "lecture", "roman", "bd"},
-    {"voyage", "voyager", "voyages", "vacance", "vacances", "mer", "montagne", "camping", "avion", "etranger"},
+    {"voyage", "voyager", "voyages", "vacance", "vacances", "mer", "montagne", "camping", "avion", "etranger", "balade", "nature"},
     {"sexe", "sexualite", "intime", "intimite", "sensuel", "sensuelle", "erotique", "plaisir", "desir", "calin", "tendresse", "baiser"},
-    {"couple", "amour", "relation", "relations", "fidele", "fidelite", "jaloux", "jalousie", "engagement", "mariage", "vie_couple"},
+    {"couple", "amour", "relation", "relations", "fidele", "fidelite", "jaloux", "jalousie", "engagement", "mariage"},
     {"famille", "enfant", "enfants", "parent", "parents", "bebe"},
     {"caractere", "personnalite", "comportement", "humour", "rire", "calme", "timide", "sociable", "colere", "patience", "qualite", "defaut"},
     {"sortie", "sorties", "ami", "amis", "soiree", "soirees", "fete", "restaurant", "bar"},
+    {"menage", "domestique", "domestiques", "repassage", "lessive", "tache", "taches", "maison"},
     {"animal", "animaux", "chien", "chat"},
-    {"age", "ans", "naissance", "ne", "nee", "anniversaire"},
+    {"age", "naissance", "anniversaire"},
     {"ville", "habite", "habiter", "region", "commune", "adresse", "localisation", "distance"},
     {"physique", "taille", "poids", "cheveux", "yeux", "style", "look", "corpulence", "origine", "origines"}
+]
+
+# Liens connexes élargis : permet de relier un aliment précis à la cuisine/alimentation, un loisir à sa thématique, etc.
+_AI_RELATED_DOMAINS = [
+    {"fromage", "legume", "fruit", "viande", "poisson", "dessert", "boisson", "alimentation", "cuisine", "cuisiner", "manger", "repas", "gastronomie", "gouts", "restaurant"},
+    {"sport", "balade", "nature", "randonnee", "activites", "voyage", "mer", "montagne"},
+    {"cinema", "musique", "livre", "lecture", "theatre", "culture", "medias", "sortie", "concert"},
+    {"sexe", "sexualite", "tendresse", "calin", "couple", "relation", "amour", "fidelite", "jalousie"},
+    {"menage", "repassage", "lessive", "cuisine", "domestique", "maison"}
 ]
 
 
@@ -3348,6 +3360,28 @@ def _ai_expand_tokens(tokens):
             if tok in grp:
                 expanded.update(grp)
     return expanded
+
+
+def _ai_expand_related_domains(tokens):
+    related = set()
+    expanded = _ai_expand_tokens(tokens)
+    for tok in expanded:
+        for dom in _AI_RELATED_DOMAINS:
+            if tok in dom:
+                related.update(dom)
+    related.difference_update(expanded)
+    return related
+
+
+def _ai_has_token_or_phrase(tokens_set: set, text_norm: str, candidates) -> bool:
+    for c in candidates:
+        if " " in c:
+            if re.search(r"\b" + re.escape(c) + r"\b", text_norm):
+                return True
+        else:
+            if c in tokens_set or re.search(r"\b" + re.escape(c) + r"\b", text_norm):
+                return True
+    return False
 
 
 def _ai_calc_age(date_naissance: str):
@@ -3472,8 +3506,9 @@ def _format_answer_summary_fr(q_type: str, ans_dict: dict) -> str:
         if ax in ans_dict and ans_dict[ax] is not None:
             v = ans_dict[ax]
             lbl_title, scale_map = axis_names[ax]
-            lbl_val = scale_map.get(v, str(v))
-            parts.append(f"{lbl_title} : {v} - {lbl_val}")
+            lbl_val = scale_map.get(v)
+            val_fmt = f"{v} - {lbl_val}" if lbl_val else str(v)
+            parts.append(f"{lbl_title} : {val_fmt}")
     return " ; ".join(parts) if parts else "Non renseigné"
 
 
@@ -3522,15 +3557,15 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                 "reponse": val_txt
             })
 
-    # Réponses aux questionnaires (regroupées par question)
+    # Réponses aux questionnaires (regroupées par question) - exclut id=0 ('Pas de questions liées')
     c.execute("""
         SELECT a.question_id, a.axis, a.value,
                q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
                pq.texte as parent_texte
         FROM answers a
         JOIN questions q ON a.question_id = q.id
-        LEFT JOIN questions pq ON q.n_quest_lie = pq.id
-        WHERE a.profile_id = ?
+        LEFT JOIN questions pq ON q.n_quest_lie > 0 AND q.n_quest_lie = pq.id
+        WHERE a.profile_id = ? AND q.id > 0 AND q.classe != 8
         ORDER BY q.classe, q.thematique, q.sujet, q.id
     """, (target_id,))
     grouped_answers = {}
@@ -3545,9 +3580,66 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                 "sujet": r["sujet"] or "Général",
                 "type": r["type"] or "MULTI",
                 "texte": full_text,
+                "n_quest_lie": int(r["n_quest_lie"] or 0),
                 "axes": {}
             }
         grouped_answers[qid]["axes"][r["axis"]] = r["value"]
+
+    # Réponses éventuelles du comparateur (viewer) pour analyser l'affinité question par question
+    viewer_grouped = {}
+    if viewer_id and int(viewer_id) != int(target_id):
+        c.execute("""
+            SELECT a.question_id, a.axis, a.value
+            FROM answers a
+            WHERE a.profile_id = ?
+        """, (int(viewer_id),))
+        for r in c.fetchall():
+            viewer_grouped.setdefault(r["question_id"], {})[r["axis"]] = r["value"]
+
+    # Catalogue complet du périmètre autorisé pour détecter les questions en rapport NON répondues par target_id
+    allowed_classes_list = sorted(class_modes.keys())
+    unanswered_items = []
+    if allowed_classes_list:
+        placeholders = ",".join("?" for _ in allowed_classes_list)
+        c.execute(f"""
+            SELECT q.id, q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
+                   pq.texte as parent_texte
+            FROM questions q
+            LEFT JOIN questions pq ON q.n_quest_lie > 0 AND q.n_quest_lie = pq.id
+            WHERE q.id > 0 AND q.classe != 8
+              AND COALESCE(q.status, 'validated') = 'validated'
+              AND q.classe IN ({placeholders})
+            ORDER BY q.classe, q.thematique, q.sujet, q.id
+        """, allowed_classes_list)
+        for r in c.fetchall():
+            qid = r["id"]
+            if qid not in grouped_answers:
+                full_text = f"{r['parent_texte']} — {r['texte']}" if r["parent_texte"] else r["texte"]
+                unanswered_items.append({
+                    "id": qid,
+                    "classe": int(r["classe"] or 1),
+                    "thematique": r["thematique"] or "Général",
+                    "sujet": r["sujet"] or "Général",
+                    "type": r["type"] or "MULTI",
+                    "texte": full_text,
+                    "short_texte": r["texte"],
+                    "parent_texte": r["parent_texte"] or "",
+                    "n_quest_lie": int(r["n_quest_lie"] or 0)
+                })
+
+    # Calcul de compatibilité si un comparateur (abonné ou partenaire simulé) est fourni
+    affinity_summary = None
+    question_scores_map = {}
+    if viewer_id and int(viewer_id) != int(target_id):
+        rest_str_dict = {str(k): v for k, v in class_modes.items()}
+        try:
+            aff = calculate_affinity(int(viewer_id), int(target_id), allowed_classes=allowed_classes_list, mode_restitution=rest_str_dict)
+            if aff and "error" not in aff:
+                affinity_summary = aff
+                for qd in (aff.get("questions_details") or []):
+                    question_scores_map[qd["id"]] = qd.get("score")
+        except Exception:
+            affinity_summary = None
 
     detailed_items = []
     percentage_classes = set()
@@ -3562,24 +3654,17 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
         mode = class_modes[cl]
         if mode == "detail":
             qitem["reponse_lisible"] = _format_answer_summary_fr(qitem["type"], qitem["axes"])
+            if qid in viewer_grouped:
+                qitem["viewer_reponse_lisible"] = _format_answer_summary_fr(qitem["type"], viewer_grouped[qid])
+            else:
+                qitem["viewer_reponse_lisible"] = None
+            qitem["compat_score"] = question_scores_map.get(qid)
             detailed_items.append(qitem)
         else:
             percentage_classes.add(cl)
             th = qitem["thematique"]
             suj = qitem["sujet"]
             percentage_topics.setdefault(th, set()).add(suj)
-
-    # Calcul de compatibilité si un comparateur (abonné ou partenaire simulé) est fourni
-    affinity_summary = None
-    if viewer_id and int(viewer_id) != int(target_id):
-        allowed_list = sorted(class_modes.keys())
-        rest_str_dict = {str(k): v for k, v in class_modes.items()}
-        try:
-            aff = calculate_affinity(int(viewer_id), int(target_id), allowed_classes=allowed_list, mode_restitution=rest_str_dict)
-            if aff and "error" not in aff:
-                affinity_summary = aff
-        except Exception:
-            affinity_summary = None
 
     return {
         "profile": {
@@ -3597,6 +3682,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
         "class_modes": class_modes,
         "identity_self": identity_self_items,
         "detailed_items": detailed_items,
+        "unanswered_items": unanswered_items,
         "percentage_classes": sorted(percentage_classes),
         "percentage_topics": {k: sorted(v) for k, v in percentage_topics.items()},
         "forbidden_classes": sorted(forbidden_classes),
@@ -3732,6 +3818,18 @@ def _answer_ai_via_external_llm(question: str, ctx: dict):
     return None
 
 
+def _ai_format_compat_comment(score) -> str:
+    if score is None:
+        return "Non comparable (l'autre membre n'a pas encore répondu à cette question)"
+    if score >= 85:
+        return f"Affinité {score}% (Point de fusion / très forte harmonie)"
+    if score >= 65:
+        return f"Affinité {score}% (Bonne compatibilité)"
+    if score >= 45:
+        return f"Affinité {score}% (Compatibilité modérée)"
+    return f"Affinité {score}% (Zone de vigilance / divergence notable)"
+
+
 def _build_ai_suggestions(ctx: dict):
     p = ctx["profile"]
     pseudo = p["pseudo"]
@@ -3751,62 +3849,150 @@ def _build_ai_suggestions(ctx: dict):
     return suggestions[:5]
 
 
+def _score_question_candidates(items, raw_tokens, expanded_tokens, related_tokens, text_fn):
+    """Sépare correspondances directes (mots-clés/synonymes) et connexes (domaines liés)."""
+    direct_hits = []
+    related_hits = []
+    for item in items:
+        text_full = text_fn(item)
+        item_tokens = set(_ai_tokenize(text_full, keep_stopwords=False))
+        item_norm = _ai_strip_accents(text_full).lower()
+
+        d_score = 0.0
+        for t in raw_tokens:
+            if t in item_tokens:
+                d_score += 5.0
+            elif len(t) >= 4 and re.search(r"\b" + re.escape(t), item_norm):
+                d_score += 3.0
+        for t in expanded_tokens:
+            if t not in raw_tokens and t in item_tokens:
+                d_score += 2.0
+
+        if d_score > 0:
+            # Priorité aux questions principales (n_quest_lie == 0) à score comparable
+            is_main_bonus = 2.5 if not item.get("n_quest_lie") else 0.0
+            direct_hits.append((d_score + is_main_bonus, item))
+        elif related_tokens:
+            r_score = sum(1.5 for t in related_tokens if t in item_tokens)
+            if r_score > 0:
+                is_main_bonus = 1.0 if not item.get("n_quest_lie") else 0.0
+                related_hits.append((r_score + is_main_bonus, item))
+
+    direct_hits.sort(key=lambda x: (-x[0], x[1].get("classe", 1), x[1].get("id", 0)))
+    related_hits.sort(key=lambda x: (-x[0], x[1].get("classe", 1), x[1].get("id", 0)))
+    return direct_hits, related_hits
+
+
 def _answer_ai_locally(question: str, ctx: dict):
-    """Moteur analytique sémantique local en français fidèle aux réponses autorisées du membre."""
+    """Moteur analytique sémantique local en français analysant réponses, compatibilité et questions non répondues."""
     p = ctx["profile"]
     pseudo = p["pseudo"]
     q_norm = _ai_strip_accents(question).lower()
+    all_tokens_set = set(_ai_tokenize(question, keep_stopwords=True))
     raw_tokens = _ai_tokenize(question, keep_stopwords=False)
     expanded_tokens = _ai_expand_tokens(raw_tokens)
+    related_tokens = _ai_expand_related_domains(raw_tokens)
+
     detailed = ctx["detailed_items"]
+    unanswered = ctx.get("unanswered_items") or []
     id_self = ctx["identity_self"]
     aff = ctx.get("affinity_summary")
+    comparator_pseudo = (aff.get("profile1", {}).get("pseudo") if aff else None) or "Votre profil"
     refs = []
+    unanswered_refs = []
 
-    is_compat_q = any(w in q_norm for w in ["compatibil", "match", "affinit", "point commun", "points communs", "point fort", "points forts", "fusion", "vigilance", "divergen", "difference", "ensemble"])
-    is_summary_q = any(w in q_norm for w in ["resum", "portrait", "qui est", "present", "personnalit", "profil", "decrit", "decrire", "global"])
-    is_taste_extreme_q = any(w in q_norm for w in ["adore", "prefere", "passion", "deteste", "allerg", "n'aime pas", "aime pas", "gouts", "gout"])
-    is_identity_q = any(w in q_norm for w in ["age", "ans", "ville", "habite", "taille", "poids", "cheveux", "yeux", "origine", "fume", "enfant", "physique", "statut", "celibataire", "qualite", "defaut"])
+    is_compat_q = _ai_has_token_or_phrase(all_tokens_set, q_norm, [
+        "compatibilite", "compatible", "match", "affinite", "affinites",
+        "point commun", "points communs", "point fort", "points forts",
+        "fusion", "vigilance", "divergence", "divergences", "difference", "differences"
+    ])
+    is_summary_q = _ai_has_token_or_phrase(all_tokens_set, q_norm, [
+        "resume", "resumer", "portrait", "qui est", "presentation",
+        "personnalite", "profil", "decris", "decrire"
+    ])
+    is_taste_extreme_q = _ai_has_token_or_phrase(all_tokens_set, q_norm, [
+        "adore", "passion", "passions", "deteste", "allergie", "allergies",
+        "allergique", "n aime pas", "gouts", "gout"
+    ])
+    is_identity_q = _ai_has_token_or_phrase(all_tokens_set, q_norm, [
+        "age", "ans", "naissance", "ville", "habite", "habiter", "taille",
+        "poids", "cheveux", "yeux", "origine", "origines", "physique",
+        "statut", "celibataire", "qualite", "qualites", "defaut", "defauts"
+    ])
 
-    # 1. Recherche sémantique dans les questions détaillées + identité
-    scored_q = []
-    for item in detailed:
-        text_full = f"{item['thematique']} {item['sujet']} {item['texte']}"
-        item_tokens = set(_ai_tokenize(text_full, keep_stopwords=False))
-        item_norm = _ai_strip_accents(text_full).lower()
-        score = 0.0
-        for t in raw_tokens:
-            if t in item_tokens:
-                score += 4.0
-            elif len(t) >= 4 and t in item_norm:
-                score += 2.5
-        for t in expanded_tokens:
-            if t not in raw_tokens and t in item_tokens:
-                score += 1.6
-        if score > 0:
-            scored_q.append((score, item))
-    scored_q.sort(key=lambda x: (-x[0], x[1]["classe"], x[1]["id"]))
+    # 1. Recherche dans les questions répondues (directes puis connexes) & identité & non répondues
+    direct_q, related_q = _score_question_candidates(
+        detailed, raw_tokens, expanded_tokens, related_tokens,
+        lambda it: f"{it['thematique']} {it['sujet']} {it['texte']}"
+    )
+    direct_unans, related_unans = _score_question_candidates(
+        unanswered, raw_tokens, expanded_tokens, related_tokens,
+        lambda it: f"{it['thematique']} {it['sujet']} {it['texte']}"
+    )
+    scored_id_direct, _ = _score_question_candidates(
+        id_self, raw_tokens, expanded_tokens, set(),
+        lambda it: f"{it['sujet']} {it['question']} {it['reponse']}"
+    )
 
-    scored_id = []
-    for item in id_self:
-        text_full = f"{item['sujet']} {item['question']} {item['reponse']}"
-        item_tokens = set(_ai_tokenize(text_full, keep_stopwords=False))
-        item_norm = _ai_strip_accents(text_full).lower()
-        score = 0.0
-        for t in raw_tokens:
-            if t in item_tokens:
-                score += 4.5
-            elif len(t) >= 4 and t in item_norm:
-                score += 2.5
-        for t in expanded_tokens:
-            if t not in raw_tokens and t in item_tokens:
-                score += 1.6
-        if score > 0:
-            scored_id.append((score, item))
-    scored_id.sort(key=lambda x: -x[0])
+    # Questions non répondues à signaler (priorité aux correspondances directes)
+    unans_to_report = direct_unans if direct_unans else ([] if (is_compat_q or is_summary_q or is_identity_q) else related_unans)
+    for _, uq in unans_to_report[:8]:
+        unanswered_refs.append({
+            "id": uq["id"],
+            "classe": uq["classe"],
+            "thematique": uq["thematique"],
+            "sujet": uq["sujet"],
+            "texte": uq["texte"],
+            "is_child": bool(uq.get("n_quest_lie"))
+        })
 
-    # 2. Cas compatibilité / points communs / vigilance
-    if is_compat_q and aff and (not scored_q or scored_q[0][0] < 6.0):
+    def _append_unanswered_notice(lines_list):
+        if not unans_to_report:
+            return
+        total_u = len(unans_to_report)
+        lines_list.append("")
+        lines_list.append(
+            f"⚠️ **{total_u} question(s) en rapport avec votre demande n'ont pas encore été répondues par {pseudo}** "
+            f"(principaux éléments listés ci-dessous)."
+        )
+
+    def _format_answered_block(q_hits, heading_text):
+        block = [heading_text]
+        related_themes = set()
+        for _, q in q_hits[:5]:
+            related_themes.add(q["thematique"])
+            compat_txt = ""
+            if q.get("compat_score") is not None:
+                compat_txt = f" | **{comparator_pseudo}** : {q.get('viewer_reponse_lisible')} → *{_ai_format_compat_comment(q['compat_score'])}*"
+            elif aff:
+                compat_txt = f" | *({comparator_pseudo} n'a pas encore répondu à cette question)*"
+
+            block.append(
+                f"• **{q['texte']}** *(Classe {q['classe']} • {q['thematique']} / {q['sujet']})* :\n"
+                f"  - **{pseudo}** : {q['reponse_lisible']}{compat_txt}"
+            )
+            refs.append({
+                "type": "question",
+                "label": f"Classe {q['classe']} • {q['thematique']}",
+                "texte": q["texte"],
+                "reponse": q["reponse_lisible"] + (f" ({q['compat_score']}% d'affinité)" if q.get("compat_score") is not None else "")
+            })
+
+        if aff:
+            theme_scores = []
+            for th in sorted(related_themes):
+                sc = (aff.get("thematiques") or {}).get(th)
+                if sc is not None:
+                    theme_scores.append(f"**{th}** : {sc}%")
+            block.append("")
+            block.append("💞 **Éléments d'affinité & compatibilité associés** :")
+            if theme_scores:
+                block.append("• Compatibilité sur la thématique concernée : " + ", ".join(theme_scores) + ".")
+            block.append(f"• Affinité globale calculée sur votre périmètre commun : **{aff.get('score_global', 0)}%** ({aff.get('questions_evaluees', 0)} question(s) commune(s)).")
+        return block
+
+    # 2. Cas compatibilité globale / points communs / vigilance
+    if is_compat_q and aff and not direct_q:
         parts = [f"Sur la base de votre périmètre de match avec **{pseudo}**, votre score d'affinité global est de **{aff.get('score_global', 0)}%** ({aff.get('questions_evaluees', 0)} question(s) commune(s) évaluée(s))."]
         if aff.get("thematiques"):
             top_th = sorted(aff["thematiques"].items(), key=lambda kv: -kv[1])[:4]
@@ -3824,10 +4010,10 @@ def _answer_ai_locally(question: str, ctx: dict):
         id_compat = aff.get("identity_compatibility") or {}
         if id_compat.get("compatibility_score") is not None:
             parts.append(f"• **Compatibilité identité (+ sur moi / + sur l'autre)** : {id_compat.get('compatibility_score')}%.")
-        return "\n".join(parts), refs
+        return "\n".join(parts), refs, unanswered_refs
 
-    # 3. Cas portrait / résumé
-    if is_summary_q and (not scored_q or scored_q[0][0] < 6.0):
+    # 3. Cas portrait / résumé global
+    if is_summary_q and not direct_q:
         lines = []
         intro = f"**{pseudo}** ({p['sexe']}"
         if p.get("age"):
@@ -3851,23 +4037,22 @@ def _answer_ai_locally(question: str, ctx: dict):
                 refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": x["question"], "reponse": x["reponse"]})
         if detailed:
             favs = [q for q in detailed if (q["type"] == "G" and q["axes"].get("G") in (4, 1)) or q["axes"].get("A") in (4, 5) or q["axes"].get("D") in (4, 5)]
-            if favs:
-                lines.append("• **Centres d'intérêt marquants** :")
-                for q in favs[:4]:
-                    lines.append(f"  - {q['texte']} → {q['reponse_lisible']}")
-                    refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
-            else:
-                for q in detailed[:3]:
-                    lines.append(f"  - {q['texte']} → {q['reponse_lisible']}")
-                    refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
+            chosen = favs[:4] if favs else detailed[:4]
+            lines.append("• **Réponses marquantes au questionnaire** :")
+            for q in chosen:
+                c_txt = f" ({q['compat_score']}% d'affinité)" if q.get("compat_score") is not None else ""
+                lines.append(f"  - {q['texte']} → {q['reponse_lisible']}{c_txt}")
+                refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
         elif ctx["percentage_classes"]:
             lines.append("• Les questions de questionnaire autorisées pour ce match sont configurées en **mode pourcentage uniquement** (le détail question par question reste confidentiel).")
-        return "\n".join(lines), refs
+        if unanswered:
+            lines.append(f"• **Couverture du questionnaire** : {len(detailed)} question(s) détaillée(s) renseignée(s), {len(unanswered)} question(s) du périmètre restant(es) à compléter.")
+        return "\n".join(lines), refs, unanswered_refs
 
-    # 4. Cas préférences / goûts extrêmes (adore, aime, déteste, allergique)
-    if is_taste_extreme_q and (not scored_q or scored_q[0][0] < 5.0):
-        want_negative = any(w in q_norm for w in ["deteste", "n'aime pas", "aime pas", "allerg", "evite", "refus", "impossible"])
-        want_positive = any(w in q_norm for w in ["adore", "aime", "prefere", "passion", "envie", "accro"]) or not want_negative
+    # 4. Cas préférences / goûts extrêmes (qu'est-ce qu'il adore / déteste) sans mot-clé ciblé
+    if is_taste_extreme_q and not direct_q:
+        want_negative = _ai_has_token_or_phrase(all_tokens_set, q_norm, ["deteste", "n aime pas", "allergie", "allergies", "allergique", "evite", "refus", "impossible"])
+        want_positive = _ai_has_token_or_phrase(all_tokens_set, q_norm, ["adore", "passion", "passions", "envie", "accro"]) or not want_negative
         matches = []
         for q in detailed:
             g_val = q["axes"].get("G")
@@ -3878,82 +4063,81 @@ def _answer_ai_locally(question: str, ctx: dict):
             elif want_positive and (g_val in (1, 4) or a_val in (4, 5) or d_val in (4, 5)):
                 matches.append(q)
         if matches:
-            lines = [f"Voici ce qui ressort des réponses détaillées de **{pseudo}** :"]
-            for q in matches[:6]:
-                lines.append(f"• **{q['texte']}** ({q['thematique']} / {q['sujet']}) → {q['reponse_lisible']}")
-                refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
-            return "\n".join(lines), refs
+            lines = _format_answered_block([(5.0, m) for m in matches], f"Voici ce qui ressort des goûts et préférences marquantes de **{pseudo}** :")
+            _append_unanswered_notice(lines)
+            return "\n".join(lines), refs, unanswered_refs
 
-    # 5. Réponses ciblées trouvées (identité + questions détaillées)
-    if scored_id or scored_q:
+    # 5. Question sur l'identité / fiche (+ sur moi)
+    if is_identity_q or (scored_id_direct and not direct_q):
+        lines = [f"D'après les informations de fiche et **+ sur moi** de **{pseudo}** :"]
+        if is_identity_q:
+            if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["age", "ans", "naissance"]) and p.get("age") is not None:
+                lines.append(f"• **Âge** : {p['age']} ans")
+            if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["ville", "habite", "habiter", "commune"]) and p.get("ville"):
+                lines.append(f"• **Localisation** : {p['ville']}")
+            if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["statut", "celibataire"]) and p.get("statut"):
+                lines.append(f"• **Statut** : {p['statut']}")
+            if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["qualite", "qualites"]) and p.get("aime_chez_moi"):
+                lines.append(f"• **Ce qu'il/elle aime chez soi** : {p['aime_chez_moi']}")
+            if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["defaut", "defauts"]) and p.get("aime_pas_chez_moi"):
+                lines.append(f"• **Ce qu'il/elle n'aime pas chez soi** : {p['aime_pas_chez_moi']}")
+        for _, item in scored_id_direct[:4]:
+            lines.append(f"• **{item['question']}** → {item['reponse']}")
+            refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": item["question"], "reponse": item["reponse"]})
+        if len(lines) > 1:
+            if direct_q:
+                lines.append("")
+                lines.extend(_format_answered_block(direct_q, "Et dans ses réponses au questionnaire :"))
+            _append_unanswered_notice(lines)
+            return "\n".join(lines), refs, unanswered_refs
+
+    # 6. Réponses ciblées dans le questionnaire (directes et/ou connexes) + signalement des questions non répondues
+    if direct_q or related_q:
         lines = []
-        if scored_id and (is_identity_q or not scored_q or scored_id[0][0] >= scored_q[0][0]):
-            lines.append(f"D'après les informations de profil et **+ sur moi** de **{pseudo}** :")
-            if is_identity_q:
-                if any(w in q_norm for w in ["age", "ans", "naissance"]) and p.get("age") is not None:
-                    lines.append(f"• **Âge** : {p['age']} ans")
-                if any(w in q_norm for w in ["ville", "habite", "commune", "localisation"]) and p.get("ville"):
-                    lines.append(f"• **Localisation** : {p['ville']}")
-                if any(w in q_norm for w in ["qualite", "aime chez"]) and p.get("aime_chez_moi"):
-                    lines.append(f"• **Ce qu'il/elle aime chez soi** : {p['aime_chez_moi']}")
-                if any(w in q_norm for w in ["defaut", "n'aime pas"]) and p.get("aime_pas_chez_moi"):
-                    lines.append(f"• **Ce qu'il/elle n'aime pas chez soi** : {p['aime_pas_chez_moi']}")
-            for _, item in scored_id[:4]:
-                lines.append(f"• **{item['question']}** → {item['reponse']}")
-                refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": item["question"], "reponse": item["reponse"]})
-
-        if scored_q:
-            if not lines:
-                lines.append(f"D'après les réponses autorisées de **{pseudo}** en lien avec votre question :")
-            else:
-                lines.append("\nEt dans ses réponses au questionnaire :")
-            for _, q in scored_q[:5]:
-                lines.append(f"• **{q['texte']}** *(Classe {q['classe']} • {q['thematique']} / {q['sujet']})* → {q['reponse_lisible']}")
-                refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
-        return "\n".join(lines), refs
-
-    # 6. Cas questions identité directes (âge, ville, bio) même sans correspondance identity_self
-    if is_identity_q:
-        direct = []
-        if p.get("age") is not None:
-            direct.append(f"Âge : {p['age']} ans")
-        if p.get("ville"):
-            direct.append(f"Ville : {p['ville']}")
-        if p.get("statut"):
-            direct.append(f"Statut : {p['statut']}")
-        if p.get("bio"):
-            direct.append(f"Présentation : « {p['bio']} »")
-        if direct:
-            return f"Voici les éléments de fiche disponibles pour **{pseudo}** :\n• " + "\n• ".join(direct), refs
+        if direct_q:
+            lines.extend(_format_answered_block(direct_q, f"Analyse des réponses fournies par **{pseudo}** en rapport direct avec votre question :"))
+        else:
+            lines.extend(_format_answered_block(
+                related_q,
+                f"**{pseudo}** n'a pas encore répondu aux questions portant exactement sur ce terme, mais voici l'analyse de ses réponses fournies dans les domaines connexes :"
+            ))
+        _append_unanswered_notice(lines)
+        return "\n".join(lines), refs, unanswered_refs
 
     # 7. Cas où le sujet porte sur une classe uniquement en mode pourcentage
     if ctx["percentage_classes"] and aff:
         pct_hits = []
         for th, sc in (aff.get("thematiques") or {}).items():
             th_tokens = set(_ai_tokenize(th))
-            if th_tokens & expanded_tokens:
+            if th_tokens & (expanded_tokens | related_tokens):
                 pct_hits.append(f"**{th}** : {sc}% de compatibilité")
         for th, suj_map in (aff.get("sujets") or {}).items():
             for suj, sc in suj_map.items():
-                if set(_ai_tokenize(suj)) & expanded_tokens:
+                if set(_ai_tokenize(suj)) & (expanded_tokens | related_tokens):
                     pct_hits.append(f"**{th} — {suj}** : {sc}% de compatibilité")
-        if pct_hits:
-            return (
-                f"Dans ce match avec **{pseudo}**, ce thème est autorisé en **mode pourcentage uniquement** (les réponses question par question restent confidentielles) :\n• "
-                + "\n• ".join(pct_hits[:5])
-            ), refs
+        if pct_hits or ctx["percentage_classes"]:
+            lines = [
+                f"Dans ce match avec **{pseudo}**, les classes ouvertes sont en **mode pourcentage uniquement** (les réponses détaillées question par question ne sont pas exposées) :"
+            ]
+            if pct_hits:
+                lines.extend("• " + h for h in pct_hits[:5])
+            else:
+                lines.append(f"• Affinité globale mesurée sur ce périmètre : **{aff.get('score_global', 0)}%**.")
+            _append_unanswered_notice(lines)
+            return "\n".join(lines), refs, unanswered_refs
 
-    # 8. Aucun résultat trouvé dans le périmètre autorisé
+    # 8. Aucune réponse fournie en rapport — signaler explicitement l'absence + questions non répondues pertinentes
+    lines = [f"**{pseudo}** n'a encore fourni aucune réponse au questionnaire ayant un rapport direct ou connexe avec votre question dans le périmètre autorisé."]
+    if aff:
+        lines.append(f"💞 À titre indicatif, votre affinité globale sur les autres thématiques déjà complétées est de **{aff.get('score_global', 0)}%**.")
+    _append_unanswered_notice(lines)
     avail_topics = sorted({q["thematique"] for q in detailed})
-    msg = f"Je n'ai pas trouvé de réponse précise de **{pseudo}** sur ce sujet dans le périmètre accessible."
     if avail_topics:
-        msg += "\nThématiques détaillées déjà renseignées pour ce profil : " + ", ".join(avail_topics) + "."
-    elif ctx["percentage_classes"]:
-        msg += "\nLes classes ouvertes sur ce match sont actuellement limitées au **mode pourcentage (%)**, sans accès aux réponses individuelles."
+        lines.append("\n📚 Thématiques actuellement renseignées pour ce profil : " + ", ".join(avail_topics) + ".")
     if ctx["forbidden_classes"]:
         cls_txt = ", ".join(f"Classe {c}" for c in ctx["forbidden_classes"])
-        msg += f"\nNote : des réponses existent dans d'autres classes non incluses dans cet accord ({cls_txt})."
-    return msg, refs
+        lines.append(f"🔒 Note : des réponses existent dans d'autres classes non incluses dans cet accord ({cls_txt}).")
+    return "\n".join(lines), refs, unanswered_refs
 
 
 def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_id=None, admin_mode: bool = False, sim_classes=None, sim_restitution="detail"):
@@ -4000,12 +4184,12 @@ def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_
         if not ctx:
             return {"error": "Impossible de charger les données du membre."}, 404
 
+        local_answer, refs, unanswered_refs = _answer_ai_locally(question_clean, ctx)
         ext_res = _answer_ai_via_external_llm(question_clean, ctx)
         if ext_res:
             answer_text, engine_name = ext_res
-            _, refs = _answer_ai_locally(question_clean, ctx)
         else:
-            answer_text, refs = _answer_ai_locally(question_clean, ctx)
+            answer_text = local_answer
             engine_name = "affinity-local"
 
         return {
@@ -4017,9 +4201,11 @@ def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_
             "engine": engine_name,
             "answer": answer_text,
             "references": refs[:6],
+            "unanswered_questions": unanswered_refs[:8],
             "suggestions": _build_ai_suggestions(ctx),
             "scope_summary": {
                 "detailed_count": len(ctx["detailed_items"]),
+                "unanswered_count": len(ctx.get("unanswered_items") or []),
                 "identity_count": len(ctx["identity_self"]),
                 "class_modes": {str(k): v for k, v in ctx["class_modes"].items()},
                 "percentage_classes": ctx["percentage_classes"]

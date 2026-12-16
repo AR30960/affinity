@@ -9818,6 +9818,19 @@ select.ckp-input option {
   color: #6ee7b7;
 }
 
+.ai-qa-unanswered-pill {
+  font-size: 11.5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: var(--text-main);
+}
+
+.ai-qa-unanswered-pill strong {
+  color: #fbbf24;
+}
+
 .ai-qa-input-row {
   display: flex;
   gap: 10px;
