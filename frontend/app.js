@@ -944,6 +944,7 @@ let state = {
   pendingQuestions: [],
   packs: [],
   answersMap: {}, // key: "qid_axis" -> value
+  answersPrivacyMap: {}, // key: qid -> boolean (true si marquée Privé)
   identityDeckMode: 'self', // 'self' ou 'partner'
   identityQuestions: [],
   identityAnswersSelf: {},
@@ -1484,6 +1485,11 @@ function switchTab(tabName) {
     showToast('⚠️ Les questionnaires ne sont pas utilisés par le rôle Administrateur.');
     return;
   }
+  // Sécurité d'accès : Mes Affinités réservé aux Abonnés
+  if (tabName === 'my-affinities' && getActiveRole() !== 'subscriber') {
+    showToast('⚠️ La section Mes Affinités est réservée aux membres Abonnés.');
+    return;
+  }
   // Sécurité d'accès : Banque de questions réservée exclusivement aux Administrateurs
   if (tabName === 'questions-bank' && !isCurrentAdmin()) {
     showToast('⚠️ Accès restreint : La banque de questions est réservée aux administrateurs.');
@@ -1521,6 +1527,7 @@ function switchTab(tabName) {
     },
     'questionnaire': { title: 'Questionnaires', sub: 'Axes Vécu (V), Actuel (A), Découverte (D), Partage (P) et Goûts (G)' },
     'affinity': { title: 'Demande de Match & Radar d\'Affinité', sub: 'Calcul multidimensionnel, synergie croisée et points de fusion' },
+    'my-affinities': { title: 'Mes Affinités', sub: 'Posez vos questions via IA sur les membres matchés qui ont autorisé l\'exploration' },
     'questions-bank': { title: 'Banque de Questions', sub: 'Gestion des jeux, des classes et des thématiques' },
     'devices-preview': { title: 'Multi-Plateforme (Mobile & Montre)', sub: 'Simulation en direct sur Smartphone et Smartwatch' },
     'admin': { title: 'Administration', sub: 'Supervision des membres, des demandes d\'accès, de l\'historique et des sauvegardes' },
@@ -1553,6 +1560,8 @@ function switchTab(tabName) {
     updateTargetProfilePreview();
     loadMatchRequests();
     renderMatchCandidates(state.matchGenderFilter || 'opposite');
+  } else if (tabName === 'my-affinities') {
+    loadMatchRequests().then(() => refreshSubscriberAiMatchSelector());
   } else if (tabName === 'questions-bank') {
     populateBankFilters();
     renderQuestionsTable();
@@ -1900,6 +1909,20 @@ function applyRolePermissionsUi() {
       navDevicesPreview.style.display = 'none';
       const currentActivePane = document.querySelector('.tab-pane.active');
       if (currentActivePane && currentActivePane.id === 'tab-devices-preview') {
+        switchTab('dashboard');
+      }
+    }
+  }
+
+  // 3c ter. Onglet Mes Affinités dans la sidebar (Visible exclusivement pour les Abonnés)
+  const navMyAffinities = document.getElementById('navMyAffinitiesItem');
+  if (navMyAffinities) {
+    if (effectiveRole === 'subscriber') {
+      navMyAffinities.style.display = 'flex';
+    } else {
+      navMyAffinities.style.display = 'none';
+      const currentActivePane = document.querySelector('.tab-pane.active');
+      if (currentActivePane && currentActivePane.id === 'tab-my-affinities') {
         switchTab('dashboard');
       }
     }
@@ -4874,8 +4897,15 @@ async function loadActiveProfileAnswers() {
     const res = await fetch(`${API_BASE}/api/profiles/${state.activeProfileId}/answers`);
     const data = await res.json();
     state.answersMap = {};
+    state.answersPrivacyMap = {};
     (data.answers || []).forEach(ans => {
       state.answersMap[`${ans.question_id}_${ans.axis}`] = ans.value;
+      if (ans.is_private) {
+        state.answersPrivacyMap[ans.question_id] = true;
+      }
+    });
+    (data.private_question_ids || []).forEach(qid => {
+      state.answersPrivacyMap[qid] = true;
     });
     renderQuestionsDeck();
     updateProgressBar();
@@ -5399,7 +5429,15 @@ function renderQuestionsDeck() {
             ${statusBadgeHtml}
             ${hierBadge}
           </div>
-          ${isCurrentAdmin() ? `<button class="btn btn-sm btn-outline" title="Modifier la question" onclick="openEditQuestionModal(${q.id})" style="font-size:12px; padding:4px 8px; border-radius:6px;">✏️ Modifier</button>` : ''}
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            ${!isContextOnly ? `
+              <label class="q-private-toggle-label ${state.answersPrivacyMap?.[q.id] ? 'is-private' : ''}" title="Si coché, votre réponse ne sera pas affichée en clair aux autres membres (indiquée « Privé » dans le détail), tout en restant incluse dans le calcul d'affinité">
+                <input type="checkbox" ${state.answersPrivacyMap?.[q.id] ? 'checked' : ''} onchange="toggleQuestionPrivacy(${q.id}, this.checked)">
+                <span>🔒 Privé</span>
+              </label>
+            ` : ''}
+            ${isCurrentAdmin() ? `<button class="btn btn-sm btn-outline" title="Modifier la question" onclick="openEditQuestionModal(${q.id})" style="font-size:12px; padding:4px 8px; border-radius:6px;">✏️ Modifier</button>` : ''}
+          </div>
         </div>
         <div class="q-text">${isSub ? '<span class="subquestion-indicator">↳</span> ' : ''}${escapeHtml(q.texte || '')}</div>
         ${answersUi}
@@ -5989,6 +6027,7 @@ async function recordAnswer(questionId, axis, value, source = 'manuel') {
       body: JSON.stringify({
         profile_id: state.activeProfileId,
         source,
+        is_private: Boolean(state.answersPrivacyMap?.[questionId]),
         answers: [{ question_id: questionId, axis, value }]
       })
     });
@@ -6000,6 +6039,30 @@ async function recordAnswer(questionId, axis, value, source = 'manuel') {
     console.error(err);
     showToast('⚠️ Erreur lors de l’enregistrement en base.');
     return false;
+  }
+}
+
+async function toggleQuestionPrivacy(questionId, isPrivate) {
+  if (!state.activeProfileId) return;
+  if (!state.answersPrivacyMap) state.answersPrivacyMap = {};
+  state.answersPrivacyMap[questionId] = !!isPrivate;
+  renderQuestionsDeck();
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/answers/privacy`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        profile_id: state.activeProfileId,
+        question_id: questionId,
+        is_private: !!isPrivate
+      })
+    });
+    if (!res.ok) throw new Error('Erreur mise à jour confidentialité');
+    showToast(isPrivate ? '🔒 Question marquée comme privée.' : '🔓 Question visible selon les accords de match.');
+  } catch (err) {
+    console.error(err);
+    showToast('⚠️ Impossible de mettre à jour la confidentialité de cette question.');
   }
 }
 
@@ -6293,6 +6356,8 @@ function openNewMatchRequestModal(partnerId) {
 
   // Périmètres par défaut (classes 1 et 2 cochées, les autres découvrables)
   setNmrClassesPreset('standards');
+  const allowAiCb = document.getElementById('nmrAllowAiQuestions');
+  if (allowAiCb) allowAiCb.checked = true;
 
   if (modal) modal.style.display = 'flex';
 }
@@ -6388,6 +6453,8 @@ async function submitNewMatchRequest() {
   }
 
   try {
+    const allowAiEl = document.getElementById('nmrAllowAiQuestions');
+    const senderAllowAi = allowAiEl ? !!allowAiEl.checked : true;
     const res = await fetch(`${API_BASE}/api/match-requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -6395,7 +6462,8 @@ async function submitNewMatchRequest() {
         sender_id: curProf.id,
         receiver_id: partnerId,
         proposed_classes: selectedClasses,
-        proposed_restitution: proposedRestitution
+        proposed_restitution: proposedRestitution,
+        sender_allow_ai: senderAllowAi
       })
     });
     const data = await res.json();
@@ -6816,6 +6884,12 @@ function renderMatchRequests(data) {
             </div>
 
             ${isPending ? `
+              <div style="margin-top:12px; padding:9px 12px; background:rgba(16,185,129,0.07); border:1px solid rgba(16,185,129,0.25); border-radius:8px;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0; font-size:12px; color:var(--text-main);">
+                  <input type="checkbox" id="reqAllowAi_${req.id}" checked style="accent-color:#10b981;">
+                  <span>🤖 Autoriser <strong>${escapeHtml(req.sender_pseudo)}</strong> à me poser des questions via IA (« Mes Affinités »)</span>
+                </label>
+              </div>
               <div class="mrc-actions-row" style="margin-top:14px;">
                 <button class="btn btn-sm btn-outline" onclick="respondMatchRequestAction(${req.id}, 'declined')">
                   ❌ Décliner
@@ -6826,15 +6900,29 @@ function renderMatchRequests(data) {
               </div>
             ` : ''}
 
+            ${isAccepted ? `
+              <div style="margin-top:10px; padding:8px 12px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:8px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0; font-size:12px; color:var(--text-main);">
+                  <input type="checkbox" ${req.i_allow_ai !== false ? 'checked' : ''} onchange="toggleMatchAiPermission(${req.id}, this.checked)" style="accent-color:#10b981;">
+                  <span>🤖 Autoriser <strong>${escapeHtml(req.sender_pseudo)}</strong> à me poser des questions via IA</span>
+                </label>
+                ${req.partner_allows_ai !== false
+                  ? `<span style="font-size:11.5px; color:#34d399;">✅ ${escapeHtml(req.sender_pseudo)} autorise vos questions IA</span>`
+                  : `<span style="font-size:11.5px; color:#fbbf24;">🔒 ${escapeHtml(req.sender_pseudo)} n'autorise pas les questions IA</span>`}
+              </div>
+            ` : ''}
+
             ${isAccepted && req.affinity_result ? `
               <div class="mrc-actions-row" style="justify-content: space-between; align-items:center; margin-top:14px; flex-wrap:wrap; gap:8px;">
                 <span style="font-size:13px; color:var(--accent-emerald); font-weight:700;">
                   🎉 Affinité calculée : ${req.affinity_result.score_global}%
                 </span>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-sm btn-outline" style="border-color:rgba(16,185,129,0.45); color:#34d399;" onclick="focusSubscriberAiOnMatch(${req.id}, ${req.sender_id})">
-                    🤖 Questions IA
-                  </button>
+                  ${req.partner_allows_ai !== false ? `
+                    <button type="button" class="btn btn-sm btn-outline" style="border-color:rgba(16,185,129,0.45); color:#34d399;" onclick="focusSubscriberAiOnMatch(${req.id}, ${req.sender_id})">
+                      💞 Poser des questions (Mes Affinités)
+                    </button>
+                  ` : ''}
                   <button class="btn btn-sm btn-primary" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${req.sender_pseudo} ⇄ ${req.receiver_pseudo}', subtitle: 'Accord bilatéral validé' })">
                     📊 Voir le rapport complet dans la fenêtre dédiée
                   </button>
@@ -6908,15 +6996,29 @@ function renderMatchRequests(data) {
               </div>
             </div>
 
+            ${isAccepted ? `
+              <div style="margin-top:10px; padding:8px 12px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:8px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0; font-size:12px; color:var(--text-main);">
+                  <input type="checkbox" ${req.i_allow_ai !== false ? 'checked' : ''} onchange="toggleMatchAiPermission(${req.id}, this.checked)" style="accent-color:#10b981;">
+                  <span>🤖 Autoriser <strong>${escapeHtml(req.receiver_pseudo)}</strong> à me poser des questions via IA</span>
+                </label>
+                ${req.partner_allows_ai !== false
+                  ? `<span style="font-size:11.5px; color:#34d399;">✅ ${escapeHtml(req.receiver_pseudo)} autorise vos questions IA</span>`
+                  : `<span style="font-size:11.5px; color:#fbbf24;">🔒 ${escapeHtml(req.receiver_pseudo)} n'autorise pas les questions IA</span>`}
+              </div>
+            ` : ''}
+
             ${isAccepted && req.affinity_result ? `
               <div class="mrc-actions-row" style="justify-content: space-between; align-items:center; margin-top:14px; flex-wrap:wrap; gap:8px;">
                 <span style="font-size:13px; color:var(--accent-cyan); font-weight:700;">
                   🎉 Match Validé &bull; Score d'affinité : ${req.affinity_result.score_global}%
                 </span>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-sm btn-outline" style="border-color:rgba(16,185,129,0.45); color:#34d399;" onclick="focusSubscriberAiOnMatch(${req.id}, ${req.receiver_id})">
-                    🤖 Questions IA
-                  </button>
+                  ${req.partner_allows_ai !== false ? `
+                    <button type="button" class="btn btn-sm btn-outline" style="border-color:rgba(16,185,129,0.45); color:#34d399;" onclick="focusSubscriberAiOnMatch(${req.id}, ${req.receiver_id})">
+                      💞 Poser des questions (Mes Affinités)
+                    </button>
+                  ` : ''}
                   <button class="btn btn-sm btn-gradient" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${req.receiver_pseudo}', subtitle: 'Demande acceptée' })">
                     📊 Découvrir le rapport dans la fenêtre dédiée
                   </button>
@@ -6954,13 +7056,16 @@ async function respondMatchRequestAction(requestId, action) {
   }
 
   try {
+    const allowAiCb = document.getElementById(`reqAllowAi_${requestId}`);
+    const receiverAllowAi = allowAiCb ? !!allowAiCb.checked : true;
     const res = await fetch(`${API_BASE}/api/match-requests/${requestId}/respond`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action,
         validated_classes: validatedClasses,
-        validated_restitution: validatedRestitution
+        validated_restitution: validatedRestitution,
+        receiver_allow_ai: receiverAllowAi
       })
     });
     const data = await res.json();
@@ -7380,7 +7485,7 @@ function renderAffinityAiChat(ctxKey) {
         </div>
       </div>
     `
-    : st.messages.map(msg => {
+    : st.messages.map((msg, msgIdx) => {
         if (msg.role === 'user') {
           return `
             <div class="ai-qa-msg is-user">
@@ -7417,11 +7522,23 @@ function renderAffinityAiChat(ctxKey) {
             </div>
           `
           : '';
+        const hasDetail = (Array.isArray(msg.detail_answered) && msg.detail_answered.length > 0)
+          || (Array.isArray(msg.detail_unanswered) && msg.detail_unanswered.length > 0);
+        const detailBtnHtml = hasDetail
+          ? `
+            <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+              <button type="button" class="btn btn-xs btn-primary" onclick="openAiDetailModal('${ctxKey}', ${msgIdx})" title="Afficher le tableau comparatif détaillé des questions répondues et non répondues">
+                🔍 Détail (répondues &amp; non répondues)
+              </button>
+            </div>
+          `
+          : '';
         const engineLabel = msg.engine && msg.engine !== 'affinity-local' ? ` • ${escapeHtml(msg.engine)}` : '';
         return `
           <div class="ai-qa-msg is-assistant">
             <div class="ai-qa-msg-meta">🤖 Réponse IA${engineLabel}</div>
             <div>${formatAiMarkdownSafe(msg.text)}</div>
+            ${detailBtnHtml}
             ${refsHtml}
             ${unansHtml}
           </div>
@@ -7538,6 +7655,11 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
       text: data.answer || 'Aucune réponse disponible.',
       references: data.references || [],
       unanswered_questions: data.unanswered_questions || [],
+      detail_answered: data.detail_answered || [],
+      detail_unanswered: data.detail_unanswered || [],
+      detail_unanswered_total: data.detail_unanswered_total || 0,
+      target_pseudo: data.target_pseudo || st.targetPseudo,
+      comparator_pseudo: data.comparator_pseudo || st.partnerPseudo || 'Vous',
       engine: data.engine || 'affinity-local'
     });
   } catch (err) {
@@ -7545,7 +7667,9 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
       role: 'assistant',
       text: `⚠️ Erreur : ${err.message}`,
       references: [],
-      unanswered_questions: []
+      unanswered_questions: [],
+      detail_answered: [],
+      detail_unanswered: []
     });
   } finally {
     st.loading = false;
@@ -7558,21 +7682,60 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
 function getAcceptedMatchesForSubscriberAi() {
   const myId = state.activeProfileId;
   const raw = Array.isArray(state.myAcceptedMatches) ? state.myAcceptedMatches : [];
-  return raw.map(m => {
-    const amSender = Number(m.sender_id) === Number(myId);
-    const partnerId = amSender ? Number(m.receiver_id) : Number(m.sender_id);
-    const partnerPseudo = amSender ? (m.receiver_pseudo || `Membre #${partnerId}`) : (m.sender_pseudo || `Membre #${partnerId}`);
-    const score = m.score_global ?? m.affinity_result?.score_global ?? 0;
-    const scopeTxt = describeAiScopeModes(m.validated_classes, m.validated_restitution);
-    return { match: m, matchId: m.id, partnerId, partnerPseudo, score, scopeTxt };
-  });
+  return raw
+    .filter(m => m.partner_allows_ai !== false)
+    .map(m => {
+      const amSender = Number(m.sender_id) === Number(myId);
+      const partnerId = amSender ? Number(m.receiver_id) : Number(m.sender_id);
+      const partnerPseudo = amSender ? (m.receiver_pseudo || `Membre #${partnerId}`) : (m.sender_pseudo || `Membre #${partnerId}`);
+      const score = m.score_global ?? m.affinity_result?.score_global ?? 0;
+      const scopeTxt = describeAiScopeModes(m.validated_classes, m.validated_restitution);
+      return { match: m, matchId: m.id, partnerId, partnerPseudo, score, scopeTxt };
+    });
+}
+
+async function toggleMatchAiPermission(matchId, allowAi) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/match-requests/${matchId}/ai-permission`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        profile_id: state.activeProfileId,
+        allow_ai: !!allowAi
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur mise à jour autorisation IA');
+    showToast(allowAi ? '🤖 Ce membre peut désormais vous poser des questions via IA.' : '🔒 Questions via IA désactivées pour ce membre.');
+    await loadMatchRequests();
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
 }
 
 function refreshSubscriberAiMatchSelector(preferredMatchId = null) {
   const emptyEl = document.getElementById('subscriberAiEmptyState');
   const activeEl = document.getElementById('subscriberAiActiveArea');
   const selEl = document.getElementById('selectSubscriberAiMatch');
+  const restrictedEl = document.getElementById('myAffinitiesRestrictedNotice');
   if (!emptyEl || !activeEl || !selEl) return;
+
+  const myId = state.activeProfileId;
+  const allAccepted = Array.isArray(state.myAcceptedMatches) ? state.myAcceptedMatches : [];
+  const restrictedPartners = [...new Set(
+    allAccepted
+      .filter(m => m.partner_allows_ai === false)
+      .map(m => Number(m.sender_id) === Number(myId) ? m.receiver_pseudo : m.sender_pseudo)
+      .filter(Boolean)
+  )];
+  if (restrictedEl) {
+    if (restrictedPartners.length > 0) {
+      restrictedEl.style.display = 'block';
+      restrictedEl.textContent = `🔒 Note : ${restrictedPartners.join(', ')} n'a pas activé l'autorisation de questions IA sur son match.`;
+    } else {
+      restrictedEl.style.display = 'none';
+    }
+  }
 
   const list = getAcceptedMatchesForSubscriberAi();
   if (list.length === 0) {
@@ -7617,11 +7780,135 @@ function onSubscriberAiMatchChange() {
 }
 
 function focusSubscriberAiOnMatch(matchId, partnerId) {
-  refreshSubscriberAiMatchSelector(matchId);
-  const sec = document.getElementById('subscriberAiQaSection');
-  if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  const inp = document.getElementById('aiQaInput_subscriber');
-  if (inp) setTimeout(() => inp.focus(), 350);
+  switchTab('my-affinities');
+  loadMatchRequests().then(() => {
+    refreshSubscriberAiMatchSelector(matchId);
+    const inp = document.getElementById('aiQaInput_subscriber');
+    if (inp) setTimeout(() => inp.focus(), 250);
+  });
+}
+
+function openAiDetailModal(ctxKey, msgIdx) {
+  const st = affinityAiState[ctxKey];
+  if (!st || !st.messages || !st.messages[msgIdx]) return;
+  const msg = st.messages[msgIdx];
+  const modal = document.getElementById('modalAiDetail');
+  if (!modal) return;
+
+  const targetName = msg.target_pseudo || st.targetPseudo || 'Membre';
+  const viewerName = msg.comparator_pseudo || st.partnerPseudo || (getActiveProfile()?.pseudo || 'Demandeur');
+
+  const titleEl = document.getElementById('aiDetailModalTitle');
+  const subEl = document.getElementById('aiDetailModalSubtitle');
+  if (titleEl) titleEl.textContent = `Détail des questions : ${targetName}`;
+  if (subEl) subEl.textContent = `Comparaison entre ${targetName} et ${viewerName} (${st.scopeText || 'Périmètre autorisé'})`;
+
+  const answered = Array.isArray(msg.detail_answered) ? msg.detail_answered : [];
+  const unanswered = Array.isArray(msg.detail_unanswered) ? msg.detail_unanswered : [];
+  const totalUnans = msg.detail_unanswered_total || unanswered.length;
+
+  const bAns = document.getElementById('badgeAiDetailAnsweredCount');
+  const bUnans = document.getElementById('badgeAiDetailUnansweredCount');
+  if (bAns) bAns.textContent = answered.length;
+  if (bUnans) bUnans.textContent = totalUnans;
+
+  const paneAns = document.getElementById('paneAiDetailAnswered');
+  if (paneAns) {
+    if (answered.length === 0) {
+      paneAns.innerHTML = `<div class="empty-requests-msg">Aucune question répondue détaillée disponible dans ce périmètre pour cette requête.</div>`;
+    } else {
+      paneAns.innerHTML = `
+        <div class="ai-detail-table-wrap">
+          <table class="ai-detail-table">
+            <thead>
+              <tr>
+                <th>Question</th>
+                <th>Réponse de ${escapeHtml(targetName)}</th>
+                <th>Réponse de ${escapeHtml(viewerName)}</th>
+                <th style="text-align:center;">Affinité</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${answered.map(r => {
+                const memCell = r.member_is_private
+                  ? `<span class="ai-private-badge">🔒 Privé</span>`
+                  : escapeHtml(r.member_answer || 'Non renseigné');
+                const viewCell = escapeHtml(r.viewer_answer || 'Non répondu');
+                const scCell = (r.compat_score !== null && r.compat_score !== undefined)
+                  ? `<strong>${escapeHtml(String(r.compat_score))}%</strong>`
+                  : `<span style="color:var(--text-dim);">—</span>`;
+                return `
+                  <tr>
+                    <td>
+                      <div style="font-weight:600; color:var(--text-bright);">${escapeHtml(r.texte || '')}</div>
+                      <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">Classe ${escapeHtml(String(r.classe || ''))} • ${escapeHtml(r.thematique || '')} / ${escapeHtml(r.sujet || '')}</div>
+                    </td>
+                    <td>${memCell}</td>
+                    <td>${viewCell}</td>
+                    <td style="text-align:center; white-space:nowrap;">${scCell}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+  }
+
+  const paneUnans = document.getElementById('paneAiDetailUnanswered');
+  if (paneUnans) {
+    if (unanswered.length === 0) {
+      paneUnans.innerHTML = `<div class="empty-requests-msg">Aucune question en rapport non répondue n'a été relevée pour cette requête.</div>`;
+    } else {
+      const extraNote = totalUnans > unanswered.length
+        ? `<div style="margin-top:10px; font-size:12px; color:var(--text-dim);">Affichage des ${unanswered.length} principales questions sur ${totalUnans} au total.</div>`
+        : '';
+      paneUnans.innerHTML = `
+        <div class="ai-detail-table-wrap">
+          <table class="ai-detail-table">
+            <thead>
+              <tr>
+                <th>Question non répondue par ${escapeHtml(targetName)}</th>
+                <th>Classe / Thématique</th>
+                <th>Réponse de ${escapeHtml(viewerName)}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${unanswered.map(u => `
+                <tr>
+                  <td><strong>${escapeHtml(u.texte || '')}</strong></td>
+                  <td style="white-space:nowrap;">Classe ${escapeHtml(String(u.classe || ''))} • ${escapeHtml(u.thematique || '')}<br><span style="font-size:11px; color:var(--text-dim);">${escapeHtml(u.sujet || '')}</span></td>
+                  <td>${escapeHtml(u.viewer_answer || 'Non répondu')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        ${extraNote}
+      `;
+    }
+  }
+
+  switchAiDetailTab(answered.length > 0 ? 'answered' : 'unanswered');
+  modal.style.display = 'flex';
+}
+
+function switchAiDetailTab(tabName) {
+  const btnA = document.getElementById('btnAiDetailAnswered');
+  const btnU = document.getElementById('btnAiDetailUnanswered');
+  const paneA = document.getElementById('paneAiDetailAnswered');
+  const paneU = document.getElementById('paneAiDetailUnanswered');
+  const isA = (tabName === 'answered');
+  btnA?.classList.toggle('active', isA);
+  btnU?.classList.toggle('active', !isA);
+  if (paneA) paneA.style.display = isA ? 'block' : 'none';
+  if (paneU) paneU.style.display = !isA ? 'block' : 'none';
+}
+
+function closeAiDetailModal() {
+  const modal = document.getElementById('modalAiDetail');
+  if (modal) modal.style.display = 'none';
 }
 
 function populateAdminAiSelectors() {
@@ -14279,6 +14566,11 @@ window.onSubscriberAiMatchChange = onSubscriberAiMatchChange;
 window.focusSubscriberAiOnMatch = focusSubscriberAiOnMatch;
 window.onAdminAiSelectionChange = onAdminAiSelectionChange;
 window.focusAdminAiOnMatch = focusAdminAiOnMatch;
+window.toggleQuestionPrivacy = toggleQuestionPrivacy;
+window.toggleMatchAiPermission = toggleMatchAiPermission;
+window.openAiDetailModal = openAiDetailModal;
+window.switchAiDetailTab = switchAiDetailTab;
+window.closeAiDetailModal = closeAiDetailModal;
 window.onClioOptionToggle = onClioOptionToggle;
 window.onClioAdminTargetChange = onClioAdminTargetChange;
 window.onClioQuickFilterChange = onClioQuickFilterChange;

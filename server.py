@@ -1049,6 +1049,12 @@ def init_db():
     if "is_admin_discreet" not in mr_cols:
         c.execute("ALTER TABLE match_requests ADD COLUMN is_admin_discreet INTEGER DEFAULT 0")
         conn.commit()
+    if "sender_allow_ai" not in mr_cols:
+        c.execute("ALTER TABLE match_requests ADD COLUMN sender_allow_ai INTEGER DEFAULT 1")
+        conn.commit()
+    if "receiver_allow_ai" not in mr_cols:
+        c.execute("ALTER TABLE match_requests ADD COLUMN receiver_allow_ai INTEGER DEFAULT 1")
+        conn.commit()
 
 
     # Table d'historique des calculs d'affinités de l'administrateur
@@ -1123,12 +1129,18 @@ def init_db():
             question_id INTEGER NOT NULL,
             axis TEXT NOT NULL,
             value INTEGER NOT NULL,
+            is_private INTEGER DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (profile_id, question_id, axis),
             FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE,
             FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
         )
     ''')
+    c.execute("PRAGMA table_info(answers)")
+    ans_cols = [col[1] for col in c.fetchall()]
+    if "is_private" not in ans_cols:
+        c.execute("ALTER TABLE answers ADD COLUMN is_private INTEGER DEFAULT 0")
+        conn.commit()
     
     # Données d'amorçage (Seed data)
     c.execute('SELECT COUNT(*) as count FROM question_packs')
@@ -3446,7 +3458,7 @@ def _ai_parse_class_modes(classes_raw, restitution_raw):
 
 
 def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None):
-    """Vérifie qu'un match accepté (non discret) relie viewer_id et target_id et extrait son périmètre."""
+    """Vérifie qu'un match accepté (non discret) relie viewer_id et target_id, que target_id autorise l'IA et extrait son périmètre."""
     if match_id:
         c.execute("""
             SELECT * FROM match_requests
@@ -3470,11 +3482,20 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
         if not rows:
             return None
 
-    # Si un match précis est passé on garde ses droits, sinon on retient le meilleur accord bilatéral accepté
+    def target_allows_ai(r_row):
+        if int(r_row["sender_id"]) == int(target_id):
+            val = r_row["sender_allow_ai"] if "sender_allow_ai" in r_row.keys() else 1
+        else:
+            val = r_row["receiver_allow_ai"] if "receiver_allow_ai" in r_row.keys() else 1
+        return bool(1 if val is None else val)
+
+    authorized_rows = [r for r in ([rows[0]] if match_id else rows) if target_allows_ai(r)]
+    if not authorized_rows:
+        return {"denied_by_ai_permission": True}
+
     merged_modes = {}
-    chosen_match_id = rows[0]["id"]
-    rows_to_use = [rows[0]] if match_id else rows
-    for r in rows_to_use:
+    chosen_match_id = authorized_rows[0]["id"]
+    for r in authorized_rows:
         modes = _ai_parse_class_modes(r["validated_classes"], r["validated_restitution"])
         for cl, mode in modes.items():
             if cl not in merged_modes or mode == "detail":
@@ -3559,7 +3580,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
 
     # Réponses aux questionnaires (regroupées par question) - exclut id=0 ('Pas de questions liées')
     c.execute("""
-        SELECT a.question_id, a.axis, a.value,
+        SELECT a.question_id, a.axis, a.value, COALESCE(a.is_private, 0) as is_private,
                q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
                pq.texte as parent_texte
         FROM answers a
@@ -3581,20 +3602,30 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                 "type": r["type"] or "MULTI",
                 "texte": full_text,
                 "n_quest_lie": int(r["n_quest_lie"] or 0),
+                "is_private": False,
                 "axes": {}
             }
         grouped_answers[qid]["axes"][r["axis"]] = r["value"]
+        if r["is_private"]:
+            grouped_answers[qid]["is_private"] = True
 
     # Réponses éventuelles du comparateur (viewer) pour analyser l'affinité question par question
     viewer_grouped = {}
+    viewer_q_types = {}
+    comparator_pseudo = None
     if viewer_id and int(viewer_id) != int(target_id):
+        c.execute("SELECT pseudo FROM profiles WHERE id = ?", (int(viewer_id),))
+        v_row = c.fetchone()
+        comparator_pseudo = v_row["pseudo"] if v_row else f"Profil #{viewer_id}"
         c.execute("""
-            SELECT a.question_id, a.axis, a.value
+            SELECT a.question_id, a.axis, a.value, q.type
             FROM answers a
+            JOIN questions q ON a.question_id = q.id
             WHERE a.profile_id = ?
         """, (int(viewer_id),))
         for r in c.fetchall():
             viewer_grouped.setdefault(r["question_id"], {})[r["axis"]] = r["value"]
+            viewer_q_types[r["question_id"]] = r["type"] or "MULTI"
 
     # Catalogue complet du périmètre autorisé pour détecter les questions en rapport NON répondues par target_id
     allowed_classes_list = sorted(class_modes.keys())
@@ -3615,6 +3646,9 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             qid = r["id"]
             if qid not in grouped_answers:
                 full_text = f"{r['parent_texte']} — {r['texte']}" if r["parent_texte"] else r["texte"]
+                v_ans_text = None
+                if qid in viewer_grouped:
+                    v_ans_text = _format_answer_summary_fr(r["type"] or "MULTI", viewer_grouped[qid])
                 unanswered_items.append({
                     "id": qid,
                     "classe": int(r["classe"] or 1),
@@ -3624,7 +3658,8 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                     "texte": full_text,
                     "short_texte": r["texte"],
                     "parent_texte": r["parent_texte"] or "",
-                    "n_quest_lie": int(r["n_quest_lie"] or 0)
+                    "n_quest_lie": int(r["n_quest_lie"] or 0),
+                    "viewer_reponse_lisible": v_ans_text
                 })
 
     # Calcul de compatibilité si un comparateur (abonné ou partenaire simulé) est fourni
@@ -3658,7 +3693,10 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             continue
         mode = class_modes[cl]
         if mode == "detail":
-            qitem["reponse_lisible"] = _format_answer_summary_fr(qitem["type"], qitem["axes"])
+            if qitem["is_private"]:
+                qitem["reponse_lisible"] = "Privé"
+            else:
+                qitem["reponse_lisible"] = _format_answer_summary_fr(qitem["type"], qitem["axes"])
             if qid in detailed_viewer_axes:
                 qitem["viewer_axes"] = detailed_viewer_axes[qid]
                 qitem["viewer_reponse_lisible"] = _format_answer_summary_fr(qitem["type"], detailed_viewer_axes[qid])
@@ -3686,6 +3724,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             "aime_chez_moi": card.get("aime_chez_moi") or "",
             "aime_pas_chez_moi": card.get("aime_pas_chez_moi") or ""
         },
+        "comparator_pseudo": comparator_pseudo,
         "class_modes": class_modes,
         "identity_self": identity_self_items,
         "detailed_items": detailed_items,
@@ -3734,7 +3773,8 @@ def _answer_ai_via_external_llm(question: str, ctx: dict):
     if ctx["detailed_items"]:
         lines.append("\nRéponses détaillées autorisées aux questions :")
         for q in ctx["detailed_items"][:220]:
-            lines.append(f"- [C{q['classe']} | {q['thematique']} / {q['sujet']}] {q['texte']} -> {q['reponse_lisible']}")
+            ans_str = "Privé (réponse masquée par le membre)" if q.get("is_private") else q["reponse_lisible"]
+            lines.append(f"- [C{q['classe']} | {q['thematique']} / {q['sujet']}] {q['texte']} -> {ans_str}")
 
     if ctx["percentage_classes"]:
         cls_str = ", ".join(f"Classe {c}" for c in ctx["percentage_classes"])
@@ -3938,8 +3978,12 @@ def _narrate_question_stance(pseudo: str, q_type: str, axes: dict, subject_label
 
 def _narrate_affinity_pair(pseudo: str, comparator_pseudo: str, q_item: dict, comparator_axes: dict, target_sexe=None, comparator_sexe=None) -> str:
     """Produit une phrase fluide décrivant la position des deux membres et leur compatibilité."""
-    target_sent = _narrate_question_stance(pseudo, q_item["type"], q_item["axes"], q_item["texte"], is_second_person_intro=False, sexe_val=target_sexe)
     score = q_item.get("compat_score")
+    if q_item.get("is_private"):
+        target_sent = f"Concernant « {q_item['texte']} », **{pseudo}** a choisi de garder sa réponse privée."
+    else:
+        target_sent = _narrate_question_stance(pseudo, q_item["type"], q_item["axes"], q_item["texte"], is_second_person_intro=False, sexe_val=target_sexe)
+
     if comparator_axes:
         comp_sent = _narrate_question_stance(comparator_pseudo, q_item["type"], comparator_axes, q_item["texte"], is_second_person_intro=True, sexe_val=comparator_sexe)
         if score is not None:
@@ -4129,6 +4173,57 @@ def _answer_ai_locally(question: str, ctx: dict):
             paragraphs.append(compat_sentence.strip())
         return paragraphs
 
+    def _build_detail_payload(answered_hits_list, unanswered_hits_list):
+        d_answered = []
+        seen_a = set()
+        for _, q in answered_hits_list[:60]:
+            if q["id"] in seen_a:
+                continue
+            seen_a.add(q["id"])
+            is_priv = bool(q.get("is_private"))
+            d_answered.append({
+                "id": q["id"],
+                "classe": q["classe"],
+                "thematique": q["thematique"],
+                "sujet": q["sujet"],
+                "texte": q["texte"],
+                "member_answer": "Privé" if is_priv else q["reponse_lisible"],
+                "member_is_private": is_priv,
+                "viewer_answer": q.get("viewer_reponse_lisible") or "Non répondu",
+                "compat_score": q.get("compat_score")
+            })
+        d_unans = []
+        seen_u = set()
+        for _, uq in unanswered_hits_list[:80]:
+            if uq["id"] in seen_u:
+                continue
+            seen_u.add(uq["id"])
+            d_unans.append({
+                "id": uq["id"],
+                "classe": uq["classe"],
+                "thematique": uq["thematique"],
+                "sujet": uq["sujet"],
+                "texte": uq["texte"],
+                "viewer_answer": uq.get("viewer_reponse_lisible") or "Non répondu"
+            })
+        return d_answered, d_unans
+
+    def _finish_local(text_res, ans_hits_for_detail=None, unans_hits_for_detail=None):
+        if ans_hits_for_detail is None:
+            ans_hits_for_detail = direct_q if direct_q else (related_q if related_q else [(1.0, q) for q in detailed])
+        if unans_hits_for_detail is None:
+            unans_hits_for_detail = unans_to_report if unans_to_report else ([(1.0, uq) for uq in unanswered[:40]] if (is_compat_q or is_summary_q) else [])
+        d_ans, d_unans = _build_detail_payload(ans_hits_for_detail, unans_hits_for_detail)
+        total_unans_cnt = len(unans_to_report) if unans_to_report else (len(unanswered) if (is_compat_q or is_summary_q) else 0)
+        return {
+            "answer": text_res,
+            "refs": refs,
+            "unanswered_refs": unanswered_refs,
+            "detail_answered": d_ans,
+            "detail_unanswered": d_unans,
+            "detail_unanswered_total": total_unans_cnt
+        }
+
     # 2. Cas compatibilité globale / points communs / vigilance
     if is_compat_q and aff and not direct_q:
         paragraphs = [
@@ -4153,7 +4248,7 @@ def _answer_ai_locally(question: str, ctx: dict):
         id_compat = aff.get("identity_compatibility") or {}
         if id_compat.get("compatibility_score") is not None:
             paragraphs.append(f"Concernant vos profils et critères personnels (+ sur moi / + sur l'autre), votre compatibilité est évaluée à **{id_compat.get('compatibility_score')} %**.")
-        return "\n\n".join(paragraphs), refs, unanswered_refs
+        return _finish_local("\n\n".join(paragraphs), [(1.0, q) for q in detailed], [(1.0, uq) for uq in unanswered[:50]])
 
     # 3. Cas portrait / résumé global
     if is_summary_q and not direct_q:
@@ -4185,14 +4280,18 @@ def _answer_ai_locally(question: str, ctx: dict):
                 refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": x["question"], "reponse": x["reponse"]})
 
         if detailed:
-            favs = [q for q in detailed if (q["type"] == "G" and q["axes"].get("G") in (4, 1)) or q["axes"].get("A") in (4, 5) or q["axes"].get("D") in (4, 5)]
+            favs = [q for q in detailed if not q.get("is_private") and ((q["type"] == "G" and q["axes"].get("G") in (4, 1)) or q["axes"].get("A") in (4, 5) or q["axes"].get("D") in (4, 5))]
             chosen = favs[:3] if favs else detailed[:3]
             for q in chosen:
-                paragraphs.append(_narrate_question_stance(pseudo, q["type"], q["axes"], q["texte"], sexe_val=target_sexe))
-                refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
+                if q.get("is_private"):
+                    paragraphs.append(f"Concernant « {q['texte']} », **{pseudo}** a choisi de garder sa réponse privée.")
+                    refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": "Privé"})
+                else:
+                    paragraphs.append(_narrate_question_stance(pseudo, q["type"], q["axes"], q["texte"], sexe_val=target_sexe))
+                    refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
         elif ctx["percentage_classes"]:
             paragraphs.append("Ses réponses au questionnaire sont uniquement accessibles en synthèse par pourcentage sur ce match, sans accès au détail individuel.")
-        return "\n\n".join(paragraphs), refs, unanswered_refs
+        return _finish_local("\n\n".join(paragraphs), [(1.0, q) for q in detailed], [(1.0, uq) for uq in unanswered[:50]])
 
     # 4. Cas préférences / goûts extrêmes (qu'est-ce qu'il adore / déteste) sans mot-clé ciblé
     if is_taste_extreme_q and not direct_q:
@@ -4200,6 +4299,8 @@ def _answer_ai_locally(question: str, ctx: dict):
         want_positive = _ai_has_token_or_phrase(all_tokens_set, q_norm, ["adore", "passion", "passions", "envie", "accro"]) or not want_negative
         matches = []
         for q in detailed:
+            if q.get("is_private"):
+                continue
             g_val = q["axes"].get("G")
             a_val = q["axes"].get("A")
             d_val = q["axes"].get("D")
@@ -4208,9 +4309,10 @@ def _answer_ai_locally(question: str, ctx: dict):
             elif want_positive and (g_val in (1, 4) or a_val in (4, 5) or d_val in (4, 5)):
                 matches.append(q)
         if matches:
-            paragraphs = _format_answered_block([(5.0, m) for m in matches], f"Voici ce qui se dégage des préférences et attentes exprimées par **{pseudo}** :")
+            hits = [(5.0, m) for m in matches]
+            paragraphs = _format_answered_block(hits, f"Voici ce qui se dégage des préférences et attentes exprimées par **{pseudo}** :")
             _append_unanswered_notice(paragraphs)
-            return "\n\n".join(paragraphs), refs, unanswered_refs
+            return _finish_local("\n\n".join(paragraphs), hits, unans_to_report)
 
     # 5. Question sur l'identité / fiche (+ sur moi)
     if is_identity_q or (scored_id_direct and not direct_q):
@@ -4236,10 +4338,11 @@ def _answer_ai_locally(question: str, ctx: dict):
             if direct_q:
                 paragraphs.extend(_format_answered_block(direct_q, "Dans le questionnaire, on retrouve également les éléments suivants :"))
             _append_unanswered_notice(paragraphs)
-            return "\n\n".join(paragraphs), refs, unanswered_refs
+            return _finish_local("\n\n".join(paragraphs), direct_q or [], unans_to_report)
 
     # 6. Réponses ciblées dans le questionnaire (directes et/ou connexes) + signalement des questions non répondues
     if direct_q or related_q:
+        chosen_hits = direct_q if direct_q else related_q
         if direct_q:
             paragraphs = _format_answered_block(
                 direct_q,
@@ -4251,7 +4354,7 @@ def _answer_ai_locally(question: str, ctx: dict):
                 f"**{pseudo}** n'a pas encore répondu aux questions portant exactement sur ce sujet précis. En revanche, ses réponses dans des domaines voisins apportent déjà un éclairage utile :"
             )
         _append_unanswered_notice(paragraphs)
-        return "\n\n".join(paragraphs), refs, unanswered_refs
+        return _finish_local("\n\n".join(paragraphs), chosen_hits, unans_to_report)
 
     # 7. Cas où le sujet porte sur une classe uniquement en mode pourcentage
     if ctx["percentage_classes"] and aff:
@@ -4274,7 +4377,7 @@ def _answer_ai_locally(question: str, ctx: dict):
                     f"Sur ce match avec **{pseudo}**, les réponses détaillées ne sont pas accessibles (accord en pourcentage), avec une affinité globale de **{aff.get('score_global', 0)} %**."
                 ]
             _append_unanswered_notice(paragraphs)
-            return "\n\n".join(paragraphs), refs, unanswered_refs
+            return _finish_local("\n\n".join(paragraphs), [], unans_to_report)
 
     # 8. Aucune réponse fournie en rapport — signaler explicitement l'absence + questions non répondues pertinentes
     paragraphs = [
@@ -4290,11 +4393,11 @@ def _answer_ai_locally(question: str, ctx: dict):
         paragraphs.append("Pour le moment, les réponses détaillées disponibles concernent surtout : " + ", ".join(avail_topics) + ".")
     if ctx["forbidden_classes"]:
         paragraphs.append("Certaines réponses peuvent aussi se trouver dans d'autres classes non ouvertes dans cet accord.")
-    return "\n\n".join(paragraphs), refs, unanswered_refs
+    return _finish_local("\n\n".join(paragraphs), [], unans_to_report)
 
 
 def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_id=None, admin_mode: bool = False, sim_classes=None, sim_restitution="detail"):
-    """Répond à une question IA sur un membre en respectant strictement l'accord de match ou le mode superviseur admin."""
+    """Répond à une question IA sur un membre en respectant strictement l'accord de match, l'autorisation IA et la confidentialité."""
     question_clean = (question or "").strip()
     if not question_clean:
         return {"error": "Veuillez saisir une question à poser à l'assistant IA."}, 400
@@ -4330,6 +4433,8 @@ def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_
             scope = _resolve_match_scope_for_ai(c, int(viewer_id), int(target_id), match_id=match_id)
             if not scope:
                 return {"error": "Vous devez avoir un match accepté avec ce membre pour interroger l'IA à son sujet."}, 403
+            if scope.get("denied_by_ai_permission"):
+                return {"error": "Ce membre n'a pas autorisé la pose de questions via l'assistant IA sur ce match."}, 403
             class_modes = scope["class_modes"]
             effective_match_id = scope["match_id"]
 
@@ -4337,24 +4442,28 @@ def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_
         if not ctx:
             return {"error": "Impossible de charger les données du membre."}, 404
 
-        local_answer, refs, unanswered_refs = _answer_ai_locally(question_clean, ctx)
+        local_res = _answer_ai_locally(question_clean, ctx)
         ext_res = _answer_ai_via_external_llm(question_clean, ctx)
         if ext_res:
             answer_text, engine_name = ext_res
         else:
-            answer_text = local_answer
+            answer_text = local_res["answer"]
             engine_name = "affinity-local"
 
         return {
             "ok": True,
             "target_id": int(target_id),
             "target_pseudo": ctx["profile"]["pseudo"],
+            "comparator_pseudo": ctx.get("comparator_pseudo") or "Demandeur",
             "match_id": effective_match_id,
             "admin_mode": bool(admin_mode),
             "engine": engine_name,
             "answer": answer_text,
-            "references": refs[:6],
-            "unanswered_questions": unanswered_refs[:8],
+            "references": local_res["refs"][:6],
+            "unanswered_questions": local_res["unanswered_refs"][:8],
+            "detail_answered": local_res["detail_answered"],
+            "detail_unanswered": local_res["detail_unanswered"],
+            "detail_unanswered_total": local_res["detail_unanswered_total"],
             "suggestions": _build_ai_suggestions(ctx),
             "scope_summary": {
                 "detailed_count": len(ctx["detailed_items"]),
@@ -4731,11 +4840,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     return self._send_json({"requests": reqs})
                 elif len(parts) == 5 and parts[4] == "answers":
                     c.execute("""
-                        SELECT question_id, axis, value FROM answers WHERE profile_id = ?
+                        SELECT question_id, axis, value, COALESCE(is_private, 0) as is_private
+                        FROM answers WHERE profile_id = ?
                     """, (pid,))
                     answers = [dict(row) for row in c.fetchall()]
+                    priv_qids = sorted({r["question_id"] for r in answers if r.get("is_private")})
                     conn.close()
-                    return self._send_json({"answers": answers})
+                    return self._send_json({"answers": answers, "private_question_ids": priv_qids})
                 elif len(parts) == 5 and parts[4] == "identity-answers":
                     c.execute("SELECT * FROM identity_answers_self WHERE profile_id = ?", (pid,))
                     self_rows = [dict(r) for r in c.fetchall()]
@@ -4914,6 +5025,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             pass
                         r["proposed_restitution"] = r.get("proposed_restitution") or "percentage"
                         r["validated_restitution"] = r.get("validated_restitution") or "percentage"
+                        s_ai = 1 if r.get("sender_allow_ai") is None else int(r.get("sender_allow_ai"))
+                        r_ai = 1 if r.get("receiver_allow_ai") is None else int(r.get("receiver_allow_ai"))
+                        r["sender_allow_ai"] = s_ai
+                        r["receiver_allow_ai"] = r_ai
+                        r["partner_allows_ai"] = bool(s_ai)
+                        r["i_allow_ai"] = bool(r_ai)
                         if r["status"] == "accepted":
                             if r.get("result_json"):
                                 try:
@@ -4941,6 +5058,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             pass
                         s["proposed_restitution"] = s.get("proposed_restitution") or "percentage"
                         s["validated_restitution"] = s.get("validated_restitution") or "percentage"
+                        s_ai = 1 if s.get("sender_allow_ai") is None else int(s.get("sender_allow_ai"))
+                        r_ai = 1 if s.get("receiver_allow_ai") is None else int(s.get("receiver_allow_ai"))
+                        s["sender_allow_ai"] = s_ai
+                        s["receiver_allow_ai"] = r_ai
+                        s["partner_allows_ai"] = bool(r_ai)
+                        s["i_allow_ai"] = bool(s_ai)
                         if s["status"] == "accepted":
                             if s.get("result_json"):
                                 try:
@@ -6167,17 +6290,33 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
             # Regrouper les réponses par question pour un enregistrement propre
             grouped_by_q = {}
+            root_is_private = data.get("is_private")
             for ans in answers_list:
                 qid = ans.get("question_id")
                 ax = ans.get("axis")
                 val = ans.get("value")
-                c.execute("""
-                    INSERT INTO answers (profile_id, question_id, axis, value)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(profile_id, question_id, axis) DO UPDATE SET
-                        value = excluded.value,
-                        created_at = CURRENT_TIMESTAMP
-                """, (profile_id, qid, ax, val))
+                item_priv = ans.get("is_private", root_is_private)
+                if item_priv is not None:
+                    priv_flag = 1 if bool(item_priv) else 0
+                    c.execute("""
+                        INSERT INTO answers (profile_id, question_id, axis, value, is_private)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(profile_id, question_id, axis) DO UPDATE SET
+                            value = excluded.value,
+                            is_private = excluded.is_private,
+                            created_at = CURRENT_TIMESTAMP
+                    """, (profile_id, qid, ax, val, priv_flag))
+                else:
+                    c.execute("SELECT MAX(COALESCE(is_private, 0)) as pflag FROM answers WHERE profile_id = ? AND question_id = ?", (profile_id, qid))
+                    p_row = c.fetchone()
+                    existing_priv = int(p_row["pflag"] or 0) if p_row else 0
+                    c.execute("""
+                        INSERT INTO answers (profile_id, question_id, axis, value, is_private)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(profile_id, question_id, axis) DO UPDATE SET
+                            value = excluded.value,
+                            created_at = CURRENT_TIMESTAMP
+                    """, (profile_id, qid, ax, val, existing_priv))
                 if qid not in grouped_by_q:
                     grouped_by_q[qid] = {}
                 grouped_by_q[qid][ax] = val
@@ -6370,10 +6509,11 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 proposed_restitution = "percentage"
 
+            sender_allow_ai = 1 if data.get("sender_allow_ai", True) else 0
             c.execute("""
-                INSERT INTO match_requests (sender_id, receiver_id, status, proposed_classes, validated_classes, proposed_restitution, validated_restitution)
-                VALUES (?, ?, 'pending', ?, 'ALL', ?, ?)
-            """, (sender_id, receiver_id, proposed_classes, proposed_restitution, proposed_restitution))
+                INSERT INTO match_requests (sender_id, receiver_id, status, proposed_classes, validated_classes, proposed_restitution, validated_restitution, sender_allow_ai, receiver_allow_ai)
+                VALUES (?, ?, 'pending', ?, 'ALL', ?, ?, ?, 1)
+            """, (sender_id, receiver_id, proposed_classes, proposed_restitution, proposed_restitution, sender_allow_ai))
             req_id = c.lastrowid
 
             # Audit log de la demande de match
@@ -7038,11 +7178,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     aff_result = None
 
                 res_json_str = json.dumps(aff_result, ensure_ascii=False) if aff_result else None
+                receiver_allow_ai = 1 if data.get("receiver_allow_ai", True) else 0
                 c.execute("""
                     UPDATE match_requests
-                    SET status = ?, validated_classes = ?, validated_restitution = ?, result_json = ?, responded_at = CURRENT_TIMESTAMP
+                    SET status = ?, validated_classes = ?, validated_restitution = ?, result_json = ?, receiver_allow_ai = ?, responded_at = CURRENT_TIMESTAMP
                     WHERE id = ?
-                """, (new_status, validated_classes, validated_restitution, res_json_str, req_id))
+                """, (new_status, validated_classes, validated_restitution, res_json_str, receiver_allow_ai, req_id))
             else:
                 c.execute("""
                     UPDATE match_requests
@@ -7248,6 +7389,61 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "success": True,
                 "updated_attached_count": updated_attached_count,
                 "message": "Question modifiée avec succès."
+            })
+
+        # Mise à jour du caractère privé d'une question répondue par un membre
+        elif path == "/api/answers/privacy":
+            pid = int(data.get("profile_id") or 0)
+            qid = int(data.get("question_id") or 0)
+            is_priv = 1 if data.get("is_private") else 0
+            if not pid or not qid:
+                conn.close()
+                return self._send_json({"error": "profile_id et question_id requis."}, 400)
+            c.execute("""
+                UPDATE answers SET is_private = ?
+                WHERE profile_id = ? AND question_id = ?
+            """, (is_priv, pid, qid))
+            updated = c.rowcount
+            conn.commit()
+            conn.close()
+            return self._send_json({
+                "success": True,
+                "profile_id": pid,
+                "question_id": qid,
+                "is_private": bool(is_priv),
+                "updated_rows": updated
+            })
+
+        # Activation / désactivation de l'autorisation de pose de questions IA sur un match accepté
+        elif path.startswith("/api/match-requests/") and path.endswith("/ai-permission"):
+            req_id = int(path.split("/")[3])
+            pid = int(data.get("profile_id") or 0)
+            allow_ai = 1 if data.get("allow_ai") else 0
+            cur_u = self.get_current_user()
+            if cur_u and cur_u.get("role") != "admin":
+                pid = int(cur_u.get("id"))
+            if not pid:
+                conn.close()
+                return self._send_json({"error": "profile_id requis."}, 400)
+
+            c.execute("SELECT sender_id, receiver_id FROM match_requests WHERE id = ?", (req_id,))
+            mr = c.fetchone()
+            if not mr:
+                conn.close()
+                return self._send_json({"error": "Match introuvable."}, 404)
+            if int(mr["sender_id"]) == pid:
+                c.execute("UPDATE match_requests SET sender_allow_ai = ? WHERE id = ?", (allow_ai, req_id))
+            elif int(mr["receiver_id"]) == pid:
+                c.execute("UPDATE match_requests SET receiver_allow_ai = ? WHERE id = ?", (allow_ai, req_id))
+            else:
+                conn.close()
+                return self._send_json({"error": "Ce profil ne fait pas partie de ce match."}, 403)
+            conn.commit()
+            conn.close()
+            return self._send_json({
+                "success": True,
+                "request_id": req_id,
+                "allow_ai": bool(allow_ai)
             })
 
         conn.close()
