@@ -602,42 +602,6 @@
                     </div>
                   </div>
 
-                  <!-- 🎭 Option Assistant Virtuel (Avatar) -->
-                  <div id="ckpAvatarOptionSection" class="ckp-avatar-option-section" style="margin-top: 16px; padding: 14px 16px; background: linear-gradient(135deg, rgba(255, 51, 102, 0.08) 0%, rgba(139, 92, 246, 0.08) 100%); border: 1px solid rgba(255, 51, 102, 0.25); border-radius: 10px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-                      <div style="display: flex; align-items: center; gap: 10px;">
-                        <img src="assets/avatar-clio.png?v=4" alt="Assistant" class="clio-mini-thumb" onerror="this.style.display='none'">
-                        <div>
-                          <strong style="font-size: 0.88rem; color: var(--text-main); display: block;">Assistant (Avatar Virtuel)</strong>
-                          <span style="font-size: 0.75rem; color: var(--text-muted);">Pose vos questions à voix haute et enregistre vos réponses automatiquement</span>
-                        </div>
-                      </div>
-                      <label class="clio-switch" title="Activer / désactiver Assistant">
-                        <input type="checkbox" id="ckpToggleClioAvatar" onchange="onClioOptionToggle(this.checked)">
-                        <span class="clio-switch-slider"></span>
-                      </label>
-                    </div>
-                    <div id="ckpClioSubOptions" class="ckp-clio-suboptions" style="display: none; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); display: none; flex-direction: column; gap: 8px;">
-                      <label class="clio-subopt-check">
-                        <input type="checkbox" id="ckpClioOptVoice" checked onchange="onClioSubOptionChange()">
-                        <span>🔊 Lire les questions à voix haute (Synthèse vocale française)</span>
-                      </label>
-                      <label class="clio-subopt-check">
-                        <input type="checkbox" id="ckpClioOptAutoNext" onchange="onClioSubOptionChange()">
-                        <span>⏭️ Passer automatiquement à la question suivante sans demander confirmation</span>
-                      </label>
-                      <label class="clio-subopt-check">
-                        <input type="checkbox" id="ckpClioOptUnansweredOnly" checked onchange="onClioSubOptionChange()">
-                        <span>🎯 Prioriser uniquement les questions non répondues</span>
-                      </label>
-                      <div style="display: flex; justify-content: flex-end; margin-top: 4px;">
-                        <button type="button" class="btn btn-xs btn-primary" onclick="launchClioFromProfile()">
-                          <span>🎭</span> <span id="btnLaunchClioProfileLabel">Ouvrir le questionnaire avec Assistant</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
                   <!-- 🔐 Sécurité & Mot de passe -->
                   <div id="ckpSecuritySection" class="ckp-security-section" style="margin-top: 16px; padding: 14px 16px; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 8px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;" onclick="toggleChangePasswordPanel()" id="ckpTogglePasswordHeader" title="Cliquer pour afficher / masquer le formulaire de changement de mot de passe">
@@ -4337,6 +4301,6 @@
     </div>
   </aside>
 
-  <script src="app.js?v=29"></script>
+  <script src="app.js?v=30"></script>
 </body>
 </html>

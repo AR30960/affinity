@@ -11595,18 +11595,12 @@ function syncClioOptionUi() {
   const sidebarStatus = document.getElementById('sidebarClioStatus');
   const btnSidebarOpen = document.getElementById('btnSidebarOpenClio');
 
-  const ckpToggle = document.getElementById('ckpToggleClioAvatar');
   const qToggle = document.getElementById('qToggleClioAvatar');
-  const ckpSub = document.getElementById('ckpClioSubOptions');
   const qPill = document.getElementById('qClioOptionPill');
   const qStatus = document.getElementById('qClioStatusLabel');
   const btnOpen = document.getElementById('btnOpenClioWidget');
   const btnIdLaunch = document.getElementById('btnLaunchClioIdentity');
-  const btnProfLaunchLbl = document.getElementById('btnLaunchClioProfileLabel');
 
-  const optVoice = document.getElementById('ckpClioOptVoice');
-  const optAutoNext = document.getElementById('ckpClioOptAutoNext');
-  const optUnans = document.getElementById('ckpClioOptUnansweredOnly');
   const quickUnans = document.getElementById('clioQuickUnanswered');
   const quickAuto = document.getElementById('clioQuickAutoNext');
   const quickListen = document.getElementById('clioQuickAutoListen');
@@ -11617,9 +11611,7 @@ function syncClioOptionUi() {
   if (sidebarStatus) sidebarStatus.textContent = clioState.enabled ? 'Activé' : 'Désactivé';
   if (btnSidebarOpen) btnSidebarOpen.style.display = clioState.enabled ? 'inline-flex' : 'none';
 
-  if (ckpToggle) ckpToggle.checked = clioState.enabled;
   if (qToggle) qToggle.checked = clioState.enabled;
-  if (ckpSub) ckpSub.style.display = clioState.enabled ? 'flex' : 'none';
   if (qPill) {
     qPill.classList.toggle('active', clioState.enabled);
     qPill.style.display = 'flex';
@@ -11627,13 +11619,7 @@ function syncClioOptionUi() {
   if (qStatus) qStatus.textContent = clioState.enabled ? 'Activé' : 'Désactivé';
   if (btnOpen) btnOpen.style.display = clioState.enabled ? 'inline-flex' : 'none';
   if (btnIdLaunch) btnIdLaunch.style.display = (clioState.enabled && !isAdmin) ? 'inline-flex' : 'none';
-  if (btnProfLaunchLbl) {
-    btnProfLaunchLbl.textContent = isAdmin ? 'Lancer Assistant (Aperçu / Membre)' : 'Ouvrir le questionnaire avec Assistant';
-  }
 
-  if (optVoice) optVoice.checked = clioState.voiceEnabled;
-  if (optAutoNext) optAutoNext.checked = clioState.autoNext;
-  if (optUnans) optUnans.checked = clioState.unansweredOnly;
   if (quickUnans) quickUnans.checked = clioState.unansweredOnly;
   if (quickAuto) quickAuto.checked = clioState.autoNext;
   if (quickListen) quickListen.checked = clioState.autoListen;
@@ -11668,17 +11654,6 @@ function onClioOptionToggle(checked) {
   }
 }
 
-function onClioSubOptionChange() {
-  const optVoice = document.getElementById('ckpClioOptVoice');
-  const optAutoNext = document.getElementById('ckpClioOptAutoNext');
-  const optUnans = document.getElementById('ckpClioOptUnansweredOnly');
-  if (optVoice) clioState.voiceEnabled = !!optVoice.checked;
-  if (optAutoNext) clioState.autoNext = !!optAutoNext.checked;
-  if (optUnans) clioState.unansweredOnly = !!optUnans.checked;
-  saveClioPreferences();
-  syncClioOptionUi();
-}
-
 function onClioQuickFilterChange(checked) {
   clioState.unansweredOnly = !!checked;
   saveClioPreferences();
@@ -11708,18 +11683,6 @@ function onClioVoiceSelectChange(voiceUri) {
   if (clioState.voiceEnabled && clioState.isOpen) {
     clioSpeakCurrentPrompt();
   }
-}
-
-function launchClioFromProfile() {
-  if (!clioState.enabled) {
-    clioState.enabled = true;
-    saveClioPreferences();
-    syncClioOptionUi();
-  }
-  if (!isCurrentAdmin()) {
-    switchTab('questionnaire');
-  }
-  openClioAssistant('questionnaire');
 }
 
 function launchClioForIdentityDeck() {
@@ -13843,7 +13806,6 @@ if ('speechSynthesis' in window && typeof window.speechSynthesis.onvoiceschanged
 
 window.onClioOptionToggle = onClioOptionToggle;
 window.onClioAdminTargetChange = onClioAdminTargetChange;
-window.onClioSubOptionChange = onClioSubOptionChange;
 window.onClioQuickFilterChange = onClioQuickFilterChange;
 window.onClioQuickAutoNextChange = onClioQuickAutoNextChange;
 window.onClioQuickAutoListenChange = onClioQuickAutoListenChange;
@@ -13852,7 +13814,6 @@ window.cancelClioAutoListenCountdown = cancelClioAutoListenCountdown;
 window.clioStartListeningNow = clioStartListeningNow;
 window.clioConfirmNextStep = clioConfirmNextStep;
 window.clioStayAndModifyAnswer = clioStayAndModifyAnswer;
-window.launchClioFromProfile = launchClioFromProfile;
 window.launchClioForIdentityDeck = launchClioForIdentityDeck;
 window.openClioAssistant = openClioAssistant;
 window.clioRestartSession = clioRestartSession;
