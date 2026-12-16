@@ -1,8 +1,15 @@
 # Blueprint Render : Séparation stricte Environnement de Test et Environnement de Production
 # Doc : https://render.com/docs/blueprint-spec
 #
-# - Production (affinity)      : branche `main`, disque `affinity-prod-data`, APP_ENV=production
+# - Production (affinity)           : branche `main`, disque `affinity-prod-data`, APP_ENV=production
 # - Test / Pré-prod (affinity-test) : branche `test`, disque `affinity-test-data`, APP_ENV=test
+#
+# IA externes (Gemini, OpenAI, Anthropic Claude, Mistral AI, Groq) :
+#   1) Soit configurées directement depuis l'interface web (Administration -> Configuration IA) :
+#      les réglages sont sauvegardés dans SQLite sur /var/data/affinity.db (persistant sur Render).
+#   2) Soit via variables d'environnement facultatives dans Render Dashboard :
+#      AI_PROVIDER, GEMINI_API_KEY, GEMINI_MODEL, OPENAI_API_KEY, OPENAI_MODEL,
+#      ANTHROPIC_API_KEY, ANTHROPIC_MODEL, MISTRAL_API_KEY, MISTRAL_MODEL, GROQ_API_KEY, GROQ_MODEL.
 
 services:
   - type: web
@@ -24,6 +31,8 @@ services:
         value: /var/data
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: AI_PROVIDER
+        value: auto
 
   - type: web
     name: affinity-test
@@ -44,3 +53,5 @@ services:
         value: /var/data
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: AI_PROVIDER
+        value: auto

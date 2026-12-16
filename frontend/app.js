@@ -21,6 +21,55 @@ function normalizeThematique(th) {
 }
 window.normalizeThematique = normalizeThematique;
 
+// Helpers d'identification et d'affichage homogène des profils générés par l'IA
+function isAiProfile(p) {
+  if (!p) return false;
+  return Boolean(
+    p.is_ai ||
+    String(p.code_profil || '').startsWith('AFF-IA-') ||
+    p.avatar === 'IA' ||
+    String(p.pseudo || '').includes('[IA]')
+  );
+}
+
+function getIaBadgeHtml(p, compact = false) {
+  if (!isAiProfile(p)) return '';
+  const extraStyle = compact ? ' style="font-size:10px; padding:1px 6px;"' : '';
+  return `<span class="role-badge ia"${extraStyle} title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>`;
+}
+
+function getRoleBadgesHtml(p, { compact = false, includeAdminRoleName = false } = {}) {
+  if (!p) return '';
+  const role = p.role || 'guest';
+  const extraStyle = compact ? ' style="font-size:10px; padding:1px 6px;"' : '';
+  let roleHtml = '';
+  if (role === 'admin') {
+    roleHtml = `<span class="role-badge admin"${extraStyle}>${includeAdminRoleName ? '👑 Administrateur' : '👑 Admin'}</span>`;
+  } else if (role === 'subscriber') {
+    roleHtml = `<span class="role-badge subscriber"${extraStyle}>⭐ Abonné</span>`;
+  } else {
+    roleHtml = `<span class="role-badge guest"${extraStyle}>👤 Invité</span>`;
+  }
+  const iaHtml = getIaBadgeHtml(p, compact);
+  return iaHtml ? `${roleHtml} ${iaHtml}` : roleHtml;
+}
+
+function getRoleTextSuffix(p) {
+  return isAiProfile(p) ? ' • 🤖 IA' : '';
+}
+
+function syncIaBadgeEl(elId, prof) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (isAiProfile(prof)) {
+    el.style.display = 'inline-flex';
+    el.innerHTML = '🤖 IA';
+    el.title = 'Profil généré par l\'Intelligence Artificielle';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
 // Helpers pour calcul d'âge et validation de cohérence
 function calculateAgeFromBirthDate(birthDateStr) {
   if (!birthDateStr || !String(birthDateStr).trim()) return { age: null, error: null };
@@ -988,6 +1037,9 @@ async function applyEnvironmentBanner() {
     const res = await fetch(`${API_BASE}/api/health`);
     if (!res.ok) return;
     const data = await res.json();
+    if (data.ai_engine_label) {
+      state.configuredAiEngineLabel = data.ai_engine_label;
+    }
     const env = (data.env || 'local').toLowerCase();
     const banner = document.getElementById('envTestBanner');
     const brandTag = document.getElementById('brandEnvTag');
@@ -1490,6 +1542,11 @@ function switchTab(tabName) {
     showToast('⚠️ La section Mes Affinités est réservée aux membres Abonnés.');
     return;
   }
+  // Sécurité d'accès : Section Affinité Superviseur réservée aux Administrateurs
+  if (tabName === 'admin-affinity' && !isCurrentAdmin()) {
+    showToast('⚠️ Accès restreint : La section Affinité est réservée aux administrateurs.');
+    return;
+  }
   // Sécurité d'accès : Banque de questions réservée exclusivement aux Administrateurs
   if (tabName === 'questions-bank' && !isCurrentAdmin()) {
     showToast('⚠️ Accès restreint : La banque de questions est réservée aux administrateurs.');
@@ -1528,6 +1585,7 @@ function switchTab(tabName) {
     'questionnaire': { title: 'Questionnaires', sub: 'Axes Vécu (V), Actuel (A), Découverte (D), Partage (P) et Goûts (G)' },
     'affinity': { title: 'Demande de Match & Radar d\'Affinité', sub: 'Calcul multidimensionnel, synergie croisée et points de fusion' },
     'my-affinities': { title: 'Mes Affinités', sub: 'Posez vos questions via IA sur les membres matchés qui ont autorisé l\'exploration' },
+    'admin-affinity': { title: 'Affinité', sub: 'Simulez des questions IA sur un membre et consultez les échanges horodatés entre membres' },
     'questions-bank': { title: 'Banque de Questions', sub: 'Gestion des jeux, des classes et des thématiques' },
     'devices-preview': { title: 'Multi-Plateforme (Mobile & Montre)', sub: 'Simulation en direct sur Smartphone et Smartwatch' },
     'admin': { title: 'Administration', sub: 'Supervision des membres, des demandes d\'accès, de l\'historique et des sauvegardes' },
@@ -1539,7 +1597,9 @@ function switchTab(tabName) {
     document.getElementById('pageSubtitle').textContent = titles[tabName].sub;
   }
 
-  if (tabName === 'profiles') {
+  if (tabName === 'dashboard') {
+    refreshDashboardPendingHighlights();
+  } else if (tabName === 'profiles') {
     if (!isCurrentAdmin()) {
       renderSingleUserProfile();
     } else {
@@ -1554,14 +1614,18 @@ function switchTab(tabName) {
     }
     if (typeof syncClioOptionUi === 'function') syncClioOptionUi();
   } else if (tabName === 'affinity') {
-    updateAffinityAccessUi();
     updateProfileDropdowns();
+    updateAffinityAccessUi();
     updateAffinitySelectorsStatus();
     updateTargetProfilePreview();
     loadMatchRequests();
     renderMatchCandidates(state.matchGenderFilter || 'opposite');
   } else if (tabName === 'my-affinities') {
     loadMatchRequests().then(() => refreshSubscriberAiMatchSelector());
+  } else if (tabName === 'admin-affinity') {
+    populateAdminAiSelectors();
+    populateAdminExchangesFilters();
+    loadAdminAffinityExchanges();
   } else if (tabName === 'questions-bank') {
     populateBankFilters();
     renderQuestionsTable();
@@ -1632,7 +1696,7 @@ function populateSimulatedProfileDropdowns(role, selectedProfileId) {
     const groupTitle = currentRole === 'subscriber' ? '⭐ Abonnés disponibles' : '👤 Invités disponibles';
     optionsHtml += `<optgroup label="${groupTitle}">` + matching.map(p => {
       const isSel = (p.id === selectedProfileId) ? 'selected' : '';
-      return `<option value="${p.id}" ${isSel}>${p.pseudo} (${formatAffId(p.id)})</option>`;
+      return `<option value="${p.id}" ${isSel}>${p.pseudo} (${formatAffId(p.id)}${getRoleTextSuffix(p)})</option>`;
     }).join('') + `</optgroup>`;
   }
 
@@ -1641,7 +1705,7 @@ function populateSimulatedProfileDropdowns(role, selectedProfileId) {
     optionsHtml += `<optgroup label="${groupTitle}">` + others.map(p => {
       const isSel = (p.id === selectedProfileId) ? 'selected' : '';
       const roleTag = p.role === 'subscriber' ? '⭐' : '👤';
-      return `<option value="${p.id}" ${isSel}>${roleTag} ${p.pseudo} (${formatAffId(p.id)})</option>`;
+      return `<option value="${p.id}" ${isSel}>${roleTag} ${p.pseudo} (${formatAffId(p.id)}${getRoleTextSuffix(p)})</option>`;
     }).join('') + `</optgroup>`;
   }
 
@@ -1705,6 +1769,7 @@ function setSimulatedRole(role, targetProfileId = null) {
   // Appliquer le profil incarné
   const prof = state.profiles.find(p => p.id === chosenId);
   setActiveProfile(chosenId);
+  updateProfileDropdowns();
   applyRolePermissionsUi();
 
   showToast(`👁️ Mode Test : Vue ${role === 'subscriber' ? 'Abonné' : 'Invité'} activée sous le profil « <strong>${prof ? prof.pseudo : '#' + chosenId}</strong> »`);
@@ -1744,6 +1809,7 @@ function changeSimulatedProfile(profileId) {
   if (bannerSelect) bannerSelect.value = pid;
 
   setActiveProfile(pid);
+  updateProfileDropdowns();
   applyRolePermissionsUi();
 
   showToast(`👁️ Profil incarné : <strong>${prof.pseudo}</strong> (${formatAffId(pid)}) [${profRole === 'subscriber' ? 'Abonné' : 'Invité'}]`);
@@ -1751,6 +1817,13 @@ function changeSimulatedProfile(profileId) {
   const currentTab = document.querySelector('.nav-item.active')?.getAttribute('data-tab');
   if (currentTab === 'profiles') {
     renderSingleUserProfile();
+  } else if (currentTab === 'affinity') {
+    updateAffinitySelectorsStatus();
+    updateTargetProfilePreview();
+    loadMatchRequests();
+    renderMatchCandidates(state.matchGenderFilter || 'opposite');
+  } else if (currentTab === 'my-affinities') {
+    loadMatchRequests().then(() => refreshSubscriberAiMatchSelector());
   }
 }
 
@@ -1834,6 +1907,7 @@ function applyRolePermissionsUi() {
       }
     }
   }
+  syncIaBadgeEl('activeIaBadge', getActiveProfile());
 
   // 2. Renommer l'onglet Profil dans la sidebar : "Mon Profil" pour Invité/Abonné, "Gestion des Profils" pour Admin
   const navProfilesLabel = document.getElementById('navProfilesLabel');
@@ -1923,6 +1997,20 @@ function applyRolePermissionsUi() {
       navMyAffinities.style.display = 'none';
       const currentActivePane = document.querySelector('.tab-pane.active');
       if (currentActivePane && currentActivePane.id === 'tab-my-affinities') {
+        switchTab('dashboard');
+      }
+    }
+  }
+
+  // 3c quater. Onglet Affinité dans la sidebar (Visible exclusivement pour les Administrateurs)
+  const navAdminAffinity = document.getElementById('navAdminAffinityItem');
+  if (navAdminAffinity) {
+    if (isCurrentAdmin()) {
+      navAdminAffinity.style.display = 'flex';
+    } else {
+      navAdminAffinity.style.display = 'none';
+      const currentActivePane = document.querySelector('.tab-pane.active');
+      if (currentActivePane && currentActivePane.id === 'tab-admin-affinity') {
         switchTab('dashboard');
       }
     }
@@ -2040,6 +2128,7 @@ function updateQuestionnaireProfileHeader() {
           roleEl.textContent = '👤 Invité';
         }
       }
+      syncIaBadgeEl('qActiveProfileIaBadge', curProf);
       if (subEl) {
         if (curProf.role === 'admin') {
           subEl.textContent = 'Accès complet au questionnaire (tous les jeux et classes) comme un Abonné';
@@ -2158,7 +2247,6 @@ function updateAffinityAccessUi() {
     if (adminSupervision) {
       adminSupervision.style.display = 'block';
       populateAdminDiscreetProfileSelectors();
-      populateAdminAiSelectors();
       loadAdminSupervisionMatches();
     }
 
@@ -2274,9 +2362,12 @@ function renderMatchCandidates(filterType = null) {
   }
 
   const curProf = getActiveProfile();
-  const p1Id = parseInt(document.getElementById('affProfile1')?.value, 10) || (curProf ? curProf.id : null);
-  const p1 = (state.profiles || []).find(p => p.id === p1Id) || curProf;
-  const p1Sexe = p1 ? (p1.sexe || 0) : 0; // 1 = Homme, 2 = Femme
+  const selP1Val = parseInt(document.getElementById('affProfile1')?.value, 10);
+  const p1 = (!isCurrentAdmin() && curProf)
+    ? curProf
+    : ((state.profiles || []).find(p => p.id === selP1Val) || curProf);
+  const p1Id = p1 ? p1.id : null;
+  const p1Sexe = p1 ? Number(p1.sexe || 0) : 0; // 1 = Homme, 2 = Femme
   const oppositeSexe = (p1Sexe === 1) ? 2 : (p1Sexe === 2 ? 1 : 0);
 
   // Mise à jour de l'apparence des boutons de filtres de sexe
@@ -2413,6 +2504,7 @@ function renderMatchCandidates(filterType = null) {
               <div class="cmc-pseudo-row">
                 <span class="cmc-pseudo">${p.pseudo}</span>
                 <span class="uph-id-tag">${formatAffId(p.id)}</span>
+                ${getIaBadgeHtml(p, true)}
               </div>
               <div class="cmc-sub-row">${subDetails}</div>
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:5px;">
@@ -2496,6 +2588,7 @@ function updateAdminCockpitRoleBar() {
       badge.className = `role-badge ${curProf.role}`;
       badge.textContent = (curProf.role === 'subscriber') ? '⭐ Abonné' : '👤 Invité';
     }
+    syncIaBadgeEl('acrbCurrentIaBadge', curProf);
     if (btnSub) btnSub.style.display = (curProf.role === 'subscriber') ? 'none' : 'inline-flex';
     if (btnGst) btnGst.style.display = (curProf.role === 'guest') ? 'none' : 'inline-flex';
   } else {
@@ -2967,6 +3060,9 @@ function setActiveProfile(id) {
   if (typeof loadClioPreferencesForProfile === 'function') {
     loadClioPreferencesForProfile(id);
   }
+  if (typeof refreshDashboardPendingHighlights === 'function') {
+    refreshDashboardPendingHighlights();
+  }
 }
 
 window.onQProfileChange = function(val) {
@@ -2989,14 +3085,14 @@ function updateProfileDropdowns() {
 
   const memberOptionsHtml = memberProfiles.map(p => {
     const roleTag = (p.role === 'subscriber') ? '⭐' : '👤';
-    return `<option value="${p.id}">${roleTag} ${p.pseudo}</option>`;
+    return `<option value="${p.id}">${roleTag}${isAiProfile(p) ? ' 🤖' : ''} ${p.pseudo}</option>`;
   }).join('');
 
   if (qSelect) {
-    if (!isRealAdmin() && state.activeProfileId) {
+    if (!isCurrentAdmin() && state.activeProfileId) {
       const myProf = state.profiles.find(p => p.id === state.activeProfileId);
       if (myProf) {
-        qSelect.innerHTML = `<option value="${myProf.id}">${myProf.pseudo}</option>`;
+        qSelect.innerHTML = `<option value="${myProf.id}">${myProf.pseudo}${getRoleTextSuffix(myProf)}</option>`;
         qSelect.value = myProf.id;
         qSelect.disabled = true;
       }
@@ -3019,10 +3115,10 @@ function updateProfileDropdowns() {
   }
 
   if (aff1) {
-    if (!isRealAdmin() && state.activeProfileId) {
+    if (!isCurrentAdmin() && state.activeProfileId) {
       const myProf = state.profiles.find(p => p.id === state.activeProfileId);
       if (myProf) {
-        aff1.innerHTML = `<option value="${myProf.id}">⭐ ${myProf.pseudo} (Moi)</option>`;
+        aff1.innerHTML = `<option value="${myProf.id}">⭐ ${myProf.pseudo}${getRoleTextSuffix(myProf)} (Moi)</option>`;
         aff1.value = myProf.id;
         aff1.disabled = true;
       }
@@ -3068,9 +3164,7 @@ function renderProfilesGrid(filter = '') {
     const isReady = p.has_identity;
     const role = p.role || 'guest';
     const isAdmin = (role === 'admin');
-    const roleBadge = isAdmin 
-      ? '<span class="role-badge admin">👑 Administrateur</span>' 
-      : (role === 'subscriber' ? '<span class="role-badge subscriber">⭐ Abonné</span>' : '<span class="role-badge guest">👤 Invité</span>');
+    const roleBadge = getRoleBadgesHtml(p, { includeAdminRoleName: true });
 
     return `
       <div class="profile-card ${isAdmin ? 'admin-system-card' : ''}">
@@ -3255,6 +3349,7 @@ async function renderSingleUserProfile() {
     elRoleBadge.className = `role-badge ${role}`;
     elRoleBadge.textContent = role === 'admin' ? '👑 Administrateur' : (role === 'subscriber' ? '⭐ Abonné' : '👤 Invité');
   }
+  syncIaBadgeEl('myProfileIaBadge', p);
 
   // Barre de fermeture pour l'administrateur consultant la fiche d'un profil
   const exitBar = document.getElementById('ckpAdminExitBar');
@@ -4296,14 +4391,7 @@ function renderAdminUsersTable() {
 
   tbody.innerHTML = state.profiles.map(p => {
     const role = p.role || 'guest';
-    let roleBadgeHtml = '';
-    if (role === 'admin') {
-      roleBadgeHtml = '<span class="role-badge admin">👑 Administrateur</span>';
-    } else if (role === 'subscriber') {
-      roleBadgeHtml = '<span class="role-badge subscriber">⭐ Abonné</span>';
-    } else {
-      roleBadgeHtml = '<span class="role-badge guest">👤 Invité</span>';
-    }
+    const roleBadgeHtml = getRoleBadgesHtml(p, { includeAdminRoleName: true });
 
     let quickActionBtn = '';
     if (role === 'guest') {
@@ -4448,9 +4536,7 @@ async function loadAdminAccessRequests() {
       const isPending = r.status === 'pending';
       const isRevoke = (r.action_type === 'revoke');
       const role = r.role || 'guest';
-      const roleBadge = role === 'admin' 
-        ? '<span class="role-badge admin">👑 Admin</span>' 
-        : (role === 'subscriber' ? '<span class="role-badge subscriber">⭐ Abonné</span>' : '<span class="role-badge guest">👤 Invité</span>');
+      const roleBadge = getRoleBadgesHtml(r);
       
       const targetLabel = r.target_type === 'classe' ? `Classe ${r.target_value}` : r.target_value;
       const typeBadge = r.target_type === 'classe' ? '🏷️ Classe' : (r.target_type === 'pack' ? '📦 Jeu' : '📁 Domaine');
@@ -4534,6 +4620,7 @@ async function respondAdminAccessRequest(requestId, action) {
       loadProfileCatalogAccess(state.activeProfileId);
       loadProfileAdminRequests(state.activeProfileId);
     }
+    refreshDashboardPendingHighlights();
   } catch (err) {
     alert('Erreur : ' + err.message);
   }
@@ -4556,6 +4643,7 @@ async function batchApproveAdminAccessRequests() {
       loadProfileCatalogAccess(state.activeProfileId);
       loadProfileAdminRequests(state.activeProfileId);
     }
+    refreshDashboardPendingHighlights();
   } catch (err) {
     alert('Erreur : ' + err.message);
   }
@@ -4563,6 +4651,457 @@ async function batchApproveAdminAccessRequests() {
 
 window.respondAdminAccessRequest = respondAdminAccessRequest;
 window.batchApproveAdminAccessRequests = batchApproveAdminAccessRequests;
+
+// ==========================================================================
+// DASHBOARD : MISE EN ÉVIDENCE DES DEMANDES OU RÉPONSES REÇUES EN ATTENTE
+// ==========================================================================
+function formatShortDateFr(rawTs) {
+  if (!rawTs) return '';
+  try {
+    const d = new Date(String(rawTs).replace(' ', 'T'));
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+  } catch {}
+  return String(rawTs).slice(0, 16);
+}
+
+function updateNavAffinityPendingBadge(count) {
+  const b = document.getElementById('navAffinityPendingBadge');
+  if (!b) return;
+  if (!isCurrentAdmin() && count > 0) {
+    b.textContent = String(count);
+    b.style.display = 'inline-flex';
+  } else {
+    b.style.display = 'none';
+  }
+}
+
+function openMatchRequestFromDashboard(requestId, subTab = 'received') {
+  switchTab('affinity');
+  setTimeout(() => {
+    switchMatchSubTab(subTab);
+    const targetCard = document.getElementById(
+      subTab === 'received' ? `matchReqCard_${requestId}` : `matchReqSentCard_${requestId}`
+    ) || document.getElementById('subscriberMatchSection');
+    if (targetCard) {
+      targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetCard.style.boxShadow = '0 0 0 2px #f59e0b, 0 8px 25px rgba(245, 158, 11, 0.28)';
+      setTimeout(() => { targetCard.style.boxShadow = ''; }, 2400);
+    }
+  }, 180);
+}
+
+function openSentMatchResultFromDashboard(requestId) {
+  const sentList = state.matchRequests?.sent || [];
+  const req = sentList.find(s => Number(s.id) === Number(requestId));
+  if (req && req.affinity_result) {
+    openMatchResultsModal(req.affinity_result, {
+      title: '🎉 Résultat du Match Accepté',
+      subtitle: `Accord conclu avec ${req.receiver_pseudo}`,
+      restitutionMode: req.validated_restitution || 'percentage'
+    });
+  } else {
+    openMatchRequestFromDashboard(requestId, 'sent');
+  }
+}
+
+function renderAdminPendingListOnly() {
+  const listEl = document.getElementById('dashAdminPendingList');
+  const countEl = document.getElementById('dashAdminPendingCount');
+  if (!listEl) return;
+
+  const items = Array.isArray(state.adminPendingItems) ? state.adminPendingItems : [];
+  const activeFilter = state.adminPendingFilter || 'ALL';
+  const searchVal = (state.adminPendingSearch || '').trim().toLowerCase();
+
+  const filtered = items.filter(it => {
+    if (activeFilter !== 'ALL' && it.filterKey !== activeFilter) return false;
+    if (searchVal && !it.searchText.includes(searchVal)) return false;
+    return true;
+  });
+
+  if (countEl) {
+    countEl.textContent = filtered.length === items.length
+      ? `${items.length} élément(s)`
+      : `${filtered.length} / ${items.length} élément(s)`;
+  }
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div style="padding:16px; text-align:center; color:var(--text-dim); font-size:12.5px; background:rgba(15,23,42,0.5); border-radius:10px;">Aucun élément ne correspond à ce filtre.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(it => `
+    <div class="dash-pending-row ${it.rowClass}">
+      <div class="dash-pending-row-main">
+        <div class="dash-pending-row-top">
+          ${it.typeBadge}
+          <span class="dash-pending-row-title">${it.titleHtml}</span>
+        </div>
+        <div class="dash-pending-row-meta">${it.metaHtml}</div>
+      </div>
+      <div class="dash-pending-row-actions">
+        ${it.actionHtml}
+      </div>
+    </div>
+  `).join('');
+}
+
+function setAdminPendingFilter(filterKey) {
+  state.adminPendingFilter = filterKey || 'ALL';
+  document.querySelectorAll('#dashboardPendingHighlights .dash-admin-filter-pill').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === state.adminPendingFilter);
+  });
+  renderAdminPendingListOnly();
+}
+
+function setAdminPendingSearch(val) {
+  state.adminPendingSearch = val || '';
+  renderAdminPendingListOnly();
+}
+
+function renderAdminDashboardPendingBox() {
+  const box = document.getElementById('dashboardPendingHighlights');
+  if (!box) return;
+  const items = Array.isArray(state.adminPendingItems) ? state.adminPendingItems : [];
+  if (items.length === 0) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+
+  const countBy = (key) => items.filter(it => it.filterKey === key).length;
+  const filterDefs = [
+    { key: 'ALL', label: `Tout (${items.length})` },
+    { key: 'ACCESS_GRANT', label: `🔑 Demandes d'accès (${countBy('ACCESS_GRANT')})` },
+    { key: 'ACCESS_REVOKE', label: `🔓 Retraits d'accès (${countBy('ACCESS_REVOKE')})` },
+    { key: 'ARBITRAGE', label: `⚖️ Arbitrage questions (${countBy('ARBITRAGE')})` },
+    { key: 'MATCH', label: `💌 Matchs en attente (${countBy('MATCH')})` }
+  ];
+
+  const activeFilter = state.adminPendingFilter || 'ALL';
+  const searchVal = state.adminPendingSearch || '';
+
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="dash-pending-header">
+      <div class="dash-pending-title-wrap">
+        <span class="dash-pending-pulse"></span>
+        <div>
+          <h3 style="margin:0; font-size:15.5px; color:#fbbf24;">Demandes &amp; Éléments en attente (${items.length})</h3>
+          <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-dim);">Liste complète filtrable des demandes d'accès, propositions de questions à arbitrer et matchs en attente.</p>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span id="dashAdminPendingCount" style="font-size:11.5px; color:#fde68a; font-weight:600;">${items.length} élément(s)</span>
+        <button type="button" class="btn btn-xs btn-outline" onclick="refreshDashboardPendingHighlights()">🔄 Actualiser</button>
+      </div>
+    </div>
+    <div class="dash-admin-filters-bar">
+      <div class="dash-admin-filter-pills">
+        ${filterDefs.map(f => `
+          <button type="button" class="dash-admin-filter-pill ${activeFilter === f.key ? 'active' : ''}" data-filter="${f.key}" onclick="setAdminPendingFilter('${f.key}')">
+            ${escapeHtml(f.label)}
+          </button>
+        `).join('')}
+      </div>
+      <input type="text" id="inputAdminPendingSearch" class="select-compact" placeholder="🔍 Filtrer par membre, sujet..." value="${escapeHtml(searchVal)}" oninput="setAdminPendingSearch(this.value)" style="min-width:210px; font-size:12px; padding:5px 10px;">
+    </div>
+    <div class="dash-pending-list" id="dashAdminPendingList"></div>
+  `;
+
+  renderAdminPendingListOnly();
+}
+
+async function refreshDashboardPendingHighlights() {
+  const box = document.getElementById('dashboardPendingHighlights');
+  if (!box) return;
+
+  // 1. Cas Administrateur : liste complète filtrable + barre de défilement (accès, arbitrage, matchs)
+  if (isCurrentAdmin()) {
+    updateNavAffinityPendingBadge(0);
+    try {
+      const [accRes, pendQRes, subMatchRes] = await Promise.all([
+        fetch(`${API_BASE}/api/admin/access-requests`).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(`${API_BASE}/api/admin/questions/pending`).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(`${API_BASE}/api/admin/subscriber-match-requests`).then(r => r.ok ? r.json() : null).catch(() => null)
+      ]);
+
+      const pendingAcc = (accRes?.requests || []).filter(r => r.status === 'pending');
+      const pendingQs = pendQRes?.questions || [];
+      const pendingMatches = (subMatchRes?.requests || []).filter(m => m.status === 'pending' && !m.is_admin_discreet);
+
+      const items = [];
+
+      pendingAcc.forEach(r => {
+        const prof = (state.profiles || []).find(p => p.id === r.profile_id) || r;
+        const pseudo = r.pseudo || prof.pseudo || `Profil #${r.profile_id}`;
+        const targetLbl = r.target_type === 'classe' ? `Classe ${r.target_value}` : (r.target_value || '');
+        const isRevoke = (r.action_type === 'revoke');
+        const filterKey = isRevoke ? 'ACCESS_REVOKE' : 'ACCESS_GRANT';
+        items.push({
+          filterKey,
+          searchText: `${pseudo} ${targetLbl} ${r.target_type || ''} ${isRevoke ? 'retrait' : 'acces'}`.toLowerCase(),
+          rowClass: isRevoke ? 'is-revoke' : 'is-urgent',
+          typeBadge: isRevoke
+            ? '<span class="dash-pending-type-pill is-revoke">🔓 Retrait d\'accès</span>'
+            : '<span class="dash-pending-type-pill is-access">🔑 Demande d\'accès</span>',
+          titleHtml: `<strong>${escapeHtml(pseudo)}</strong> ${getIaBadgeHtml(prof, true)} &bull; <strong>${escapeHtml(targetLbl)}</strong>`,
+          metaHtml: `${escapeHtml(r.target_type || 'périmètre')} ${r.created_at ? `&bull; Reçue le ${escapeHtml(formatShortDateFr(r.created_at))}` : ''}`,
+          actionHtml: `<button type="button" class="btn btn-xs btn-primary" onclick="switchTab('admin'); switchAdminSubTab('requests');">🛡️ Traiter</button>`
+        });
+      });
+
+      pendingQs.forEach(q => {
+        const th = q.thematique || 'Général';
+        const suj = q.sujet || 'Général';
+        const cl = q.classe || 1;
+        items.push({
+          filterKey: 'ARBITRAGE',
+          searchText: `${q.texte || ''} ${th} ${suj} classe ${cl} arbitrage`.toLowerCase(),
+          rowClass: 'is-arbitrage',
+          typeBadge: '<span class="dash-pending-type-pill is-arbitrage">⚖️ Arbitrage question</span>',
+          titleHtml: `<strong>${escapeHtml(q.texte || `Question #${q.id}`)}</strong>`,
+          metaHtml: `Classe ${cl} &bull; ${escapeHtml(th)} &bull; ${escapeHtml(suj)} &bull; ${escapeHtml(q.pack_nom || `Jeu ${q.pack_id || 1}`)}`,
+          actionHtml: `<button type="button" class="btn btn-xs btn-primary" onclick="switchTab('questions-bank'); switchBankView('arbitrage');">⚖️ Arbitrer</button>`
+        });
+      });
+
+      pendingMatches.forEach(m => {
+        const pSender = (state.profiles || []).find(p => p.id === m.sender_id) || { pseudo: m.sender_pseudo, code_profil: m.sender_code };
+        const pRec = (state.profiles || []).find(p => p.id === m.receiver_id) || { pseudo: m.receiver_pseudo, code_profil: m.receiver_code };
+        const clTxt = m.proposed_classes === 'ALL'
+          ? 'Toutes classes'
+          : (Array.isArray(m.proposed_classes) ? `Classes ${m.proposed_classes.join(', ')}` : 'Périmètre personnalisé');
+        items.push({
+          filterKey: 'MATCH',
+          searchText: `${m.sender_pseudo || ''} ${m.receiver_pseudo || ''} match ${clTxt}`.toLowerCase(),
+          rowClass: 'is-info',
+          typeBadge: '<span class="dash-pending-type-pill is-match">💌 Match en attente</span>',
+          titleHtml: `<strong>${escapeHtml(m.sender_pseudo)}</strong> ${getIaBadgeHtml(pSender, true)} ➜ <strong>${escapeHtml(m.receiver_pseudo)}</strong> ${getIaBadgeHtml(pRec, true)}`,
+          metaHtml: `${escapeHtml(clTxt)} &bull; En attente de réponse (${escapeHtml(formatShortDateFr(m.created_at))})`,
+          actionHtml: `<button type="button" class="btn btn-xs btn-outline" onclick="switchTab('affinity')">🔮 Superviser</button>`
+        });
+      });
+
+      state.adminPendingItems = items;
+      if (!state.adminPendingFilter) state.adminPendingFilter = 'ALL';
+      if (typeof state.adminPendingSearch !== 'string') state.adminPendingSearch = '';
+      renderAdminDashboardPendingBox();
+    } catch (err) {
+      console.error('Erreur dashboard admin alerts:', err);
+    }
+    return;
+  }
+
+  // 2. Cas Membre (Abonné / Invité, incluant simulation admin)
+  const pid = state.activeProfileId;
+  if (!pid) {
+    box.style.display = 'none';
+    updateNavAffinityPendingBadge(0);
+    return;
+  }
+
+  try {
+    const [mrRes, arRes] = await Promise.all([
+      fetch(`${API_BASE}/api/profiles/${pid}/match-requests`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`${API_BASE}/api/profiles/${pid}/access-requests`).then(r => r.ok ? r.json() : null).catch(() => null)
+    ]);
+
+    if (mrRes) {
+      state.matchRequests = mrRes;
+      state.myAcceptedMatches = [
+        ...(mrRes.received || []).filter(r => r.status === 'accepted'),
+        ...(mrRes.sent || []).filter(s => s.status === 'accepted')
+      ];
+      renderMatchRequests(mrRes);
+    }
+
+    const receivedPending = (mrRes?.received || []).filter(r => r.status === 'pending');
+    const sentResponded = (mrRes?.sent || [])
+      .filter(s => s.status === 'accepted' || s.status === 'declined')
+      .sort((a, b) => String(b.responded_at || b.created_at || '').localeCompare(String(a.responded_at || a.created_at || '')));
+    const sentPending = (mrRes?.sent || []).filter(s => s.status === 'pending');
+
+    const accReqs = arRes?.requests || [];
+    const accPending = accReqs.filter(r => r.status === 'pending');
+    const accResponded = accReqs
+      .filter(r => r.status === 'approved' || r.status === 'rejected')
+      .slice(0, 2);
+
+    updateNavAffinityPendingBadge(receivedPending.length);
+
+    const cards = [];
+
+    // Demandes de match reçues en attente de validation
+    receivedPending.forEach(req => {
+      const senderProf = (state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo };
+      const clsTxt = Array.isArray(req.proposed_classes) ? `Classes ${req.proposed_classes.join(', ')}` : 'Périmètre complet';
+      cards.push(`
+        <div class="dash-pending-card is-urgent">
+          <div class="dash-pending-card-top">
+            <div>
+              <div class="dash-pending-card-title">
+                <span>💌 Nouvelle demande de match reçue</span>
+                <span class="req-status-badge pending">⏳ À valider</span>
+              </div>
+              <div class="dash-pending-card-sub">
+                De <strong>${escapeHtml(req.sender_pseudo)}</strong> ${getIaBadgeHtml(senderProf, true)} &bull; ${escapeHtml(clsTxt)}
+                <br>Reçue le ${escapeHtml(formatShortDateFr(req.created_at))}
+              </div>
+            </div>
+          </div>
+          <div class="dash-pending-card-actions">
+            <button type="button" class="btn btn-xs btn-primary" onclick="openMatchRequestFromDashboard(${req.id}, 'received')">
+              ✅ Répondre / Valider
+            </button>
+          </div>
+        </div>
+      `);
+    });
+
+    // Réponses reçues à vos demandes de match envoyées
+    sentResponded.slice(0, 3).forEach(req => {
+      const recProf = (state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo };
+      const isAcc = req.status === 'accepted';
+      const scoreVal = req.affinity_result?.score_global;
+      const canAi = isAcc && req.partner_allows_ai !== false;
+      cards.push(`
+        <div class="dash-pending-card ${isAcc ? 'is-positive' : 'is-declined'}">
+          <div class="dash-pending-card-top">
+            <div>
+              <div class="dash-pending-card-title">
+                <span>${isAcc ? '🎉 Réponse positive reçue' : '📩 Réponse reçue'}</span>
+                <span class="req-status-badge ${isAcc ? 'approved' : 'rejected'}">${isAcc ? '✅ Match Accepté' : '❌ Déclinée'}</span>
+              </div>
+              <div class="dash-pending-card-sub">
+                <strong>${escapeHtml(req.receiver_pseudo)}</strong> ${getIaBadgeHtml(recProf, true)} a ${isAcc ? 'accepté' : 'décliné'} votre demande${isAcc && scoreVal !== undefined ? ` (Affinité <strong>${scoreVal}%</strong>)` : ''}.
+                ${req.responded_at ? `<br>Réponse le ${escapeHtml(formatShortDateFr(req.responded_at))}` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="dash-pending-card-actions">
+            ${isAcc ? `
+              <button type="button" class="btn btn-xs btn-primary" onclick="openSentMatchResultFromDashboard(${req.id})">
+                🔮 Voir le résultat
+              </button>
+            ` : `
+              <button type="button" class="btn btn-xs btn-outline" onclick="openMatchRequestFromDashboard(${req.id}, 'sent')">
+                📤 Voir
+              </button>
+            `}
+            ${canAi ? `
+              <button type="button" class="btn btn-xs btn-outline" style="border-color:rgba(236,72,153,0.45); color:#f9a8d4;" onclick="focusSubscriberAiOnMatch(${req.id}, ${req.receiver_id})">
+                💞 Questions IA
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `);
+    });
+
+    // Demandes d'accès (en attente ou réponses récentes de l'admin)
+    accPending.slice(0, 2).forEach(r => {
+      const targetLbl = r.target_type === 'classe' ? `Classe ${r.target_value}` : r.target_value;
+      cards.push(`
+        <div class="dash-pending-card is-info">
+          <div class="dash-pending-card-top">
+            <div>
+              <div class="dash-pending-card-title">
+                <span>🔑 Demande d'accès en attente</span>
+              </div>
+              <div class="dash-pending-card-sub">
+                En attente de validation admin pour <strong>${escapeHtml(targetLbl)}</strong> (${escapeHtml(formatShortDateFr(r.created_at))}).
+              </div>
+            </div>
+          </div>
+          <div class="dash-pending-card-actions">
+            <button type="button" class="btn btn-xs btn-outline" onclick="switchTab('profiles')">👤 Mon Profil</button>
+          </div>
+        </div>
+      `);
+    });
+
+    accResponded.forEach(r => {
+      const targetLbl = r.target_type === 'classe' ? `Classe ${r.target_value}` : r.target_value;
+      const isOk = (r.status === 'approved');
+      cards.push(`
+        <div class="dash-pending-card ${isOk ? 'is-positive' : 'is-declined'}">
+          <div class="dash-pending-card-top">
+            <div>
+              <div class="dash-pending-card-title">
+                <span>${isOk ? '🔓 Réponse à votre demande d\'accès' : '🔒 Demande d\'accès refusée'}</span>
+              </div>
+              <div class="dash-pending-card-sub">
+                Accès à <strong>${escapeHtml(targetLbl)}</strong> : <strong>${isOk ? 'Accordé' : 'Refusé'}</strong>${r.responded_at ? ` le ${escapeHtml(formatShortDateFr(r.responded_at))}` : ''}.
+              </div>
+            </div>
+          </div>
+          <div class="dash-pending-card-actions">
+            <button type="button" class="btn btn-xs btn-outline" onclick="switchTab('profiles')">👤 Voir mes accès</button>
+          </div>
+        </div>
+      `);
+    });
+
+    // Demandes de match envoyées toujours en attente de réponse
+    sentPending.slice(0, 2).forEach(req => {
+      const recProf = (state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo };
+      cards.push(`
+        <div class="dash-pending-card is-info">
+          <div class="dash-pending-card-top">
+            <div>
+              <div class="dash-pending-card-title">
+                <span>⏳ Demande envoyée en attente de réponse</span>
+              </div>
+              <div class="dash-pending-card-sub">
+                En attente de la validation de <strong>${escapeHtml(req.receiver_pseudo)}</strong> ${getIaBadgeHtml(recProf, true)} (envoyée le ${escapeHtml(formatShortDateFr(req.created_at))}).
+              </div>
+            </div>
+          </div>
+          <div class="dash-pending-card-actions">
+            <button type="button" class="btn btn-xs btn-outline" onclick="openMatchRequestFromDashboard(${req.id}, 'sent')">📤 Suivre</button>
+          </div>
+        </div>
+      `);
+    });
+
+    if (cards.length === 0) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+
+    const totalActionRequired = receivedPending.length;
+    const headerTitle = totalActionRequired > 0
+      ? `🔔 ${totalActionRequired} demande(s) reçue(s) en attente de votre réponse !`
+      : '📬 Suivi de vos demandes & réponses reçues';
+
+    box.style.display = 'block';
+    box.innerHTML = `
+      <div class="dash-pending-header">
+        <div class="dash-pending-title-wrap">
+          <span class="dash-pending-pulse" style="${totalActionRequired === 0 ? 'background:#38bdf8;' : ''}"></span>
+          <div>
+            <h3 style="margin:0; font-size:15.5px; color:${totalActionRequired > 0 ? '#fbbf24' : 'var(--text-bright)'};">${headerTitle}</h3>
+            <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-dim);">Accédez directement à vos demandes reçues, validations et réponses.</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-xs btn-outline" onclick="refreshDashboardPendingHighlights()">🔄 Actualiser</button>
+      </div>
+      <div class="dash-pending-grid">${cards.join('')}</div>
+    `;
+  } catch (err) {
+    console.error('Erreur dashboard membre alerts:', err);
+  }
+}
+window.openMatchRequestFromDashboard = openMatchRequestFromDashboard;
+window.openSentMatchResultFromDashboard = openSentMatchResultFromDashboard;
+window.refreshDashboardPendingHighlights = refreshDashboardPendingHighlights;
+window.setAdminPendingFilter = setAdminPendingFilter;
+window.setAdminPendingSearch = setAdminPendingSearch;
 
 // ==========================================================================
 // GESTION ADMINISTRATIVE DU PÉRIMÈTRE DE QUESTIONS PAR PROFIL
@@ -4580,6 +5119,7 @@ function openProfileQuestionAccessModal(profileId) {
     badgeEl.className = `role-badge ${role}`;
     badgeEl.textContent = role === 'admin' ? '👑 Admin' : (role === 'subscriber' ? '⭐ Abonné' : '👤 Invité');
   }
+  syncIaBadgeEl('pqaModalProfileIaBadge', prof);
 
   const qa = prof.question_access || { allowed_packs: 'ALL', allowed_classes: 'ALL', allowed_types: 'ALL' };
 
@@ -6076,17 +6616,25 @@ function updateAffinitySelectors() {
 
   const subSec = document.getElementById('subscriberMatchSection');
   const admHub = document.getElementById('adminMatchHub');
-  if (isRealAdmin()) {
+  if (admHub) admHub.style.display = 'none';
+  if (isCurrentAdmin()) {
     if (subSec) subSec.style.display = 'none';
-    if (admHub) {
-      admHub.style.display = 'block';
-      loadAdminMatchHubData();
-    }
+    loadAdminMatchHubData();
   } else {
     if (subSec) subSec.style.display = 'block';
-    if (admHub) admHub.style.display = 'none';
   }
 }
+
+async function loadAdminMatchHubData() {
+  if (!isRealAdmin()) return;
+  populateAdminDiscreetProfileSelectors();
+  if (typeof populateAdminAiSelectors === 'function') populateAdminAiSelectors();
+  if (typeof populateAdminExchangesFilters === 'function') populateAdminExchangesFilters();
+  if (isCurrentAdmin() && typeof loadAdminSupervisionMatches === 'function') {
+    await loadAdminSupervisionMatches();
+  }
+}
+window.loadAdminMatchHubData = loadAdminMatchHubData;
 
 function updateAffinitySelectorsStatus() {
   const p1Id = parseInt(document.getElementById('affProfile1')?.value, 10);
@@ -6119,8 +6667,8 @@ async function updateTargetProfilePreview() {
   const previewCard = document.getElementById('targetProfilePreviewCard');
   if (!previewCard) return;
 
-  // L'administrateur supervise le système et ne souhaite pas voir ce bandeau d'aperçu personnel
-  if (isRealAdmin() || !p2 || p1Id === p2Id) {
+  // L'administrateur en vue normale admin ne souhaite pas voir ce bandeau d'aperçu personnel
+  if (isCurrentAdmin() || !p2 || p1Id === p2Id) {
     previewCard.style.display = 'none';
     return;
   }
@@ -6147,6 +6695,13 @@ async function updateTargetProfilePreview() {
   if (elPseudo) elPseudo.textContent = p2.pseudo;
   if (elAffId) elAffId.textContent = formatAffId(p2.id);
   if (elAvatar) elAvatar.textContent = p2.pseudo.charAt(0).toUpperCase();
+  const elTpcRole = document.getElementById('tpcRoleBadge');
+  if (elTpcRole) {
+    const r2 = p2.role || 'guest';
+    elTpcRole.className = `role-badge ${r2}`;
+    elTpcRole.textContent = r2 === 'admin' ? '👑 Admin' : (r2 === 'subscriber' ? '⭐ Abonné' : '👤 Invité');
+  }
+  syncIaBadgeEl('tpcIaBadge', p2);
   if (elStatut) elStatut.textContent = p2.statut || 'Statut non précisé';
   if (elVille) elVille.textContent = p2.ville || 'Ville non renseignée';
   if (elBio) elBio.textContent = p2.bio ? `"${p2.bio}"` : 'Aucune présentation fournie pour le moment.';
@@ -6356,8 +6911,9 @@ function openNewMatchRequestModal(partnerId) {
 
   // Périmètres par défaut (classes 1 et 2 cochées, les autres découvrables)
   setNmrClassesPreset('standards');
-  const allowAiCb = document.getElementById('nmrAllowAiQuestions');
-  if (allowAiCb) allowAiCb.checked = true;
+  document.querySelectorAll('input[data-nmr-ai], input[data-nmr-priv]').forEach(el => {
+    el.checked = false;
+  });
 
   if (modal) modal.style.display = 'flex';
 }
@@ -6379,7 +6935,24 @@ function updateNmrClassItemState(classId) {
       b.style.opacity = cb.checked ? '1' : '0.4';
       b.style.pointerEvents = cb.checked ? 'auto' : 'none';
     });
+    const aiCb = document.getElementById(`nmrReqAi_${classId}`);
+    const privCb = document.getElementById(`nmrReqPriv_${classId}`);
+    if (aiCb) aiCb.disabled = !cb.checked;
+    if (privCb) privCb.disabled = !cb.checked;
   }
+}
+
+function toggleNmrAllOption(kind) {
+  const attr = kind === 'private' ? 'data-nmr-priv' : 'data-nmr-ai';
+  const selectedClasses = Array.from(document.querySelectorAll('input[name="nmrClass"]:checked')).map(cb => cb.value);
+  if (selectedClasses.length === 0) return;
+  const inputs = selectedClasses
+    .map(cl => document.querySelector(`input[${attr}="${cl}"]`))
+    .filter(Boolean);
+  const allChecked = inputs.length > 0 && inputs.every(el => el.checked);
+  inputs.forEach(el => {
+    el.checked = !allChecked;
+  });
 }
 
 function setNmrClassMode(classId, mode) {
@@ -6435,12 +7008,18 @@ async function submitNewMatchRequest() {
     return;
   }
 
-  // RÈGLE DEMANDÉE : Le niveau de restitution doit pouvoir être positionné pour chaque classe
+  // RÈGLE DEMANDÉE : Le niveau de restitution + options IA & privées doivent pouvoir être positionnés pour chaque classe
   const proposedRestitution = {};
+  const proposedAiClasses = {};
+  const proposedPrivateClasses = {};
   selectedClasses.forEach(cl => {
     const btnDet = document.getElementById(`nmrMode_${cl}_det`);
     const isDet = btnDet && btnDet.classList.contains('active');
     proposedRestitution[String(cl)] = isDet ? 'detail' : 'percentage';
+    const aiCb = document.getElementById(`nmrReqAi_${cl}`);
+    const privCb = document.getElementById(`nmrReqPriv_${cl}`);
+    proposedAiClasses[String(cl)] = !!(aiCb && aiCb.checked);
+    proposedPrivateClasses[String(cl)] = !!(privCb && privCb.checked);
   });
 
   const partner = (state.profiles || []).find(p => p.id === partnerId);
@@ -6453,8 +7032,7 @@ async function submitNewMatchRequest() {
   }
 
   try {
-    const allowAiEl = document.getElementById('nmrAllowAiQuestions');
-    const senderAllowAi = allowAiEl ? !!allowAiEl.checked : true;
+    const senderAllowAi = Object.values(proposedAiClasses).some(Boolean);
     const res = await fetch(`${API_BASE}/api/match-requests`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -6463,6 +7041,8 @@ async function submitNewMatchRequest() {
         receiver_id: partnerId,
         proposed_classes: selectedClasses,
         proposed_restitution: proposedRestitution,
+        proposed_ai_classes: proposedAiClasses,
+        proposed_private_classes: proposedPrivateClasses,
         sender_allow_ai: senderAllowAi
       })
     });
@@ -6764,12 +7344,61 @@ function toggleReqClassRow(requestId, classId) {
   const cb = document.querySelector(`input[name="reqClass_${requestId}"][value="${classId}"]`);
   const btnPct = document.getElementById(`btnReqModePct_${requestId}_${classId}`);
   const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${classId}`);
+  const aiCb = document.getElementById(`reqAiClass_${requestId}_${classId}`);
+  const privCb = document.getElementById(`reqPrivClass_${requestId}_${classId}`);
   if (cb && btnPct && btnDet) {
     btnPct.disabled = !cb.checked;
     btnDet.disabled = !cb.checked;
     btnPct.style.opacity = cb.checked ? '1' : '0.4';
     btnDet.style.opacity = cb.checked ? '1' : '0.4';
   }
+  if (cb) {
+    if (aiCb) {
+      aiCb.disabled = !cb.checked;
+      if (!cb.checked) aiCb.checked = false;
+    }
+    if (privCb) {
+      privCb.disabled = !cb.checked;
+      if (!cb.checked) privCb.checked = false;
+    }
+    syncReqGlobalAiState(requestId);
+  }
+}
+
+function toggleAllReqAiClasses(requestId, checked) {
+  document.querySelectorAll(`input[name="reqAiClass_${requestId}"]`).forEach(aiCb => {
+    const classId = aiCb.value;
+    const clsCb = document.querySelector(`input[name="reqClass_${requestId}"][value="${classId}"]`);
+    if (!clsCb || clsCb.checked) {
+      aiCb.checked = !!checked;
+    }
+  });
+}
+
+function syncReqGlobalAiState(requestId) {
+  const globalCb = document.getElementById(`reqAllowAi_${requestId}`);
+  if (!globalCb) return;
+  const anyChecked = Array.from(document.querySelectorAll(`input[name="reqAiClass_${requestId}"]`)).some(el => el.checked);
+  globalCb.checked = anyChecked;
+}
+
+function parseRestitutionField(rawVal) {
+  if (rawVal && typeof rawVal === 'object') {
+    return { obj: rawVal, defMode: 'percentage' };
+  }
+  if (typeof rawVal === 'string') {
+    const trimmed = rawVal.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed && typeof parsed === 'object') {
+          return { obj: parsed, defMode: 'percentage' };
+        }
+      } catch (e) { /* ignore */ }
+    }
+    return { obj: {}, defMode: trimmed.toLowerCase() === 'detail' ? 'detail' : 'percentage' };
+  }
+  return { obj: {}, defMode: 'percentage' };
 }
 
 function renderMatchRequests(data) {
@@ -6784,6 +7413,7 @@ function renderMatchRequests(data) {
   const pendingReceived = received.filter(r => r.status === 'pending');
   if (countReceivedBadge) countReceivedBadge.textContent = pendingReceived.length ? `${pendingReceived.length}` : '0';
   if (countSentBadge) countSentBadge.textContent = sent.length ? `${sent.length}` : '0';
+  updateNavAffinityPendingBadge(pendingReceived.length);
 
   const classeLabels = {
     1: 'Classe 1 (Standards)', 2: 'Classe 2 (Personnelles)', 3: 'Classe 3 (Intimes)',
@@ -6810,45 +7440,81 @@ function renderMatchRequests(data) {
         const validatedClasses = req.validated_classes || proposedClasses;
 
         // Dictionnaire des modes proposés par classe
-        const proposedRestObj = (typeof req.proposed_restitution === 'object' && req.proposed_restitution !== null)
-          ? req.proposed_restitution
-          : {};
-        const defaultProposedMode = (typeof req.proposed_restitution === 'string') ? req.proposed_restitution : 'percentage';
+        const parsedPropRest = parseRestitutionField(req.proposed_restitution);
+        const proposedRestObj = parsedPropRest.obj;
+        const defaultProposedMode = parsedPropRest.defMode;
 
         // Lignes de configuration par classe
+        const propAiMap = (typeof req.proposed_ai_classes === 'object' && req.proposed_ai_classes !== null) ? req.proposed_ai_classes : {};
+        const propPrivMap = (typeof req.proposed_private_classes === 'object' && req.proposed_private_classes !== null) ? req.proposed_private_classes : {};
+        const hasGranularAiProposal = Object.keys(propAiMap).length > 0;
+        const valAiMap = (typeof req.validated_ai_classes === 'object' && req.validated_ai_classes !== null) ? req.validated_ai_classes : {};
+        const valPrivMap = (typeof req.validated_private_classes === 'object' && req.validated_private_classes !== null) ? req.validated_private_classes : {};
+
         let classesConfigHtml = '';
+        let anyInitialAiChecked = false;
         if (isPending) {
           classesConfigHtml = proposedClasses.map(cl => {
             const propMode = proposedRestObj[String(cl)] || defaultProposedMode;
+            const propModeLabel = propMode === 'detail' ? '🔍 Détail' : '📊 %';
+            const aiRequested = !!propAiMap[String(cl)];
+            const privRequested = !!propPrivMap[String(cl)];
+            const aiDefaultChecked = hasGranularAiProposal ? aiRequested : true;
+            if (aiDefaultChecked) anyInitialAiChecked = true;
             return `
-              <div class="mrc-class-config-row" style="display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:rgba(255,255,255,0.02); border-radius:6px; margin-bottom:6px; border:1px solid rgba(255,255,255,0.06); gap:10px;">
-                <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer; margin:0; flex:1;">
-                  <input type="checkbox" name="reqClass_${req.id}" value="${cl}" checked style="accent-color:var(--accent-teal);" onchange="toggleReqClassRow(${req.id}, ${cl})">
-                  <span style="color:var(--text-bright); font-weight:600;">${classeLabels[cl] || `Classe ${cl}`}</span>
-                </label>
-                <div class="nmr-rest-group" style="display:flex; gap:3px;">
-                  <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'percentage' ? 'active' : ''}" id="btnReqModePct_${req.id}_${cl}" onclick="setReqClassMode(${req.id}, ${cl}, 'percentage')">📊 %</button>
-                  <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'detail' ? 'active' : ''}" id="btnReqModeDet_${req.id}_${cl}" onclick="setReqClassMode(${req.id}, ${cl}, 'detail')">🔍 Détail</button>
+              <div class="mrc-class-config-row" style="padding:9px 12px; background:rgba(255,255,255,0.02); border-radius:8px; margin-bottom:7px; border:1px solid rgba(255,255,255,0.06);">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                  <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer; margin:0; flex:1; flex-wrap:wrap;">
+                    <input type="checkbox" name="reqClass_${req.id}" value="${cl}" checked style="accent-color:var(--accent-teal);" onchange="toggleReqClassRow(${req.id}, ${cl})">
+                    <span style="color:var(--text-bright); font-weight:600;">${classeLabels[cl] || `Classe ${cl}`}</span>
+                    <span class="mrc-req-flag mode" title="Mode de restitution demandé par ${escapeHtml(req.sender_pseudo)}">Demandé : ${propModeLabel}</span>
+                  </label>
+                  <div class="nmr-rest-group" style="display:flex; gap:3px;">
+                    <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'percentage' ? 'active' : ''}" id="btnReqModePct_${req.id}_${cl}" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setReqClassMode(${req.id}, ${cl}, 'percentage')">📊 %</button>
+                    <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'detail' ? 'active' : ''}" id="btnReqModeDet_${req.id}_${cl}" title="Afficher le détail et la comparaison question par question" onclick="setReqClassMode(${req.id}, ${cl}, 'detail')">🔍 Détail</button>
+                  </div>
+                </div>
+                <div class="mrc-class-perms">
+                  <label class="nmr-perm-pill nmr-perm-ai">
+                    <input type="checkbox" id="reqAiClass_${req.id}_${cl}" name="reqAiClass_${req.id}" value="${cl}" ${aiDefaultChecked ? 'checked' : ''} onchange="syncReqGlobalAiState(${req.id})">
+                    <span>🤖 Autoriser questions IA</span>
+                    ${aiRequested ? '<span class="mrc-req-flag ai">Demandé</span>' : ''}
+                  </label>
+                  <label class="nmr-perm-pill nmr-perm-priv">
+                    <input type="checkbox" id="reqPrivClass_${req.id}_${cl}" name="reqPrivClass_${req.id}" value="${cl}" ${privRequested ? 'checked' : ''}>
+                    <span>🔓 Autoriser mes réponses privées</span>
+                    ${privRequested ? '<span class="mrc-req-flag priv">⚠️ Demandé</span>' : ''}
+                  </label>
                 </div>
               </div>
             `;
           }).join('');
         } else {
-          // Accord déjà conclu
-          const validatedRestObj = (typeof req.validated_restitution === 'object' && req.validated_restitution !== null)
-            ? req.validated_restitution
-            : {};
-          const defaultValMode = (typeof req.validated_restitution === 'string') ? req.validated_restitution : 'percentage';
+          // Accord déjà conclu (ou refusé)
+          const parsedValRest = parseRestitutionField(req.validated_restitution);
+          const validatedRestObj = parsedValRest.obj;
+          const defaultValMode = parsedValRest.defMode;
+          const hasGranularValAi = Object.keys(valAiMap).length > 0;
 
           classesConfigHtml = validatedClasses.map(cl => {
             const valMode = validatedRestObj[String(cl)] || defaultValMode;
             const modeBadge = valMode === 'detail' 
               ? '<span class="smh-rest-badge detail" style="font-size:11px;">🔍 Détail</span>' 
               : '<span class="smh-rest-badge percentage" style="font-size:11px;">📊 %</span>';
+            const aiOk = isAccepted
+              ? (req.i_allow_ai !== false && (hasGranularValAi ? !!valAiMap[String(cl)] : true))
+              : !!propAiMap[String(cl)];
+            const privOk = isAccepted
+              ? !!valPrivMap[String(cl)]
+              : !!propPrivMap[String(cl)];
+            const aiBadge = aiOk ? '<span class="mrc-perm-badge ai">🤖 IA</span>' : '';
+            const privBadge = privOk ? '<span class="mrc-perm-badge priv">🔓 Privées</span>' : '';
             return `
               <span class="mrc-tag selected" style="display:inline-flex; align-items:center; gap:6px; margin-right:6px; margin-bottom:6px;">
                 <span>${classeLabels[cl] || `Classe ${cl}`}</span>
                 ${modeBadge}
+                ${aiBadge}
+                ${privBadge}
               </span>
             `;
           }).join('');
@@ -6859,12 +7525,12 @@ function renderMatchRequests(data) {
           : `📍 ${req.sender_ville || 'Ville non renseignée'}`;
 
         return `
-          <div class="match-request-card">
+          <div class="match-request-card" id="matchReqCard_${req.id}">
             <div class="mrc-top">
               <div class="mrc-user-info">
                 <div class="mrc-avatar">${req.sender_pseudo.charAt(0).toUpperCase()}</div>
                 <div class="mrc-meta">
-                  <h4>${req.sender_pseudo} <span class="tpc-aff-id">${formatAffId(req.sender_id)}</span></h4>
+                  <h4>${req.sender_pseudo} <span class="tpc-aff-id">${formatAffId(req.sender_id)}</span> ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo }, true)}</h4>
                   <div class="mrc-subtext">${distText} &bull; Demande reçue le ${new Date(req.created_at).toLocaleDateString()}</div>
                 </div>
               </div>
@@ -6884,12 +7550,6 @@ function renderMatchRequests(data) {
             </div>
 
             ${isPending ? `
-              <div style="margin-top:12px; padding:9px 12px; background:rgba(16,185,129,0.07); border:1px solid rgba(16,185,129,0.25); border-radius:8px;">
-                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin:0; font-size:12px; color:var(--text-main);">
-                  <input type="checkbox" id="reqAllowAi_${req.id}" checked style="accent-color:#10b981;">
-                  <span>🤖 Autoriser <strong>${escapeHtml(req.sender_pseudo)}</strong> à me poser des questions via IA (« Mes Affinités »)</span>
-                </label>
-              </div>
               <div class="mrc-actions-row" style="margin-top:14px;">
                 <button class="btn btn-sm btn-outline" onclick="respondMatchRequestAction(${req.id}, 'declined')">
                   ❌ Décliner
@@ -6952,22 +7612,35 @@ function renderMatchRequests(data) {
               : '<span class="mrc-status-badge declined">❌ Refusée</span>');
 
         const classesToShow = isAccepted ? req.validated_classes : req.proposed_classes;
-        const restObj = isAccepted 
-          ? ((typeof req.validated_restitution === 'object' && req.validated_restitution !== null) ? req.validated_restitution : {})
-          : ((typeof req.proposed_restitution === 'object' && req.proposed_restitution !== null) ? req.proposed_restitution : {});
-        const defaultMode = isAccepted 
-          ? ((typeof req.validated_restitution === 'string') ? req.validated_restitution : 'percentage')
-          : ((typeof req.proposed_restitution === 'string') ? req.proposed_restitution : 'percentage');
+        const parsedSentRest = parseRestitutionField(isAccepted ? req.validated_restitution : req.proposed_restitution);
+        const restObj = parsedSentRest.obj;
+        const defaultMode = parsedSentRest.defMode;
+
+        const sentAiMap = isAccepted
+          ? ((typeof req.validated_ai_classes === 'object' && req.validated_ai_classes !== null) ? req.validated_ai_classes : {})
+          : ((typeof req.proposed_ai_classes === 'object' && req.proposed_ai_classes !== null) ? req.proposed_ai_classes : {});
+        const sentPrivMap = isAccepted
+          ? ((typeof req.validated_private_classes === 'object' && req.validated_private_classes !== null) ? req.validated_private_classes : {})
+          : ((typeof req.proposed_private_classes === 'object' && req.proposed_private_classes !== null) ? req.proposed_private_classes : {});
+        const hasSentGranularAi = Object.keys(sentAiMap).length > 0;
 
         const classesHtml = (classesToShow || [1, 2]).map(cl => {
           const mode = restObj[String(cl)] || defaultMode;
           const modeBadge = mode === 'detail' 
             ? '<span class="smh-rest-badge detail" style="font-size:11px;">🔍 Détail</span>' 
             : '<span class="smh-rest-badge percentage" style="font-size:11px;">📊 %</span>';
+          const aiAuthorized = isAccepted
+            ? (req.partner_allows_ai !== false && (hasSentGranularAi ? !!sentAiMap[String(cl)] : true))
+            : !!sentAiMap[String(cl)];
+          const privAuthorized = !!sentPrivMap[String(cl)];
+          const aiBadge = aiAuthorized ? `<span class="mrc-perm-badge ai">${isAccepted ? '🤖 IA' : '🤖 Questions IA'}</span>` : '';
+          const privBadge = privAuthorized ? `<span class="mrc-perm-badge priv">${isAccepted ? '🔓 Privées' : '🔓 Voir réponses privées'}</span>` : '';
           return `
             <span class="mrc-tag ${isAccepted ? 'selected' : ''}" style="display:inline-flex; align-items:center; gap:6px; margin-right:6px; margin-bottom:6px;">
               <span>${classeLabels[cl] || `Classe ${cl}`}</span>
               ${modeBadge}
+              ${aiBadge}
+              ${privBadge}
             </span>
           `;
         }).join('');
@@ -6977,12 +7650,12 @@ function renderMatchRequests(data) {
           : `📍 ${req.receiver_ville || 'Ville non renseignée'}`;
 
         return `
-          <div class="match-request-card">
+          <div class="match-request-card" id="matchReqSentCard_${req.id}">
             <div class="mrc-top">
               <div class="mrc-user-info">
                 <div class="mrc-avatar">${req.receiver_pseudo.charAt(0).toUpperCase()}</div>
                 <div class="mrc-meta">
-                  <h4>${req.receiver_pseudo} <span class="tpc-aff-id">${formatAffId(req.receiver_id)}</span></h4>
+                  <h4>${req.receiver_pseudo} <span class="tpc-aff-id">${formatAffId(req.receiver_id)}</span> ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo }, true)}</h4>
                   <div class="mrc-subtext">${distText} &bull; Envoyée le ${new Date(req.created_at).toLocaleDateString()}</div>
                 </div>
               </div>
@@ -7037,6 +7710,8 @@ function renderMatchRequests(data) {
 async function respondMatchRequestAction(requestId, action) {
   let validatedClasses = [1, 2];
   let validatedRestitution = {};
+  let validatedAiClasses = {};
+  let validatedPrivateClasses = {};
 
   if (action === 'accepted') {
     const cbs = Array.from(document.querySelectorAll(`input[name="reqClass_${requestId}"]`));
@@ -7047,17 +7722,26 @@ async function respondMatchRequestAction(requestId, action) {
     }
     validatedClasses = selected;
 
-    // RÈGLE DEMANDÉE : Le niveau de restitution doit pouvoir être positionné pour chaque classe
+    // RÈGLE DEMANDÉE : Le niveau de restitution + droits IA / Privées par classe
     validatedClasses.forEach(cl => {
       const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${cl}`);
       const isDet = btnDet && btnDet.classList.contains('active');
       validatedRestitution[String(cl)] = isDet ? 'detail' : 'percentage';
+
+      const aiCb = document.getElementById(`reqAiClass_${requestId}_${cl}`);
+      const privCb = document.getElementById(`reqPrivClass_${requestId}_${cl}`);
+      validatedAiClasses[String(cl)] = !!(aiCb && aiCb.checked);
+      validatedPrivateClasses[String(cl)] = !!(privCb && privCb.checked);
     });
   }
 
   try {
     const allowAiCb = document.getElementById(`reqAllowAi_${requestId}`);
-    const receiverAllowAi = allowAiCb ? !!allowAiCb.checked : true;
+    const hasAiChecks = Object.keys(validatedAiClasses).length > 0;
+    const anyAiClassChecked = Object.values(validatedAiClasses).some(Boolean);
+    const receiverAllowAi = allowAiCb
+      ? (!!allowAiCb.checked && (!hasAiChecks || anyAiClassChecked))
+      : (!hasAiChecks || anyAiClassChecked);
     const res = await fetch(`${API_BASE}/api/match-requests/${requestId}/respond`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -7065,6 +7749,8 @@ async function respondMatchRequestAction(requestId, action) {
         action,
         validated_classes: validatedClasses,
         validated_restitution: validatedRestitution,
+        validated_ai_classes: validatedAiClasses,
+        validated_private_classes: validatedPrivateClasses,
         receiver_allow_ai: receiverAllowAi
       })
     });
@@ -7074,6 +7760,7 @@ async function respondMatchRequestAction(requestId, action) {
     showToast(action === 'accepted' ? '🎉 Match validé avec succès ! Les résultats sont prêts.' : 'Demande déclinée.');
     await loadMatchRequests();
     renderMatchCandidates();
+    refreshDashboardPendingHighlights();
 
     if (action === 'accepted' && data.affinity_result) {
       openMatchResultsModal(data.affinity_result, {
@@ -7101,7 +7788,7 @@ function populateAdminDiscreetProfileSelectors() {
   const eligible = profiles.filter(p => p.role === 'subscriber' || p.role === 'guest');
 
   const optionsHtml = eligible.map(p => {
-    const roleBadge = p.role === 'subscriber' ? '⭐ Abonné' : '👤 Invité';
+    const roleBadge = (p.role === 'subscriber' ? '⭐ Abonné' : '👤 Invité') + getRoleTextSuffix(p);
     const loc = p.habite_commune || p.ville || 'Localisation non renseignée';
     return `<option value="${p.id}">[${formatAffId(p.id)}] ${p.pseudo} (${roleBadge} &bull; ${loc})</option>`;
   }).join('');
@@ -7428,15 +8115,17 @@ function formatAiMarkdownSafe(rawText) {
     .replace(/\n/g, '<br>');
 }
 
-function describeAiScopeModes(classesRaw, restRaw) {
+function describeAiScopeModes(classesRaw, restRaw, privateClassesRaw = null) {
   const allCls = classesRaw === 'ALL'
     ? [1, 2, 3, 4, 5, 9]
     : (Array.isArray(classesRaw) ? classesRaw.map(x => parseInt(x, 10)) : [1, 2]);
   const restObj = (typeof restRaw === 'object' && restRaw !== null) ? restRaw : {};
   const defMode = (typeof restRaw === 'string' && restRaw.toLowerCase() === 'detail') ? 'detail' : 'percentage';
+  const privSet = new Set(Array.isArray(privateClassesRaw) ? privateClassesRaw.map(x => parseInt(x, 10)) : []);
   return allCls.map(cl => {
     const m = (restObj[String(cl)] || defMode).toLowerCase() === 'detail' ? 'Détail' : '%';
-    return `C${cl} (${m})`;
+    const pTag = privSet.has(cl) ? ' + Privées' : '';
+    return `C${cl} (${m}${pTag})`;
   }).join(', ');
 }
 
@@ -7505,10 +8194,13 @@ function renderAffinityAiChat(ctxKey) {
             </div>
           `
           : '';
-        const engineLabel = msg.engine && msg.engine !== 'affinity-local' ? ` • ${escapeHtml(msg.engine)}` : '';
+        const engineLbl = msg.engine_label || formatAiEngineLabel(msg.engine);
         return `
           <div class="ai-qa-msg is-assistant">
-            <div class="ai-qa-msg-meta">🤖 Réponse IA${engineLabel}</div>
+            <div class="ai-qa-msg-meta">
+              <span>🤖 Réponse IA</span>
+              <span class="ai-engine-pill" title="Intelligence artificielle utilisée pour générer cette réponse">🧠 ${escapeHtml(engineLbl)}</span>
+            </div>
             <div>${formatAiMarkdownSafe(msg.text)}</div>
             ${detailBtnHtml}
           </div>
@@ -7516,16 +8208,17 @@ function renderAffinityAiChat(ctxKey) {
       }).join('');
 
   const inputId = `aiQaInput_${ctxKey}`;
+  const activeEngineLabel = st.lastEngineLabel || state.configuredAiEngineLabel || 'Moteur IA local Affinity (analyse sémantique)';
   mount.innerHTML = `
     <div class="ai-qa-scope-bar">
       <span>🎯 Cible : <strong style="color:var(--text-bright);">${escapeHtml(st.targetPseudo)}</strong>${st.partnerPseudo ? ` &bull; Comparaison : <strong>${escapeHtml(st.partnerPseudo)}</strong>` : ''}</span>
-      <span>📚 Périmètre : <strong>${escapeHtml(st.scopeText || 'Périmètre du match')}</strong></span>
+      <span>📚 Périmètre : <strong>${escapeHtml(st.scopeText || 'Périmètre du match')}</strong> &bull; 🧠 IA : <strong style="color:#ddd6fe;">${escapeHtml(activeEngineLabel)}</strong></span>
     </div>
     <div class="ai-qa-suggestions">${suggHtml}</div>
     <div class="ai-qa-thread" id="aiQaThread_${ctxKey}">${msgsHtml}</div>
     <div class="ai-qa-input-row">
       <input type="text" id="${inputId}" class="ai-qa-input"
-             placeholder="Posez une question sur ${escapeHtml(st.targetPseudo)} (ex: aime-t-il le sport, la cuisine, les voyages ?)"
+             placeholder="Échangez avec l'IA sur ${escapeHtml(st.targetPseudo)} (question, précision, relance...)"
              ${st.loading ? 'disabled' : ''}
              onkeydown="if(event.key==='Enter'){event.preventDefault(); sendAffinityAiQuestion('${ctxKey}');}">
       <button type="button" class="btn btn-sm btn-primary" onclick="sendAffinityAiQuestion('${ctxKey}')" ${st.loading ? 'disabled' : ''}>
@@ -7556,6 +8249,19 @@ function askAffinityAiSuggestion(ctxKey, idx) {
   sendAffinityAiQuestion(ctxKey, st.suggestions[idx]);
 }
 
+function formatAiEngineLabel(engineCode) {
+  if (!engineCode || engineCode === 'affinity-local') {
+    return 'Moteur IA local Affinity (analyse sémantique)';
+  }
+  const s = String(engineCode);
+  if (s.startsWith('gemini:')) return `Google Gemini (${s.slice(7)})`;
+  if (s.startsWith('openai:')) return `OpenAI (${s.slice(7)})`;
+  if (s.startsWith('anthropic:')) return `Anthropic Claude (${s.slice(10)})`;
+  if (s.startsWith('mistral:')) return `Mistral AI (${s.slice(8)})`;
+  if (s.startsWith('groq:')) return `Groq (${s.slice(5)})`;
+  return s;
+}
+
 async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
   const st = affinityAiState[ctxKey];
   if (!st || st.loading) return;
@@ -7570,6 +8276,12 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
     showToast('⚠️ Sélectionnez d\'abord un membre à analyser.');
     return;
   }
+
+  // Conserver les 8 derniers messages pour assurer la continuité de l'échange avec l'IA
+  const convHistory = st.messages.slice(-8).map(m => ({
+    role: m.role === 'assistant' ? 'assistant' : 'user',
+    text: m.text || ''
+  }));
 
   st.messages.push({ role: 'user', text: questionText });
   st.loading = true;
@@ -7595,7 +8307,8 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
         partner_id: st.partnerId || null,
         classes: simClasses,
         restitution: simRestitution,
-        question: questionText
+        question: questionText,
+        history: convHistory
       };
     } else {
       payload = {
@@ -7603,7 +8316,8 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
         viewer_id: state.activeProfileId,
         target_id: st.targetId,
         match_id: st.matchId || null,
-        question: questionText
+        question: questionText,
+        history: convHistory
       };
     }
 
@@ -7620,6 +8334,11 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
     if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
       st.suggestions = data.suggestions;
     }
+    const usedEngine = data.engine || 'affinity-local';
+    const usedEngineLabel = data.engine_label || formatAiEngineLabel(usedEngine);
+    st.lastEngineLabel = usedEngineLabel;
+    state.configuredAiEngineLabel = usedEngineLabel;
+
     st.messages.push({
       role: 'assistant',
       text: data.answer || 'Aucune réponse disponible.',
@@ -7630,8 +8349,12 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
       detail_unanswered_total: data.detail_unanswered_total || 0,
       target_pseudo: data.target_pseudo || st.targetPseudo,
       comparator_pseudo: data.comparator_pseudo || st.partnerPseudo || 'Vous',
-      engine: data.engine || 'affinity-local'
+      engine: usedEngine,
+      engine_label: usedEngineLabel
     });
+    if (ctxKey === 'admin' && isCurrentAdmin()) {
+      loadAdminAffinityExchanges(true);
+    }
   } catch (err) {
     st.messages.push({
       role: 'assistant',
@@ -7653,13 +8376,14 @@ function getAcceptedMatchesForSubscriberAi() {
   const myId = state.activeProfileId;
   const raw = Array.isArray(state.myAcceptedMatches) ? state.myAcceptedMatches : [];
   return raw
-    .filter(m => m.partner_allows_ai !== false)
+    .filter(m => m.partner_allows_ai !== false && (!Array.isArray(m.partner_ai_classes) || m.partner_ai_classes.length > 0))
     .map(m => {
       const amSender = Number(m.sender_id) === Number(myId);
       const partnerId = amSender ? Number(m.receiver_id) : Number(m.sender_id);
       const partnerPseudo = amSender ? (m.receiver_pseudo || `Membre #${partnerId}`) : (m.sender_pseudo || `Membre #${partnerId}`);
       const score = m.score_global ?? m.affinity_result?.score_global ?? 0;
-      const scopeTxt = describeAiScopeModes(m.validated_classes, m.validated_restitution);
+      const aiClasses = Array.isArray(m.partner_ai_classes) && m.partner_ai_classes.length > 0 ? m.partner_ai_classes : m.validated_classes;
+      const scopeTxt = describeAiScopeModes(aiClasses, m.validated_restitution, m.partner_private_classes);
       return { match: m, matchId: m.id, partnerId, partnerPseudo, score, scopeTxt };
     });
 }
@@ -7774,15 +8498,27 @@ function formatAiAnswerLinesHtml(linesArr, fallbackText = 'Non répondu') {
   }).join('')}</div>`;
 }
 
-function openAiDetailModal(ctxKey, msgIdx) {
-  const st = affinityAiState[ctxKey];
-  if (!st || !st.messages || !st.messages[msgIdx]) return;
-  const msg = st.messages[msgIdx];
+const aiDetailModalState = {
+  targetName: 'Membre',
+  viewerName: 'Demandeur',
+  answered: [],
+  unanswered: [],
+  totalUnans: 0,
+  activeTab: 'answered'
+};
+
+function detectAiDetailRowType(row) {
+  if (row && row.type) {
+    return String(row.type).toUpperCase() === 'G' ? 'G' : 'MULTI';
+  }
+  const sample = String(row?.member_answer || '') + ' ' + String(row?.viewer_answer || '');
+  if (sample.includes('Vécu (passé)') || sample.includes('Actuel (présent)')) return 'MULTI';
+  return 'G';
+}
+
+function renderAiDetailModalContent({ targetName, viewerName, answered, unanswered, totalUnans }) {
   const modal = document.getElementById('modalAiDetail');
   if (!modal) return;
-
-  const targetName = msg.target_pseudo || st.targetPseudo || 'Membre';
-  const viewerName = msg.comparator_pseudo || st.partnerPseudo || (getActiveProfile()?.pseudo || 'Demandeur');
 
   const titleEl = document.getElementById('aiDetailModalTitle');
   const subEl = document.getElementById('aiDetailModalSubtitle');
@@ -7792,19 +8528,70 @@ function openAiDetailModal(ctxKey, msgIdx) {
     subEl.style.display = 'none';
   }
 
-  const answered = Array.isArray(msg.detail_answered) ? msg.detail_answered : [];
-  const unanswered = Array.isArray(msg.detail_unanswered) ? msg.detail_unanswered : [];
-  const totalUnans = msg.detail_unanswered_total || unanswered.length;
+  const ansArr = Array.isArray(answered) ? answered : [];
+  const unansArr = Array.isArray(unanswered) ? unanswered : [];
+  const totU = totalUnans || unansArr.length;
+
+  aiDetailModalState.targetName = targetName;
+  aiDetailModalState.viewerName = viewerName;
+  aiDetailModalState.answered = ansArr;
+  aiDetailModalState.unanswered = unansArr;
+  aiDetailModalState.totalUnans = totU;
 
   const bAns = document.getElementById('badgeAiDetailAnsweredCount');
   const bUnans = document.getElementById('badgeAiDetailUnansweredCount');
-  if (bAns) bAns.textContent = answered.length;
-  if (bUnans) bUnans.textContent = totalUnans;
+  if (bAns) bAns.textContent = ansArr.length;
+  if (bUnans) bUnans.textContent = totU;
+
+  const selType = document.getElementById('selectAiDetailType');
+  const selThema = document.getElementById('selectAiDetailThema');
+  const searchEl = document.getElementById('inputAiDetailSearch');
+  if (selType) selType.value = 'ALL';
+  if (searchEl) searchEl.value = '';
+  if (selThema) {
+    const allThemas = [...new Set([...ansArr, ...unansArr].map(x => x.thematique).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    selThema.innerHTML = `<option value="ALL">Toutes les thématiques</option>` + allThemas.map(th => `<option value="${escapeHtml(th)}">${escapeHtml(th)}</option>`).join('');
+    selThema.value = 'ALL';
+  }
+
+  switchAiDetailTab(ansArr.length > 0 ? 'answered' : 'unanswered');
+  modal.style.display = 'flex';
+}
+
+function renderAiDetailTables() {
+  const { targetName, viewerName, answered, unanswered, totalUnans, activeTab } = aiDetailModalState;
+  const fType = document.getElementById('selectAiDetailType')?.value || 'ALL';
+  const fThema = document.getElementById('selectAiDetailThema')?.value || 'ALL';
+  const fSearch = (document.getElementById('inputAiDetailSearch')?.value || '').trim().toLowerCase();
+
+  const matchesFilter = (row) => {
+    if (fType !== 'ALL' && detectAiDetailRowType(row) !== fType) return false;
+    if (fThema !== 'ALL' && (row.thematique || '') !== fThema) return false;
+    if (fSearch) {
+      const hay = `${row.texte || ''} ${row.thematique || ''} ${row.sujet || ''}`.toLowerCase();
+      if (!hay.includes(fSearch)) return false;
+    }
+    return true;
+  };
+
+  const filteredAns = answered.filter(matchesFilter);
+  const filteredUnans = unanswered.filter(matchesFilter);
+
+  const countEl = document.getElementById('aiDetailFilterCount');
+  if (countEl) {
+    if (activeTab === 'answered') {
+      countEl.textContent = `${filteredAns.length} / ${answered.length} question(s)`;
+    } else {
+      countEl.textContent = `${filteredUnans.length} / ${unanswered.length} question(s)`;
+    }
+  }
 
   const paneAns = document.getElementById('paneAiDetailAnswered');
   if (paneAns) {
     if (answered.length === 0) {
       paneAns.innerHTML = `<div class="empty-requests-msg">Aucune question répondue détaillée disponible dans ce périmètre pour cette requête.</div>`;
+    } else if (filteredAns.length === 0) {
+      paneAns.innerHTML = `<div class="empty-requests-msg">Aucune question répondue ne correspond aux filtres sélectionnés.</div>`;
     } else {
       paneAns.innerHTML = `
         <div class="ai-detail-table-wrap">
@@ -7818,7 +8605,11 @@ function openAiDetailModal(ctxKey, msgIdx) {
               </tr>
             </thead>
             <tbody>
-              ${answered.map(r => {
+              ${filteredAns.map(r => {
+                const rType = detectAiDetailRowType(r);
+                const typeBadge = rType === 'G'
+                  ? `<span class="ai-detail-type-pill is-g">G</span>`
+                  : `<span class="ai-detail-type-pill is-m">M</span>`;
                 const memCell = r.member_is_private
                   ? `<span class="ai-private-badge">🔒 Privé</span>`
                   : formatAiAnswerLinesHtml(r.member_answer_lines, r.member_answer || 'Non renseigné');
@@ -7829,7 +8620,7 @@ function openAiDetailModal(ctxKey, msgIdx) {
                 return `
                   <tr>
                     <td>
-                      <div style="font-weight:600; color:var(--text-bright);">${escapeHtml(r.texte || '')}</div>
+                      <div style="font-weight:600; color:var(--text-bright);">${typeBadge}${escapeHtml(r.texte || '')}</div>
                       <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">Classe ${escapeHtml(String(r.classe || ''))} • ${escapeHtml(r.thematique || '')} / ${escapeHtml(r.sujet || '')}</div>
                     </td>
                     <td>${memCell}</td>
@@ -7849,6 +8640,8 @@ function openAiDetailModal(ctxKey, msgIdx) {
   if (paneUnans) {
     if (unanswered.length === 0) {
       paneUnans.innerHTML = `<div class="empty-requests-msg">Aucune question en rapport non répondue n'a été relevée pour cette requête.</div>`;
+    } else if (filteredUnans.length === 0) {
+      paneUnans.innerHTML = `<div class="empty-requests-msg">Aucune question non répondue ne correspond aux filtres sélectionnés.</div>`;
     } else {
       const extraNote = totalUnans > unanswered.length
         ? `<div style="margin-top:10px; font-size:12px; color:var(--text-dim);">Affichage des ${unanswered.length} principales questions sur ${totalUnans} au total.</div>`
@@ -7864,13 +8657,19 @@ function openAiDetailModal(ctxKey, msgIdx) {
               </tr>
             </thead>
             <tbody>
-              ${unanswered.map(u => `
-                <tr>
-                  <td><strong>${escapeHtml(u.texte || '')}</strong></td>
-                  <td style="white-space:nowrap;">Classe ${escapeHtml(String(u.classe || ''))} • ${escapeHtml(u.thematique || '')}<br><span style="font-size:11px; color:var(--text-dim);">${escapeHtml(u.sujet || '')}</span></td>
-                  <td>${formatAiAnswerLinesHtml(u.viewer_answer_lines, u.viewer_answer || 'Non répondu')}</td>
-                </tr>
-              `).join('')}
+              ${filteredUnans.map(u => {
+                const uType = detectAiDetailRowType(u);
+                const typeBadge = uType === 'G'
+                  ? `<span class="ai-detail-type-pill is-g">G</span>`
+                  : `<span class="ai-detail-type-pill is-m">M</span>`;
+                return `
+                  <tr>
+                    <td><strong>${typeBadge}${escapeHtml(u.texte || '')}</strong></td>
+                    <td style="white-space:nowrap;">Classe ${escapeHtml(String(u.classe || ''))} • ${escapeHtml(u.thematique || '')}<br><span style="font-size:11px; color:var(--text-dim);">${escapeHtml(u.sujet || '')}</span></td>
+                    <td>${formatAiAnswerLinesHtml(u.viewer_answer_lines, u.viewer_answer || 'Non répondu')}</td>
+                  </tr>
+                `;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -7878,12 +8677,23 @@ function openAiDetailModal(ctxKey, msgIdx) {
       `;
     }
   }
+}
 
-  switchAiDetailTab(answered.length > 0 ? 'answered' : 'unanswered');
-  modal.style.display = 'flex';
+function openAiDetailModal(ctxKey, msgIdx) {
+  const st = affinityAiState[ctxKey];
+  if (!st || !st.messages || !st.messages[msgIdx]) return;
+  const msg = st.messages[msgIdx];
+  renderAiDetailModalContent({
+    targetName: msg.target_pseudo || st.targetPseudo || 'Membre',
+    viewerName: msg.comparator_pseudo || st.partnerPseudo || (getActiveProfile()?.pseudo || 'Demandeur'),
+    answered: msg.detail_answered,
+    unanswered: msg.detail_unanswered,
+    totalUnans: msg.detail_unanswered_total
+  });
 }
 
 function switchAiDetailTab(tabName) {
+  aiDetailModalState.activeTab = tabName;
   const btnA = document.getElementById('btnAiDetailAnswered');
   const btnU = document.getElementById('btnAiDetailUnanswered');
   const paneA = document.getElementById('paneAiDetailAnswered');
@@ -7893,6 +8703,7 @@ function switchAiDetailTab(tabName) {
   btnU?.classList.toggle('active', !isA);
   if (paneA) paneA.style.display = isA ? 'block' : 'none';
   if (paneU) paneU.style.display = !isA ? 'block' : 'none';
+  renderAiDetailTables();
 }
 
 function closeAiDetailModal() {
@@ -7909,7 +8720,7 @@ function populateAdminAiSelectors() {
   const prevP = selPartner.value;
   const eligible = (state.profiles || []).filter(p => p.role === 'subscriber' || p.role === 'guest');
   const optsHtml = eligible.map(p => {
-    const roleBadge = p.role === 'subscriber' ? '⭐ Abonné' : '👤 Invité';
+    const roleBadge = (p.role === 'subscriber' ? '⭐ Abonné' : '👤 Invité') + getRoleTextSuffix(p);
     return `<option value="${p.id}">[${formatAffId(p.id)}] ${escapeHtml(p.pseudo)} (${roleBadge})</option>`;
   }).join('');
 
@@ -7973,15 +8784,297 @@ function onAdminAiSelectionChange() {
 function focusAdminAiOnMatch(matchId) {
   const m = (state.adminSupervisionMatches || []).find(x => x.id === matchId);
   if (!m) return;
+  switchTab('admin-affinity');
   const selTarget = document.getElementById('selectAdminAiTarget');
   const selPartner = document.getElementById('selectAdminAiPartner');
   if (selTarget) selTarget.value = String(m.receiver_id);
   if (selPartner) selPartner.value = String(m.sender_id);
   onAdminAiSelectionChange();
   const card = document.getElementById('adminAiSimulatorCard');
-  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const inp = document.getElementById('aiQaInput_admin');
   if (inp) setTimeout(() => inp.focus(), 350);
+}
+
+// ==========================================
+// JOURNAL HORODATÉ DES ÉCHANGES IA PAR MEMBRE (ADMIN)
+// ==========================================
+const adminExchangesState = {
+  items: [],
+  membersSummary: [],
+  loading: false,
+  searchTimer: null
+};
+
+function formatExchangeDateFr(rawTs) {
+  if (!rawTs) return '—';
+  const clean = String(rawTs).replace('T', ' ').slice(0, 19);
+  const parts = clean.split(' ');
+  const dParts = (parts[0] || '').split('-');
+  if (dParts.length === 3) {
+    return `${dParts[2]}/${dParts[1]}/${dParts[0]}${parts[1] ? ' à ' + parts[1] : ''}`;
+  }
+  return clean;
+}
+
+function populateAdminExchangesFilters() {
+  const selMem = document.getElementById('selectAdminExchMember');
+  const selPart = document.getElementById('selectAdminExchPartner');
+  const selDir = document.getElementById('selectAdminExchDirection');
+  if (!selMem || !selPart) return;
+
+  const prevMem = selMem.value || 'ALL';
+  const prevPart = selPart.value || 'ALL';
+
+  const summaryMap = {};
+  (adminExchangesState.membersSummary || []).forEach(ms => {
+    summaryMap[String(ms.id)] = ms;
+  });
+
+  const eligible = (state.profiles || [])
+    .filter(p => p.role === 'subscriber' || p.role === 'guest')
+    .sort((a, b) => {
+      const ca = summaryMap[String(a.id)]?.total_count || 0;
+      const cb = summaryMap[String(b.id)]?.total_count || 0;
+      if (cb !== ca) return cb - ca;
+      return String(a.pseudo || '').localeCompare(String(b.pseudo || ''), 'fr');
+    });
+
+  const memOpts = eligible.map(p => {
+    const cnt = summaryMap[String(p.id)]?.total_count || 0;
+    const cntTag = cnt > 0 ? ` — ${cnt} échange(s)` : '';
+    const iaTag = getRoleTextSuffix(p);
+    return `<option value="${p.id}">[${formatAffId(p.id)}] ${escapeHtml(p.pseudo)}${iaTag}${cntTag}</option>`;
+  }).join('');
+
+  selMem.innerHTML = `<option value="ALL">Tous les membres (${eligible.length})</option>` + memOpts;
+  selMem.value = (prevMem !== 'ALL' && eligible.some(p => String(p.id) === prevMem)) ? prevMem : 'ALL';
+
+  const partnerOpts = eligible
+    .filter(p => String(p.id) !== selMem.value)
+    .map(p => `<option value="${p.id}">[${formatAffId(p.id)}] ${escapeHtml(p.pseudo)}${getRoleTextSuffix(p)}</option>`)
+    .join('');
+
+  selPart.innerHTML = `<option value="ALL">Tous les autres membres</option>` + partnerOpts;
+  selPart.value = (prevPart !== 'ALL' && prevPart !== selMem.value && eligible.some(p => String(p.id) === prevPart))
+    ? prevPart
+    : 'ALL';
+
+  if (selDir) {
+    selDir.disabled = (selMem.value === 'ALL');
+    if (selMem.value === 'ALL') selDir.value = 'all';
+  }
+
+  renderAdminExchMemberPills();
+}
+
+function renderAdminExchMemberPills() {
+  const pillsEl = document.getElementById('adminExchMemberPills');
+  const selMem = document.getElementById('selectAdminExchMember');
+  if (!pillsEl || !selMem) return;
+
+  const activeVal = selMem.value || 'ALL';
+  const withExchanges = (adminExchangesState.membersSummary || []).filter(m => (m.total_count || 0) > 0);
+  if (withExchanges.length === 0) {
+    pillsEl.innerHTML = '';
+    return;
+  }
+
+  const allPill = `
+    <button type="button" class="admin-exch-member-pill ${activeVal === 'ALL' ? 'active' : ''}" onclick="selectAdminExchQuickMember('ALL')">
+      🌐 Tous
+    </button>
+  `;
+  const memPills = withExchanges.map(m => `
+    <button type="button" class="admin-exch-member-pill ${String(m.id) === String(activeVal) ? 'active' : ''}"
+            onclick="selectAdminExchQuickMember('${m.id}')"
+            title="${m.asked_count || 0} posée(s) • ${m.received_count || 0} reçue(s)">
+      <span>${isAiProfile(m) ? '🤖' : '👤'} ${escapeHtml(m.pseudo)}</span>
+      <span class="badge-count">${m.total_count}</span>
+    </button>
+  `).join('');
+
+  pillsEl.innerHTML = allPill + memPills;
+}
+
+function selectAdminExchQuickMember(memberId) {
+  const selMem = document.getElementById('selectAdminExchMember');
+  const selDir = document.getElementById('selectAdminExchDirection');
+  if (selMem) selMem.value = String(memberId);
+  if (selDir) {
+    selDir.disabled = (String(memberId) === 'ALL');
+    if (String(memberId) === 'ALL') selDir.value = 'all';
+  }
+  onAdminExchFilterChange(true);
+}
+
+function onAdminExchFilterChange(memberChanged = false) {
+  if (memberChanged) {
+    populateAdminExchangesFilters();
+  }
+  loadAdminAffinityExchanges();
+}
+
+function onAdminExchSearchInput() {
+  if (adminExchangesState.searchTimer) clearTimeout(adminExchangesState.searchTimer);
+  adminExchangesState.searchTimer = setTimeout(() => {
+    loadAdminAffinityExchanges();
+  }, 250);
+}
+
+function resetAdminExchangesFilters() {
+  const selMem = document.getElementById('selectAdminExchMember');
+  const selDir = document.getElementById('selectAdminExchDirection');
+  const selPart = document.getElementById('selectAdminExchPartner');
+  const selSrc = document.getElementById('selectAdminExchSource');
+  const dFrom = document.getElementById('inputAdminExchDateFrom');
+  const dTo = document.getElementById('inputAdminExchDateTo');
+  const qInp = document.getElementById('inputAdminExchSearch');
+
+  if (selMem) selMem.value = 'ALL';
+  if (selDir) { selDir.value = 'all'; selDir.disabled = true; }
+  if (selPart) selPart.value = 'ALL';
+  if (selSrc) selSrc.value = 'all';
+  if (dFrom) dFrom.value = '';
+  if (dTo) dTo.value = '';
+  if (qInp) qInp.value = '';
+
+  populateAdminExchangesFilters();
+  loadAdminAffinityExchanges();
+}
+
+async function loadAdminAffinityExchanges(quiet = false) {
+  if (!isCurrentAdmin()) return;
+  const listEl = document.getElementById('adminAffinityExchangesList');
+  if (!listEl) return;
+
+  const memberId = document.getElementById('selectAdminExchMember')?.value || 'ALL';
+  const direction = document.getElementById('selectAdminExchDirection')?.value || 'all';
+  const partnerId = document.getElementById('selectAdminExchPartner')?.value || 'ALL';
+  const sourceType = document.getElementById('selectAdminExchSource')?.value || 'all';
+  const dateFrom = document.getElementById('inputAdminExchDateFrom')?.value || '';
+  const dateTo = document.getElementById('inputAdminExchDateTo')?.value || '';
+  const qText = (document.getElementById('inputAdminExchSearch')?.value || '').trim();
+
+  const params = new URLSearchParams();
+  if (memberId && memberId !== 'ALL') params.set('member_id', memberId);
+  if (direction && direction !== 'all') params.set('direction', direction);
+  if (partnerId && partnerId !== 'ALL') params.set('partner_id', partnerId);
+  if (sourceType && sourceType !== 'all') params.set('source_type', sourceType);
+  if (dateFrom) params.set('date_from', dateFrom);
+  if (dateTo) params.set('date_to', dateTo);
+  if (qText) params.set('q', qText);
+
+  adminExchangesState.loading = true;
+  if (!quiet && adminExchangesState.items.length === 0) {
+    listEl.innerHTML = `<div class="empty-requests-msg">⏳ Chargement des échanges horodatés...</div>`;
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/affinity/exchanges?${params.toString()}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur chargement des échanges IA');
+
+    adminExchangesState.items = Array.isArray(data.exchanges) ? data.exchanges : [];
+    adminExchangesState.membersSummary = Array.isArray(data.members_summary) ? data.members_summary : [];
+    populateAdminExchangesFilters();
+    renderAdminAffinityExchanges();
+  } catch (err) {
+    listEl.innerHTML = `<div class="empty-requests-msg">⚠️ ${escapeHtml(err.message)}</div>`;
+  } finally {
+    adminExchangesState.loading = false;
+  }
+}
+
+function renderAdminAffinityExchanges() {
+  const listEl = document.getElementById('adminAffinityExchangesList');
+  const statsEl = document.getElementById('adminExchStatsBar');
+  if (!listEl) return;
+
+  const items = adminExchangesState.items || [];
+  const subCount = items.filter(e => !e.is_admin_sim).length;
+  const simCount = items.filter(e => !!e.is_admin_sim).length;
+
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <span>💬 Total affiché : <strong style="color:var(--text-bright);">${items.length} échange(s)</strong></span>
+      <span>💞 Abonnés (Mes Affinités) : <strong>${subCount}</strong> &bull; 🛡️ Simulations Admin : <strong>${simCount}</strong></span>
+    `;
+  }
+
+  if (items.length === 0) {
+    listEl.innerHTML = `
+      <div class="empty-requests-msg">
+        Aucun échange de question IA ne correspond aux filtres sélectionnés.<br>
+        <span style="font-size:12px; color:var(--text-dim);">Chaque nouvelle question posée par un abonné dans « Mes Affinités » ou simulée ci-dessus est automatiquement horodatée et archivée ici.</span>
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = items.map((ex, idx) => {
+    const isSim = !!ex.is_admin_sim;
+    const typeBadge = isSim
+      ? `<span class="role-badge" style="background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc;">🛡️ Simulation Admin</span>`
+      : `<span class="role-badge" style="background:rgba(236,72,153,0.16); border:1px solid rgba(236,72,153,0.4); color:#f9a8d4;">💞 Échange Abonné</span>`;
+    const matchBadge = ex.match_id ? `<span class="badge-soft">Match #${ex.match_id}</span>` : '';
+    const askerIaBadge = getIaBadgeHtml({ is_ai: ex.asker_is_ai, code_profil: ex.asker_code, pseudo: ex.asker_pseudo }, true);
+    const targetIaBadge = getIaBadgeHtml({ is_ai: ex.target_is_ai, code_profil: ex.target_code, pseudo: ex.target_pseudo }, true);
+    const askerLabel = (isSim && !ex.has_comparator)
+      ? `<span class="badge-soft">👑 Superviseur (analyse seule)</span>`
+      : `<button type="button" class="admin-exch-badge-link" onclick="selectAdminExchQuickMember('${ex.asker_id}')" title="Filtrer sur ce membre">👤 ${escapeHtml(ex.asker_pseudo || 'Membre #' + ex.asker_id)}</button>${askerIaBadge}`;
+    const targetBtn = `<button type="button" class="admin-exch-badge-link" onclick="selectAdminExchQuickMember('${ex.target_id}')" title="Filtrer sur ce membre">🎯 ${escapeHtml(ex.target_pseudo || 'Membre #' + ex.target_id)}</button>${targetIaBadge}`;
+
+    const hasDetail = (Array.isArray(ex.detail_answered) && ex.detail_answered.length > 0)
+      || (Array.isArray(ex.detail_unanswered) && ex.detail_unanswered.length > 0);
+    const detailBtn = hasDetail
+      ? `
+        <div style="display:flex; justify-content:flex-end; margin-top:4px;">
+          <button type="button" class="btn btn-xs btn-primary" onclick="openAiExchangeDetailModal(${idx})">
+            🔍 Détail (répondues &amp; non répondues)
+          </button>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="admin-exch-item ${isSim ? 'is-sim' : 'is-sub'}">
+        <div class="admin-exch-item-header">
+          <div class="admin-exch-pair">
+            ${askerLabel}
+            <span style="color:var(--text-dim);">➜</span>
+            ${targetBtn}
+            ${typeBadge}
+            ${matchBadge}
+          </div>
+          <div class="admin-exch-meta-right">
+            <span class="admin-exch-timestamp">🕒 ${escapeHtml(formatExchangeDateFr(ex.created_at))}</span>
+          </div>
+        </div>
+        <div class="ai-qa-msg is-user" style="max-width:100%; align-self:stretch;">
+          <div class="ai-qa-msg-meta"><span>❓</span> Question posée</div>
+          <div>${escapeHtml(ex.question || '')}</div>
+        </div>
+        <div class="ai-qa-msg is-assistant" style="max-width:100%; align-self:stretch;">
+          <div class="ai-qa-msg-meta">🤖 Réponse IA${ex.engine && ex.engine !== 'affinity-local' ? ` • ${escapeHtml(ex.engine)}` : ''}</div>
+          <div>${formatAiMarkdownSafe(ex.answer || '')}</div>
+        </div>
+        ${detailBtn}
+      </div>
+    `;
+  }).join('');
+}
+
+function openAiExchangeDetailModal(exIdx) {
+  const ex = (adminExchangesState.items || [])[exIdx];
+  if (!ex) return;
+  renderAiDetailModalContent({
+    targetName: ex.target_pseudo || `Membre #${ex.target_id}`,
+    viewerName: ex.comparator_pseudo || ex.asker_pseudo || 'Demandeur',
+    answered: ex.detail_answered,
+    unanswered: ex.detail_unanswered,
+    totalUnans: ex.detail_unanswered_total
+  });
 }
 
 async function computeAffinityAction() {
@@ -8078,7 +9171,7 @@ async function computeAffinityAction() {
     if (watchMatchDesc) watchMatchDesc.textContent = `Match ${p1Pseudo} & ${p2Pseudo}`;
 
     // Rafraîchir l'historique du cockpit superviseur
-    if (isRealAdmin()) {
+    if (isCurrentAdmin()) {
       await loadAdminMatchHubData();
     }
   } catch (err) {
@@ -8151,34 +9244,112 @@ function renderAffinityResults(data, options = {}) {
   // 3. Graphique Radar SVG interactif
   renderRadarChart(data.thematiques);
 
-  // 4. Points de Fusion et Vigilance
-  const fusionList = document.getElementById('fusionList');
+  // 4. Liste des incompatibilités (affichage de la question en mode Détail, ou regroupement par sujet en mode %)
+  const rawMode = (options && options.restitutionMode) || data.validated_restitution || data.proposed_restitution || data.restitution_mode || 'percentage';
   const vigilanceList = document.getElementById('vigilanceList');
+  const detailIdsSet = new Set((data.questions_details || []).map(q => Number(q.id)));
 
-  if (data.points_de_fusion && data.points_de_fusion.length > 0) {
-    fusionList.innerHTML = data.points_de_fusion.map(p => `
-      <div class="point-item">
-        <span>${p.thematique} &bull; ${p.sujet}</span>
-        <span class="point-score">${p.score}%</span>
-      </div>
-    `).join('');
-  } else {
-    fusionList.innerHTML = `<div class="empty-state-mini"><p>Aucun point de fusion &ge; 85% identifié.</p></div>`;
+  const canShowQuestionText = (p) => {
+    if (!p || !p.texte) return false;
+    if (p.id && detailIdsSet.has(Number(p.id))) return true;
+    if (typeof rawMode === 'string') return rawMode.toLowerCase() === 'detail';
+    if (typeof rawMode === 'object' && rawMode !== null) {
+      if (p.classe !== undefined && p.classe !== null) {
+        return String(rawMode[String(p.classe)] || '').toLowerCase() === 'detail';
+      }
+      return Object.values(rawMode).some(m => String(m).toLowerCase() === 'detail') && detailIdsSet.size > 0;
+    }
+    return false;
+  };
+
+  // Fallback client si un ancien match sauvegardé ne contient pas encore data.incompatibilites
+  let incompatItems = Array.isArray(data.incompatibilites) ? data.incompatibilites : null;
+  if (!incompatItems) {
+    const p1Pseudo = data.profile1?.pseudo || 'Profil 1';
+    const p2Pseudo = data.profile2?.pseudo || 'Profil 2';
+    incompatItems = [];
+    (data.questions_details || []).forEach(q => {
+      if (q.p1_private_masked || q.p2_private_masked) return;
+      const a1 = q.p1_answers || {};
+      const a2 = q.p2_answers || {};
+      let reason = null;
+      if (q.type === 'G') {
+        const v1 = Number(a1.G || 0);
+        const v2 = Number(a2.G || 0);
+        if ((v1 === 5 || v1 === 6) && (v2 === 1 || v2 === 4)) {
+          reason = `${p1Pseudo} : ${getAffinityScaleInfo('G', v1).label} ⇄ ${p2Pseudo} : ${getAffinityScaleInfo('G', v2).label}`;
+        } else if ((v2 === 5 || v2 === 6) && (v1 === 1 || v1 === 4)) {
+          reason = `${p2Pseudo} : ${getAffinityScaleInfo('G', v2).label} ⇄ ${p1Pseudo} : ${getAffinityScaleInfo('G', v1).label}`;
+        }
+      } else {
+        const v1a = Number(a1.A || 0), v2a = Number(a2.A || 0);
+        const v1d = Number(a1.D || 0), v2d = Number(a2.D || 0);
+        const v1p = Number(a1.P || 0), v2p = Number(a2.P || 0);
+        if (v1p === 9 && v2d >= 4 && v2d <= 8) {
+          reason = `${p1Pseudo} : Partage Impossible ⇄ ${p2Pseudo} : ${getAffinityScaleInfo('D', v2d).label}`;
+        } else if (v1p === 9 && v2a >= 3 && v2a <= 8) {
+          reason = `${p1Pseudo} : Partage Impossible ⇄ ${p2Pseudo} : Actuel « ${getAffinityScaleInfo('A', v2a).label} »`;
+        } else if (v1d === 9 && v2p >= 4 && v2p <= 8) {
+          reason = `${p1Pseudo} : Découverte Impossible ⇄ ${p2Pseudo} : Partage « ${getAffinityScaleInfo('P', v2p).label} »`;
+        } else if (v2p === 9 && v1d >= 4 && v1d <= 8) {
+          reason = `${p2Pseudo} : Partage Impossible ⇄ ${p1Pseudo} : ${getAffinityScaleInfo('D', v1d).label}`;
+        } else if (v2p === 9 && v1a >= 3 && v1a <= 8) {
+          reason = `${p2Pseudo} : Partage Impossible ⇄ ${p1Pseudo} : Actuel « ${getAffinityScaleInfo('A', v1a).label} »`;
+        } else if (v2d === 9 && v1p >= 4 && v1p <= 8) {
+          reason = `${p2Pseudo} : Découverte Impossible ⇄ ${p1Pseudo} : Partage « ${getAffinityScaleInfo('P', v1p).label} »`;
+        }
+      }
+      if (reason) {
+        incompatItems.push({
+          id: q.id,
+          classe: q.classe,
+          thematique: q.thematique,
+          sujet: q.sujet,
+          texte: q.texte,
+          score: q.score,
+          reason
+        });
+      }
+    });
   }
 
-  if (data.zones_de_vigilance && data.zones_de_vigilance.length > 0) {
-    vigilanceList.innerHTML = data.zones_de_vigilance.map(p => `
-      <div class="point-item">
-        <span>${p.thematique} &bull; ${p.sujet}</span>
-        <span class="point-score">${p.score}%</span>
-      </div>
-    `).join('');
+  if (incompatItems.length > 0) {
+    const groupedIncomp = new Map();
+    incompatItems.forEach(p => {
+      const th = p.thematique || 'Général';
+      const suj = p.sujet || 'Général';
+      const showQ = canShowQuestionText(p);
+      const key = showQ ? `Q::${p.id || p.texte}::${th}::${suj}` : `S::${th}::${suj}`;
+      if (!groupedIncomp.has(key)) {
+        groupedIncomp.set(key, {
+          mainLabel: showQ ? p.texte : `${th} • ${suj}`,
+          subLabel: showQ ? `${th} • ${suj}` : '',
+          reason: showQ ? (p.reason || '') : '',
+          score: Number(p.score) || 0,
+          count: 1
+        });
+      } else {
+        groupedIncomp.get(key).count += 1;
+      }
+    });
+    vigilanceList.innerHTML = Array.from(groupedIncomp.values()).map(entry => {
+      const countSuffix = entry.count > 1 ? ` (${entry.count} incompatibilités)` : '';
+      return `
+        <div class="point-item">
+          <div class="point-label-block">
+            <span class="point-main-label">${escapeHtml(entry.mainLabel)}${countSuffix}</span>
+            ${entry.subLabel ? `<span class="point-sub-label">${escapeHtml(entry.subLabel)}</span>` : ''}
+            ${entry.reason ? `<span class="point-incompat-reason">🚫 ${escapeHtml(entry.reason)}</span>` : ''}
+          </div>
+          <span class="point-score">${entry.count > 1 ? `${entry.count}` : `${entry.score}%`}</span>
+        </div>
+      `;
+    }).join('');
   } else {
-    vigilanceList.innerHTML = `<div class="empty-state-mini"><p>Aucune divergence majeure &le; 35% constatée.</p></div>`;
+    vigilanceList.innerHTML = `<div class="empty-state-mini"><p>Aucune incompatibilité majeure (Déteste / Impossible vs Aimé) détectée. ✅</p></div>`;
   }
 
   // 5. Restitution : Pourcentages par Thématique & par Sujet
-  const rawMode = (options && options.restitutionMode) || data.validated_restitution || data.proposed_restitution || data.restitution_mode || 'percentage';
   const restBadge = document.getElementById('restitutionModeBadge');
   const questionsCount = (data.questions_details || []).length;
 
@@ -8327,24 +9498,42 @@ function filterQuestionsDetailView() {
     return;
   }
 
-  const formatAnswerText = (val, axis = '') => {
+  const formatAnswerText = (val, axis = '', isMaskedPrivate = false, isUnlockedPrivate = false) => {
+    if (isMaskedPrivate) {
+      return `<span class="ans-tag ans-priv">🔒 Privé</span>`;
+    }
     if (val === undefined || val === null || val === 0) return `<span style="color:var(--text-dim); font-style:italic;">Non renseigné</span>`;
     const num = parseFloat(val);
+    const privMark = isUnlockedPrivate ? ' <span title="Réponse privée autorisée" style="font-size:11px;">🔓</span>' : '';
     if (String(axis).toUpperCase() === 'G') {
       const decG = getAffinityScaleInfo('G', num);
       const cls = (num === 1 || num === 4) ? 'ans-high' : ((num === 3 || num === 7) ? 'ans-med' : (num === 2 ? 'ans-low' : 'ans-9'));
-      return `<span class="ans-tag ${cls}">${num} : ${escapeHtml(decG.label)}</span>`;
+      return `<span class="ans-tag ${cls}">${num} : ${escapeHtml(decG.label)}${privMark}</span>`;
     }
-    if (num === 9) return `<span class="ans-tag ans-9">9 : Pas du tout / Jamais</span>`;
-    if (num >= 4) return `<span class="ans-tag ans-high">${num} : Très fort / Souvent</span>`;
-    if (num >= 3) return `<span class="ans-tag ans-med">${num} : Modéré / Régulier</span>`;
-    return `<span class="ans-tag ans-low">${num} : Faible / Rarement</span>`;
+    if (axis) {
+      const decAx = getAffinityScaleInfo(axis, num);
+      const axUp = String(axis).toUpperCase();
+      let cls = 'ans-med';
+      if (num === 9) cls = 'ans-9';
+      else if (axUp === 'D' || axUp === 'P') cls = num >= 4 ? 'ans-high' : (num === 1 ? 'ans-low' : 'ans-med');
+      else cls = num >= 4 ? 'ans-high' : (num >= 3 ? 'ans-med' : 'ans-low');
+      return `<span class="ans-tag ${cls}">${num} : ${escapeHtml(decAx.label)}${privMark}</span>`;
+    }
+    if (num === 9) return `<span class="ans-tag ans-9">9 : Pas du tout / Jamais${privMark}</span>`;
+    if (num >= 4) return `<span class="ans-tag ans-high">${num} : Très fort / Souvent${privMark}</span>`;
+    if (num >= 3) return `<span class="ans-tag ans-med">${num} : Modéré / Régulier${privMark}</span>`;
+    return `<span class="ans-tag ans-low">${num} : Faible / Rarement${privMark}</span>`;
   };
 
   container.innerHTML = filtered.map(q => {
     let scoreBadgeCls = 'b-high';
     if (q.score < 50) scoreBadgeCls = 'b-low';
     else if (q.score < 75) scoreBadgeCls = 'b-med';
+
+    const p1Masked = !!q.p1_private_masked;
+    const p2Masked = !!q.p2_private_masked;
+    const p1UnlockedPriv = !!q.p1_is_private && !p1Masked;
+    const p2UnlockedPriv = !!q.p2_is_private && !p2Masked;
 
     let answersComparisonHtml = '';
 
@@ -8355,23 +9544,23 @@ function filterQuestionsDetailView() {
         <div class="q-answers-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
           <div class="q-ans-box" style="padding:8px 10px; background:rgba(255,255,255,0.03); border-radius:6px; font-size:12px;">
             <div style="font-weight:700; color:var(--accent-teal); margin-bottom:2px;">${p1Pseudo} :</div>
-            <div>${formatAnswerText(p1Val, 'G')}</div>
+            <div>${formatAnswerText(p1Val, 'G', p1Masked, p1UnlockedPriv)}</div>
           </div>
           <div class="q-ans-box" style="padding:8px 10px; background:rgba(255,255,255,0.03); border-radius:6px; font-size:12px;">
             <div style="font-weight:700; color:var(--accent-cyan); margin-bottom:2px;">${p2Pseudo} :</div>
-            <div>${formatAnswerText(p2Val, 'G')}</div>
+            <div>${formatAnswerText(p2Val, 'G', p2Masked, p2UnlockedPriv)}</div>
           </div>
         </div>
       `;
     } else {
       // Axes V, A, D, P
-      const renderAxeRow = (label, p1Val, p2Val) => `
+      const renderAxeRow = (label, axisKey, p1Val, p2Val, p1PrivFlag = p1Masked, p2PrivFlag = p2Masked) => `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.04); font-size:12px;">
-          <span style="color:var(--text-dim); min-width:85px;">${label} :</span>
+          <span style="color:var(--text-dim); min-width:95px;">${label} :</span>
           <div style="flex:1; display:flex; justify-content:space-around;">
-            <div>${formatAnswerText(p1Val)}</div>
+            <div>${formatAnswerText(p1Val, axisKey, p1PrivFlag, p1UnlockedPriv)}</div>
             <div style="color:var(--text-dim);">&harr;</div>
-            <div>${formatAnswerText(p2Val)}</div>
+            <div>${formatAnswerText(p2Val, axisKey, p2PrivFlag, p2UnlockedPriv)}</div>
           </div>
         </div>
       `;
@@ -8382,10 +9571,10 @@ function filterQuestionsDetailView() {
             <span style="color:var(--accent-teal);">${p1Pseudo}</span>
             <span style="color:var(--accent-cyan);">${p2Pseudo}</span>
           </div>
-          ${renderAxeRow('Vécu (Passé)', q.p1_answers?.V, q.p2_answers?.V)}
-          ${renderAxeRow('Actuel (Présent)', q.p1_answers?.A, q.p2_answers?.A)}
-          ${renderAxeRow('Synergie D ⇄ P', q.p1_answers?.D, q.p2_answers?.P)}
-          ${renderAxeRow('Synergie P ⇄ D', q.p1_answers?.P, q.p2_answers?.D)}
+          ${renderAxeRow('Au passé', 'V', q.p1_answers?.V, q.p2_answers?.V, p1Masked, p2Masked)}
+          ${renderAxeRow('Au présent', 'A', q.p1_answers?.A, q.p2_answers?.A, p1Masked, p2Masked)}
+          ${renderAxeRow('Au futur', 'D', q.p1_answers?.D, q.p2_answers?.D, p1Masked, p2Masked)}
+          ${renderAxeRow('Chez l\'autre', 'P', q.p1_answers?.P, q.p2_answers?.P, p1Masked, p2Masked)}
         </div>
       `;
     }
@@ -8549,7 +9738,7 @@ function renderRadarChart(thematiques) {
   });
 
   const svg = `
-    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <svg width="100%" style="max-width: 440px; height: auto; overflow: visible;" viewBox="-85 -15 430 290">
       <defs>
         <radialGradient id="radarFillGrad">
           <stop offset="0%" stop-color="#FF3366" stop-opacity="0.5"/>
@@ -11134,6 +12323,7 @@ function switchAdminSubTab(subTabName) {
     'requests': document.getElementById('adminSubpaneRequests'),
     'history': document.getElementById('adminSubpaneHistory'),
     'backups': document.getElementById('adminSubpaneBackups'),
+    'ai': document.getElementById('adminSubpaneAi'),
     'roles': document.getElementById('adminSubpaneRoles')
   };
 
@@ -11155,9 +12345,254 @@ function switchAdminSubTab(subTabName) {
     loadAdminActivityHistory();
   } else if (subTabName === 'backups') {
     loadAdminBackupStatus();
+  } else if (subTabName === 'ai') {
+    loadAdminAiConfig();
   }
 }
 window.switchAdminSubTab = switchAdminSubTab;
+
+// ==========================================================================
+// CONFIGURATION DES FOURNISSEURS IA (ADMINISTRATION & RENDER)
+// ==========================================================================
+async function loadAdminAiConfig() {
+  const banner = document.getElementById('adminAiActiveBanner');
+  const container = document.getElementById('adminAiProvidersContainer');
+  const selEl = document.getElementById('selectAdminAiProvider');
+  if (!banner || !container) return;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-config`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de charger la configuration IA');
+
+    state.adminAiConfig = data;
+    state.configuredAiEngineLabel = data.active_engine_label || state.configuredAiEngineLabel;
+    if (selEl) selEl.value = data.ai_provider || 'auto';
+
+    const srcLabels = {
+      database: 'Base persistante (paramètre Administrateur)',
+      env: 'Variable d\'environnement serveur (Render / OS)',
+      default: 'Moteur local par défaut',
+      fallback: 'Repli automatique vers local (clé manquante)'
+    };
+    const envBadge = data.env === 'production' ? 'Production (Render)' : (data.env === 'test' ? 'Test (Render)' : 'Local');
+    banner.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <strong>🧠 IA actuellement active :</strong> <span style="color:#6ee7b7; font-weight:700;">${escapeHtml(data.active_engine_label)}</span>
+          <div style="font-size:11.5px; color:var(--text-dim); margin-top:3px;">
+            Source : ${escapeHtml(srcLabels[data.active_source] || data.active_source)} &bull; Environnement : <strong>${escapeHtml(envBadge)}</strong>
+          </div>
+        </div>
+        <span class="role-badge ${data.active_provider === 'affinity-local' ? 'subscriber' : 'admin'}">${escapeHtml(data.active_engine)}</span>
+      </div>
+    `;
+
+    renderAdminAiProvidersGrid(data.providers || [], data.ai_provider || 'auto', data.active_provider);
+  } catch (err) {
+    banner.innerHTML = `<span style="color:#fca5a5;">⚠️ ${escapeHtml(err.message)}</span>`;
+  }
+}
+
+function renderAdminAiProvidersGrid(providers, selectedProvider, activeProvider) {
+  const container = document.getElementById('adminAiProvidersContainer');
+  if (!container) return;
+
+  container.innerHTML = providers.map(p => {
+    const isSel = (selectedProvider === p.id) || (selectedProvider === 'auto' && activeProvider === p.id);
+    const modelsOptions = (p.models || []).map(m =>
+      `<option value="${escapeHtml(m)}" ${m === p.current_model ? 'selected' : ''}>${escapeHtml(m)}</option>`
+    ).join('');
+    const customModelVal = (p.models || []).includes(p.current_model) ? '' : (p.current_model || '');
+
+    let keyStatusHtml = '<span style="color:#6ee7b7;">✅ Aucune clé requise</span>';
+    if (p.requires_key) {
+      if (p.has_db_key) {
+        keyStatusHtml = `<span style="color:#6ee7b7;">✅ Clé enregistrée en base (${escapeHtml(p.masked_db_key)})</span>`;
+      } else if (p.has_env_key) {
+        keyStatusHtml = `<span style="color:#7dd3fc;">🌐 Clé fournie par variable d'environnement <code>${escapeHtml(p.env_var_name)}</code> (${escapeHtml(p.masked_env_key)})</span>`;
+      } else {
+        keyStatusHtml = `<span style="color:#fbbf24;">⚠️ Aucune clé configurée (ou variable <code>${escapeHtml(p.env_var_name)}</code> absente)</span>`;
+      }
+    }
+
+    return `
+      <div class="admin-ai-provider-card ${isSel ? 'is-selected' : ''}" data-provider="${escapeHtml(p.id)}">
+        <div class="admin-ai-provider-head">
+          <div>
+            <strong style="color:var(--text-bright); font-size:13.5px;">${escapeHtml(p.label)}</strong>
+            <div style="font-size:11.5px; color:var(--text-dim); margin-top:2px;">${escapeHtml(p.description || '')}</div>
+          </div>
+          ${activeProvider === p.id ? '<span class="mrc-req-flag ai">Actif</span>' : ''}
+        </div>
+
+        ${p.requires_key ? `
+          <div>
+            <label class="admin-ai-field-label" for="adminAiModelSel_${p.id}">Modèle :</label>
+            <select id="adminAiModelSel_${p.id}" class="select-compact" style="width:100%; font-size:12px;">
+              ${modelsOptions}
+            </select>
+            <input type="text" id="adminAiModelCustom_${p.id}" class="select-compact"
+                   placeholder="Ou nom de modèle personnalisé (optionnel)"
+                   value="${escapeHtml(customModelVal)}"
+                   style="width:100%; margin-top:5px; font-size:11.5px;">
+          </div>
+
+          <div>
+            <label class="admin-ai-field-label" for="adminAiKey_${p.id}">Clé API (${escapeHtml(p.env_var_name)}) :</label>
+            <div class="admin-ai-key-row">
+              <input type="password" id="adminAiKey_${p.id}" class="select-compact" autocomplete="new-password"
+                     placeholder="${p.has_db_key ? 'Laisser vide pour conserver la clé enregistrée' : 'Collez votre clé API ici...'}"
+                     style="flex:1; font-size:12px;">
+              <button type="button" class="btn btn-xs btn-outline" onclick="toggleAdminAiKeyVisibility('${p.id}')" title="Afficher / masquer la saisie">👁️</button>
+              ${p.has_db_key ? `<button type="button" class="btn btn-xs btn-danger-outline" onclick="clearAdminAiKey('${p.id}')" title="Supprimer la clé enregistrée en base">🗑️</button>` : ''}
+            </div>
+            <div class="admin-ai-key-status">${keyStatusHtml}</div>
+          </div>
+        ` : `
+          <div style="font-size:12px; color:var(--text-dim); padding:6px 0;">
+            Fonctionne hors ligne sans clé externe et respecte strictement les filtres et le mode confidentiel.
+          </div>
+        `}
+
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:auto;">
+          <button type="button" class="btn btn-xs btn-outline" onclick="testAdminAiConfig('${p.id}')">🧪 Tester</button>
+          <button type="button" class="btn btn-xs btn-primary" onclick="selectAndSaveAdminAiProvider('${p.id}')">✅ Activer</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function toggleAdminAiKeyVisibility(providerId) {
+  const inp = document.getElementById(`adminAiKey_${providerId}`);
+  if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+function onAdminAiProviderChange() {
+  const selEl = document.getElementById('selectAdminAiProvider');
+  if (!selEl || !state.adminAiConfig) return;
+  renderAdminAiProvidersGrid(state.adminAiConfig.providers || [], selEl.value, state.adminAiConfig.active_provider);
+}
+
+function collectAdminAiFormPayload(overrideProvider = null) {
+  const selEl = document.getElementById('selectAdminAiProvider');
+  const aiProvider = overrideProvider || (selEl ? selEl.value : 'auto');
+  const models = {};
+  const apiKeys = {};
+  const providers = (state.adminAiConfig && state.adminAiConfig.providers) || [];
+
+  providers.forEach(p => {
+    if (!p.requires_key) return;
+    const customEl = document.getElementById(`adminAiModelCustom_${p.id}`);
+    const selModEl = document.getElementById(`adminAiModelSel_${p.id}`);
+    const chosenModel = (customEl && customEl.value.trim()) ? customEl.value.trim() : (selModEl ? selModEl.value : p.default_model);
+    if (chosenModel) models[p.id] = chosenModel;
+
+    const keyEl = document.getElementById(`adminAiKey_${p.id}`);
+    if (keyEl && keyEl.value.trim()) {
+      apiKeys[p.id] = keyEl.value.trim();
+    }
+  });
+
+  return { ai_provider: aiProvider, models, api_keys: apiKeys };
+}
+
+async function saveAdminAiConfig(overrideProvider = null) {
+  const payload = collectAdminAiFormPayload(overrideProvider);
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde');
+
+    state.configuredAiEngineLabel = data.active_engine_label;
+    showToast(`🤖 Configuration enregistrée : ${data.active_engine_label}`);
+    await loadAdminAiConfig();
+  } catch (err) {
+    alert('Erreur : ' + err.message);
+  }
+}
+
+function selectAndSaveAdminAiProvider(providerId) {
+  const selEl = document.getElementById('selectAdminAiProvider');
+  if (selEl) selEl.value = providerId;
+  saveAdminAiConfig(providerId);
+}
+
+async function clearAdminAiKey(providerId) {
+  if (!confirm(`Supprimer la clé API enregistrée en base pour « ${providerId} » ?`)) return;
+  try {
+    const payload = collectAdminAiFormPayload();
+    payload.clear_keys = [providerId];
+    delete payload.api_keys[providerId];
+    const res = await authFetch(`${API_BASE}/api/admin/ai-config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur suppression clé');
+    showToast('🗑️ Clé API supprimée de la base.');
+    await loadAdminAiConfig();
+  } catch (err) {
+    alert('Erreur : ' + err.message);
+  }
+}
+
+async function testAdminAiConfig(forcedProvider = null) {
+  const outEl = document.getElementById('adminAiTestOutput');
+  const selEl = document.getElementById('selectAdminAiProvider');
+  const prov = forcedProvider || (selEl ? selEl.value : 'auto');
+  const customEl = document.getElementById(`adminAiModelCustom_${prov}`);
+  const selModEl = document.getElementById(`adminAiModelSel_${prov}`);
+  const keyEl = document.getElementById(`adminAiKey_${prov}`);
+  const model = (customEl && customEl.value.trim()) ? customEl.value.trim() : (selModEl ? selModEl.value : '');
+  const apiKey = keyEl ? keyEl.value.trim() : '';
+
+  if (outEl) {
+    outEl.style.display = 'block';
+    outEl.innerHTML = `<div class="admin-ai-test-result">⏳ Test de connexion en cours pour <strong>${escapeHtml(prov)}</strong>...</div>`;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-config/test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: prov, model, api_key: apiKey })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'Échec du test IA');
+    }
+    if (outEl) {
+      outEl.innerHTML = `
+        <div class="admin-ai-test-result is-ok">
+          <strong>✅ Connexion réussie : ${escapeHtml(data.engine_label)}</strong> (${data.latency_ms} ms)<br>
+          <span style="opacity:0.95;">Réponse test : « ${escapeHtml(data.sample_reply || '')} »</span>
+        </div>
+      `;
+    }
+  } catch (err) {
+    if (outEl) {
+      outEl.innerHTML = `
+        <div class="admin-ai-test-result is-err">
+          <strong>❌ Échec du test (${escapeHtml(prov)}) :</strong> ${escapeHtml(err.message)}
+        </div>
+      `;
+    }
+  }
+}
+
+window.loadAdminAiConfig = loadAdminAiConfig;
+window.onAdminAiProviderChange = onAdminAiProviderChange;
+window.saveAdminAiConfig = saveAdminAiConfig;
+window.selectAndSaveAdminAiProvider = selectAndSaveAdminAiProvider;
+window.clearAdminAiKey = clearAdminAiKey;
+window.toggleAdminAiKeyVisibility = toggleAdminAiKeyVisibility;
+window.testAdminAiConfig = testAdminAiConfig;
 
 // ==========================================================================
 // RÉFÉRENTIEL DES CODES & ÉCHELLES DE RÉPONSE D'AFFINITY
@@ -11438,9 +12873,7 @@ function renderAdminActivityHistory(items, offset) {
     // Avatar et Membre
     const pseudo = item.pseudo || `Profil #${item.profile_id}`;
     const initial = (pseudo.charAt(0) || 'U').toUpperCase();
-    const roleBadge = item.role === 'admin' 
-      ? '<span class="role-badge admin" style="font-size:10px; padding:1px 6px;">Admin</span>' 
-      : (item.role === 'subscriber' ? '<span class="role-badge subscriber" style="font-size:10px; padding:1px 6px;">Abonné</span>' : '<span class="role-badge guest" style="font-size:10px; padding:1px 6px;">Invité</span>');
+    const roleBadge = getRoleBadgesHtml(item, { compact: true });
 
     // Nature de l'action : 1ère saisie ou Modification
     const isFirstEntry = (item.nature === '1ère saisie' || (!item.nature && item.action_category === 'reponse'));

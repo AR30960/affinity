@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
   <div class="app-container">
@@ -61,6 +61,7 @@
             <div class="ap-name-row">
               <span class="ap-name" id="activePseudo">Aucun profil</span>
               <span class="role-badge" id="activeRoleBadge">👤 Invité</span>
+              <span class="role-badge ia" id="activeIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
             </div>
             <div class="ap-status" id="activeStatusPill">
               <span class="status-dot warning"></span> Profil à compléter
@@ -105,10 +106,15 @@
         <button class="nav-item highlight" data-tab="affinity">
           <span class="nav-icon">🔮</span>
           <span class="nav-label">Calculateur d'Affinité</span>
+          <span class="badge-count" id="navAffinityPendingBadge" style="display: none; margin-left: auto; background: rgba(245, 158, 11, 0.22); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45);">0</span>
         </button>
         <button class="nav-item" id="navMyAffinitiesItem" data-tab="my-affinities" style="display: none;">
           <span class="nav-icon">💞</span>
           <span class="nav-label">Mes Affinités</span>
+        </button>
+        <button class="nav-item" id="navAdminAffinityItem" data-tab="admin-affinity" style="display: none;">
+          <span class="nav-icon">💞</span>
+          <span class="nav-label">Affinité</span>
         </button>
         <button class="nav-item" id="navQuestionsBankItem" data-tab="questions-bank" style="display: none;">
           <span class="nav-icon">📚</span>
@@ -215,6 +221,9 @@
           </div>
         </div>
 
+        <!-- Mise en évidence des demandes ou réponses reçues en attente -->
+        <div id="dashboardPendingHighlights" class="dash-pending-highlights" style="display: none;"></div>
+
         <!-- Metrics Grid -->
         <div class="stats-grid">
           <div class="stat-card">
@@ -315,6 +324,7 @@
               <strong>Gestion Administrateur :</strong>
               <span>Statut de ce profil :</span>
               <span class="role-badge" id="acrbCurrentBadge">👤 Invité</span>
+              <span class="role-badge ia" id="acrbCurrentIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
             </div>
             <div class="acrb-buttons" style="display:flex; gap:8px;">
               <button type="button" class="btn btn-xs btn-secondary" id="btnAcrbMakeSubscriber" onclick="acrbSetCurrentRole('subscriber')">
@@ -338,6 +348,7 @@
                   <div class="ckp-avatar-wrap">
                     <div class="uph-avatar" id="myProfileAvatar">U</div>
                     <span class="role-badge" id="myProfileRoleBadge">Rôle</span>
+                    <span class="role-badge ia" id="myProfileIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
                   </div>
                   <div class="ckp-header-ordered-col">
                     <!-- Ligne 1 : PSEUDO : Affichage direct du pseudo public -->
@@ -749,6 +760,10 @@
                       <span>💾</span>
                       <div><strong>Sauvegardes</strong><small>Sécurité base de données</small></div>
                     </button>
+                    <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('admin'); switchAdminSubTab('ai');">
+                      <span>🤖</span>
+                      <div><strong>Configuration IA</strong><small>Gemini, OpenAI, Claude, Mistral, Groq</small></div>
+                    </button>
                     <button type="button" class="admin-ov-shortcut-btn" onclick="switchTab('affinity');">
                       <span>🔮</span>
                       <div><strong>Calculateur &amp; Matchs</strong><small>Matchs discrets &amp; radar</small></div>
@@ -875,9 +890,10 @@
           <div class="q-active-profile-info" id="qActiveProfileInfo">
             <div class="ap-avatar" id="qActiveProfileAvatar" style="width: 38px; height: 38px; font-size: 15px; font-weight: 700; background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%); color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(14, 165, 233, 0.3);">?</div>
             <div>
-              <div style="font-weight: 700; font-size: 14px; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+              <div style="font-weight: 700; font-size: 14px; color: var(--text-main); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span id="qActiveProfilePseudo">Mon Profil</span>
                 <span class="role-badge" id="qActiveProfileRole">Abonné</span>
+                <span class="role-badge ia" id="qActiveProfileIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
               </div>
               <div style="font-size: 12px; color: var(--text-muted);" id="qActiveProfileSub">Répondez aux questionnaires pour révéler vos affinités électives</div>
             </div>
@@ -1215,45 +1231,6 @@
               </div>
             </div>
 
-            <!-- 1b. Simulateur IA Superviseur : poser des questions sur les réponses d'un membre / couple -->
-            <div id="adminAiSimulatorCard" class="admin-ai-simulator-card ai-qa-card">
-              <div class="ai-qa-card-header">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                  <span style="font-size: 26px;">🤖</span>
-                  <div>
-                    <h4 style="margin: 0; font-size: 16.5px; color: #38bdf8;">Simuler des Questions IA sur un Membre (Superviseur)</h4>
-                    <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-dim);">
-                      Interrogez l'assistant IA sur les réponses et le profil d'un membre, seul ou en contexte de match avec un second membre. <strong>Simulation confidentielle</strong> sans notification.
-                    </p>
-                  </div>
-                </div>
-                <span class="role-badge" style="background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc; font-weight: 700;">
-                  🔒 Simulation IA Confidentielle
-                </span>
-              </div>
-
-              <div class="ai-qa-admin-controls">
-                <div>
-                  <label for="selectAdminAiTarget" class="ai-qa-label">👤 Membre analysé (cible des questions) :</label>
-                  <select id="selectAdminAiTarget" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
-                </div>
-                <div>
-                  <label for="selectAdminAiPartner" class="ai-qa-label">🤝 Membre de référence (comparaison optionnelle) :</label>
-                  <select id="selectAdminAiPartner" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
-                </div>
-                <div>
-                  <label for="selectAdminAiScope" class="ai-qa-label">📚 Périmètre simulé :</label>
-                  <select id="selectAdminAiScope" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()">
-                    <option value="all_detail">👑 Vue complète Admin (C1 à C9 • Détail)</option>
-                    <option value="c1_c2_detail">🔍 Simuler match C1 &amp; C2 (Détail)</option>
-                    <option value="all_pct">📊 Simuler match C1 à C9 (% uniquement)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div id="adminAiChatMount"></div>
-            </div>
-
             <!-- 2. Supervision de TOUS les Matchs demandés & réalisés -->
             <div class="admin-all-matches-card" style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
@@ -1312,10 +1289,11 @@
               <div style="display:flex; align-items:center; gap:12px;">
                 <div class="ap-avatar" id="tpcAvatar" style="width:38px; height:38px; font-size:14px;">C</div>
                 <div>
-                  <div style="display:flex; align-items:center; gap:8px;">
+                  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <strong id="tpcPseudo" style="font-size:16px;">Camille</strong>
                     <span class="uph-id-tag" id="tpcAffId">AFF-0002</span>
                     <span class="role-badge" id="tpcRoleBadge">⭐ Abonné</span>
+                    <span class="role-badge ia" id="tpcIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
                   </div>
                   <div class="tpc-sub" id="tpcSubInfo">Camille Laurent &bull; Célibataire</div>
                 </div>
@@ -1511,6 +1489,120 @@
             </div>
             <div id="subscriberAiChatMount"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB 4C : AFFINITÉ (ADMIN SUPERVISEUR : SIMULATION IA + HISTORIQUE HORODATÉ DES ÉCHANGES PAR MEMBRE) -->
+      <section id="tab-admin-affinity" class="tab-pane">
+        <!-- 1. Simulateur IA Superviseur (déplacé depuis Calculateur d'Affinité) -->
+        <div id="adminAiSimulatorCard" class="admin-ai-simulator-card ai-qa-card" style="margin-bottom: 24px;">
+          <div class="ai-qa-card-header">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <span style="font-size: 26px;">🤖</span>
+              <div>
+                <h3 style="margin: 0; font-size: 17.5px; color: #38bdf8;">Simuler des Questions IA sur un Membre (Superviseur)</h3>
+                <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-dim);">
+                  Interrogez l'assistant IA sur les réponses et le profil d'un membre, seul ou en contexte de match avec un second membre. <strong>Simulation confidentielle</strong> sans notification.
+                </p>
+              </div>
+            </div>
+            <span class="role-badge" style="background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45); color: #7dd3fc; font-weight: 700;">
+              🔒 Simulation IA Confidentielle
+            </span>
+          </div>
+
+          <div class="ai-qa-admin-controls">
+            <div>
+              <label for="selectAdminAiTarget" class="ai-qa-label">👤 Membre analysé (cible des questions) :</label>
+              <select id="selectAdminAiTarget" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
+            </div>
+            <div>
+              <label for="selectAdminAiPartner" class="ai-qa-label">🤝 Membre de référence (comparaison optionnelle) :</label>
+              <select id="selectAdminAiPartner" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
+            </div>
+            <div>
+              <label for="selectAdminAiScope" class="ai-qa-label">📚 Périmètre simulé :</label>
+              <select id="selectAdminAiScope" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()">
+                <option value="all_detail">👑 Vue complète Admin (C1 à C9 • Détail)</option>
+                <option value="c1_c2_detail">🔍 Simuler match C1 &amp; C2 (Détail)</option>
+                <option value="all_pct">📊 Simuler match C1 à C9 (% uniquement)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="adminAiChatMount"></div>
+        </div>
+
+        <!-- 2. Journal Horodaté des Échanges de Questions IA par Membre -->
+        <div id="adminAffinityExchangesCard" class="ai-qa-card admin-exchanges-card">
+          <div class="ai-qa-card-header">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <span style="font-size: 26px;">💬</span>
+              <div>
+                <h3 style="margin: 0; font-size: 17.5px; color: var(--text-bright);">Échanges de Questions entre Membres (Horodaté)</h3>
+                <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-dim);">
+                  Consultez par membre l'historique horodaté des questions posées via « Mes Affinités » ainsi que les simulations superviseur.
+                </p>
+              </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <button type="button" class="btn btn-xs btn-outline" onclick="resetAdminExchangesFilters()">🧹 Réinitialiser</button>
+              <button type="button" class="btn btn-xs btn-primary" onclick="loadAdminAffinityExchanges()">🔄 Actualiser</button>
+            </div>
+          </div>
+
+          <!-- Barre de filtres -->
+          <div class="admin-exch-filters-grid">
+            <div>
+              <label for="selectAdminExchMember" class="ai-qa-label">👤 Membre sélectionné :</label>
+              <select id="selectAdminExchMember" class="custom-select" style="width: 100%;" onchange="onAdminExchFilterChange(true)">
+                <option value="ALL">Tous les membres</option>
+              </select>
+            </div>
+            <div>
+              <label for="selectAdminExchDirection" class="ai-qa-label">🔁 Sens de l'échange :</label>
+              <select id="selectAdminExchDirection" class="custom-select" style="width: 100%;" onchange="onAdminExchFilterChange()">
+                <option value="all">Tous (posées et reçues)</option>
+                <option value="as_asker">📤 Questions posées par ce membre</option>
+                <option value="as_target">📥 Questions posées sur ce membre</option>
+              </select>
+            </div>
+            <div>
+              <label for="selectAdminExchPartner" class="ai-qa-label">🤝 Avec l'autre membre :</label>
+              <select id="selectAdminExchPartner" class="custom-select" style="width: 100%;" onchange="onAdminExchFilterChange()">
+                <option value="ALL">Tous les autres membres</option>
+              </select>
+            </div>
+            <div>
+              <label for="selectAdminExchSource" class="ai-qa-label">🏷️ Nature de l'échange :</label>
+              <select id="selectAdminExchSource" class="custom-select" style="width: 100%;" onchange="onAdminExchFilterChange()">
+                <option value="all">Tous les échanges</option>
+                <option value="subscriber">💞 Échanges Abonnés (Mes Affinités)</option>
+                <option value="admin_sim">🛡️ Simulations Admin</option>
+              </select>
+            </div>
+            <div>
+              <label for="inputAdminExchDateFrom" class="ai-qa-label">📅 Du :</label>
+              <input type="date" id="inputAdminExchDateFrom" class="ai-qa-input" style="width: 100%; padding: 8px 10px;" onchange="onAdminExchFilterChange()">
+            </div>
+            <div>
+              <label for="inputAdminExchDateTo" class="ai-qa-label">📅 Au :</label>
+              <input type="date" id="inputAdminExchDateTo" class="ai-qa-input" style="width: 100%; padding: 8px 10px;" onchange="onAdminExchFilterChange()">
+            </div>
+            <div class="admin-exch-search-col">
+              <label for="inputAdminExchSearch" class="ai-qa-label">🔎 Recherche (question, réponse, pseudo) :</label>
+              <input type="text" id="inputAdminExchSearch" class="ai-qa-input" style="width: 100%; padding: 8px 12px;" placeholder="Mot-clé dans les échanges..." oninput="onAdminExchSearchInput()">
+            </div>
+          </div>
+
+          <!-- Pilules rapides des membres ayant des échanges -->
+          <div id="adminExchMemberPills" class="admin-exch-member-pills"></div>
+
+          <!-- Barre de statistiques filtrées -->
+          <div id="adminExchStatsBar" class="ai-qa-scope-bar" style="margin-bottom: 14px;"></div>
+
+          <!-- Liste chronologique des échanges -->
+          <div id="adminAffinityExchangesList" class="admin-exch-list"></div>
         </div>
       </section>
 
@@ -1989,6 +2081,10 @@
             <span class="admin-subnav-icon">💾</span>
             <span>Sauvegardes</span>
           </button>
+          <button class="admin-subnav-btn" data-subtab="ai" onclick="switchAdminSubTab('ai')">
+            <span class="admin-subnav-icon">🤖</span>
+            <span>Configuration IA</span>
+          </button>
           <button class="admin-subnav-btn" data-subtab="roles" onclick="switchAdminSubTab('roles')">
             <span class="admin-subnav-icon">📖</span>
             <span>Guide des Droits</span>
@@ -2241,7 +2337,53 @@
           </div>
         </div>
 
-        <!-- Sous-Panneau 5 : Guide des Droits & Privilèges -->
+        <!-- Sous-Panneau 5 : Configuration des IA (Local & Fournisseurs externes) -->
+        <div class="admin-subpane" id="adminSubpaneAi" style="display: none;">
+          <div class="admin-content-card">
+            <div class="admin-table-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0 0 4px 0; display:flex; align-items:center; gap:8px;">
+                  <span>🤖</span> Configuration de l'Intelligence Artificielle
+                </h3>
+                <p class="text-dim-sm" style="margin:0;">
+                  Choisissez le moteur IA utilisé dans « Mes Affinités » et le simulateur. Les paramètres sont sauvegardés dans la base persistante (locale ou Render <code>/var/data</code>).
+                </p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="loadAdminAiConfig()">🔄 Actualiser</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="testAdminAiConfig()">🧪 Tester l'IA sélectionnée</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick="saveAdminAiConfig()">💾 Enregistrer</button>
+              </div>
+            </div>
+
+            <div id="adminAiActiveBanner" class="admin-ai-status-banner">
+              Chargement de la configuration IA...
+            </div>
+
+            <div class="admin-ai-selector-row">
+              <label for="selectAdminAiProvider" style="font-weight:700; font-size:13px; color:var(--text-bright);">
+                Fournisseur IA principal :
+              </label>
+              <select id="selectAdminAiProvider" class="select-compact" onchange="onAdminAiProviderChange()" style="min-width:300px; font-size:13px;">
+                <option value="auto">🔄 Automatique (IA externe configurée sinon Moteur local)</option>
+                <option value="affinity-local">🧠 Moteur IA local Affinity (analyse sémantique)</option>
+                <option value="gemini">✨ Google Gemini</option>
+                <option value="openai">💬 OpenAI (ChatGPT)</option>
+                <option value="anthropic">🟣 Anthropic (Claude)</option>
+                <option value="mistral">🇫🇷 Mistral AI</option>
+                <option value="groq">⚡ Groq (Llama / Mixtral)</option>
+              </select>
+            </div>
+
+            <div id="adminAiTestOutput" style="display:none; margin-bottom:16px;"></div>
+
+            <div id="adminAiProvidersContainer" class="admin-ai-providers-grid">
+              <!-- Généré par JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Sous-Panneau 6 : Guide des Droits & Privilèges -->
         <div class="admin-subpane" id="adminSubpaneRoles" style="display: none;">
           <div class="roles-guide-section" style="margin-top: 0;">
             <div class="guide-title-row">
@@ -3145,9 +3287,10 @@
     <div class="modal-window modal-lg">
       <div class="modal-header">
         <div>
-          <div style="display:flex; align-items:center; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span class="role-badge admin" style="font-size:11px;">👑 Administration</span>
             <span id="pqaModalProfileBadge" class="badge-tag">Profil</span>
+            <span class="role-badge ia" id="pqaModalProfileIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
           </div>
           <h3 style="margin-top:6px;">Périmètre Questionnaires : <span id="pqaModalPseudo" style="color:var(--accent-cyan);">-</span></h3>
           <p class="modal-desc">Définissez précisément les jeux (packs), les classes et les types de questions autorisés pour ce profil.</p>
@@ -3533,7 +3676,7 @@
 
   <!-- MODALE : NOUVELLE DEMANDE DE MATCH ENTRE ABONNÉS -->
   <div id="modalNewMatchRequest" class="modal-backdrop" style="display: none;">
-    <div class="modal-card" style="max-width: 580px;">
+    <div class="modal-card" style="max-width: 680px;">
       <div class="modal-header">
         <div style="display:flex; align-items:center; gap:10px;">
           <span style="font-size:24px;">💌</span>
@@ -3572,116 +3715,181 @@
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" class="btn btn-xs btn-outline" onclick="setNmrAllRestitution('percentage')">📊 Tout en %</button>
               <button type="button" class="btn btn-xs btn-outline" onclick="setNmrAllRestitution('detail')">🔍 Tout en Détail</button>
+              <button type="button" class="btn btn-xs btn-outline" onclick="toggleNmrAllOption('ai')">🤖 Tout IA</button>
+              <button type="button" class="btn btn-xs btn-outline" onclick="toggleNmrAllOption('private')">🔓 Tout Privées</button>
               <button type="button" class="btn btn-xs btn-outline" onclick="setNmrClassesPreset('standards')">C1 &amp; C2</button>
               <button type="button" class="btn btn-xs btn-outline" onclick="setNmrClassesPreset('all')">Toutes</button>
             </div>
           </div>
-          <p style="font-size:12px; color:var(--text-dim); margin:0 0 12px 0;">
-            Sélectionnez les classes à inclure et définissez pour chacune le mode souhaité : <strong>% (thématique/sujet)</strong> ou <strong>Détail (question par question)</strong>.
+          <p style="font-size:12px; color:var(--text-dim); margin:0 0 12px 0; line-height:1.45;">
+            Sélectionnez les classes à inclure, puis choisissez le niveau d'affichage des résultats :<br>
+            • <strong>📊 %</strong> : affiche uniquement le score d'affinité par thématique/sujet (vos réponses restent masquées).<br>
+            • <strong>🔍 Détail</strong> : autorise la comparaison des réponses question par question (hors réponses « Privé » sauf autorisation).
           </p>
 
           <div class="nmr-classes-list" id="nmrClassesList" style="display:flex; flex-direction:column; gap:8px;">
             <!-- Classe 1 -->
-            <div class="nmr-class-item" id="nmrItemClass1" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:8px; gap:10px;">
-              <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
-                <input type="checkbox" name="nmrClass" value="1" checked onchange="updateNmrClassItemState('1')">
-                <div>
-                  <strong style="color:var(--text-bright); font-size:13px;">Classe 1 : Standards</strong>
-                  <div style="font-size:11.5px; color:var(--text-dim);">Vie quotidienne, goûts généraux, centres d'intérêt</div>
+            <div class="nmr-class-item" id="nmrItemClass1">
+              <div class="nmr-class-top">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
+                  <input type="checkbox" name="nmrClass" value="1" checked onchange="updateNmrClassItemState('1')">
+                  <div>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 1 : Standards</strong>
+                    <div style="font-size:11.5px; color:var(--text-dim);">Vie quotidienne, goûts généraux, centres d'intérêt</div>
+                  </div>
+                </label>
+                <div class="nmr-rest-group" style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_1_pct" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setNmrClassMode('1', 'percentage')">📊 %</button>
+                  <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_1_det" title="Afficher le détail et la comparaison question par question" onclick="setNmrClassMode('1', 'detail')">🔍 Détail</button>
                 </div>
-              </label>
-              <div class="nmr-rest-group" style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_1_pct" onclick="setNmrClassMode('1', 'percentage')">📊 %</button>
-                <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_1_det" onclick="setNmrClassMode('1', 'detail')">🔍 Détail</button>
+              </div>
+              <div class="nmr-class-perms">
+                <label class="nmr-perm-pill nmr-perm-ai">
+                  <input type="checkbox" id="nmrReqAi_1" data-nmr-ai="1">
+                  <span>🤖 Autoriser questions IA</span>
+                </label>
+                <label class="nmr-perm-pill nmr-perm-priv">
+                  <input type="checkbox" id="nmrReqPriv_1" data-nmr-priv="1">
+                  <span>🔓 Voir vos réponses privées</span>
+                </label>
               </div>
             </div>
 
             <!-- Classe 2 -->
-            <div class="nmr-class-item" id="nmrItemClass2" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:8px; gap:10px;">
-              <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
-                <input type="checkbox" name="nmrClass" value="2" checked onchange="updateNmrClassItemState('2')">
-                <div>
-                  <strong style="color:var(--text-bright); font-size:13px;">Classe 2 : Personnelles</strong>
-                  <div style="font-size:11.5px; color:var(--text-dim);">Personnalité, valeurs de vie, mode relationnel</div>
+            <div class="nmr-class-item" id="nmrItemClass2">
+              <div class="nmr-class-top">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
+                  <input type="checkbox" name="nmrClass" value="2" checked onchange="updateNmrClassItemState('2')">
+                  <div>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 2 : Personnelles</strong>
+                    <div style="font-size:11.5px; color:var(--text-dim);">Personnalité, valeurs de vie, mode relationnel</div>
+                  </div>
+                </label>
+                <div class="nmr-rest-group" style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_2_pct" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setNmrClassMode('2', 'percentage')">📊 %</button>
+                  <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_2_det" title="Afficher le détail et la comparaison question par question" onclick="setNmrClassMode('2', 'detail')">🔍 Détail</button>
                 </div>
-              </label>
-              <div class="nmr-rest-group" style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_2_pct" onclick="setNmrClassMode('2', 'percentage')">📊 %</button>
-                <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_2_det" onclick="setNmrClassMode('2', 'detail')">🔍 Détail</button>
+              </div>
+              <div class="nmr-class-perms">
+                <label class="nmr-perm-pill nmr-perm-ai">
+                  <input type="checkbox" id="nmrReqAi_2" data-nmr-ai="2">
+                  <span>🤖 Autoriser questions IA</span>
+                </label>
+                <label class="nmr-perm-pill nmr-perm-priv">
+                  <input type="checkbox" id="nmrReqPriv_2" data-nmr-priv="2">
+                  <span>🔓 Voir vos réponses privées</span>
+                </label>
               </div>
             </div>
 
             <!-- Classe 3 -->
-            <div class="nmr-class-item" id="nmrItemClass3" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:8px; gap:10px;">
-              <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
-                <input type="checkbox" name="nmrClass" value="3" onchange="updateNmrClassItemState('3')">
-                <div>
-                  <strong style="color:var(--text-bright); font-size:13px;">Classe 3 : Intimes</strong>
-                  <div style="font-size:11.5px; color:var(--text-dim);">Sensibilité émotionnelle, vulnérabilités et attaches</div>
+            <div class="nmr-class-item" id="nmrItemClass3">
+              <div class="nmr-class-top">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
+                  <input type="checkbox" name="nmrClass" value="3" onchange="updateNmrClassItemState('3')">
+                  <div>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 3 : Intimes</strong>
+                    <div style="font-size:11.5px; color:var(--text-dim);">Sensibilité émotionnelle, vulnérabilités et attaches</div>
+                  </div>
+                </label>
+                <div class="nmr-rest-group" style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_3_pct" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setNmrClassMode('3', 'percentage')">📊 %</button>
+                  <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_3_det" title="Afficher le détail et la comparaison question par question" onclick="setNmrClassMode('3', 'detail')">🔍 Détail</button>
                 </div>
-              </label>
-              <div class="nmr-rest-group" style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_3_pct" onclick="setNmrClassMode('3', 'percentage')">📊 %</button>
-                <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_3_det" onclick="setNmrClassMode('3', 'detail')">🔍 Détail</button>
+              </div>
+              <div class="nmr-class-perms">
+                <label class="nmr-perm-pill nmr-perm-ai">
+                  <input type="checkbox" id="nmrReqAi_3" data-nmr-ai="3">
+                  <span>🤖 Autoriser questions IA</span>
+                </label>
+                <label class="nmr-perm-pill nmr-perm-priv">
+                  <input type="checkbox" id="nmrReqPriv_3" data-nmr-priv="3">
+                  <span>🔓 Voir vos réponses privées</span>
+                </label>
               </div>
             </div>
 
             <!-- Classe 4 -->
-            <div class="nmr-class-item" id="nmrItemClass4" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:8px; gap:10px;">
-              <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
-                <input type="checkbox" name="nmrClass" value="4" onchange="updateNmrClassItemState('4')">
-                <div>
-                  <strong style="color:var(--text-bright); font-size:13px;">Classe 4 : Privées</strong>
-                  <div style="font-size:11.5px; color:var(--text-dim);">Confidences, désirs et attentes partagées</div>
+            <div class="nmr-class-item" id="nmrItemClass4">
+              <div class="nmr-class-top">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
+                  <input type="checkbox" name="nmrClass" value="4" onchange="updateNmrClassItemState('4')">
+                  <div>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 4 : Privées</strong>
+                    <div style="font-size:11.5px; color:var(--text-dim);">Confidences, désirs et attentes partagées</div>
+                  </div>
+                </label>
+                <div class="nmr-rest-group" style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_4_pct" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setNmrClassMode('4', 'percentage')">📊 %</button>
+                  <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_4_det" title="Afficher le détail et la comparaison question par question" onclick="setNmrClassMode('4', 'detail')">🔍 Détail</button>
                 </div>
-              </label>
-              <div class="nmr-rest-group" style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_4_pct" onclick="setNmrClassMode('4', 'percentage')">📊 %</button>
-                <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_4_det" onclick="setNmrClassMode('4', 'detail')">🔍 Détail</button>
+              </div>
+              <div class="nmr-class-perms">
+                <label class="nmr-perm-pill nmr-perm-ai">
+                  <input type="checkbox" id="nmrReqAi_4" data-nmr-ai="4">
+                  <span>🤖 Autoriser questions IA</span>
+                </label>
+                <label class="nmr-perm-pill nmr-perm-priv">
+                  <input type="checkbox" id="nmrReqPriv_4" data-nmr-priv="4">
+                  <span>🔓 Voir vos réponses privées</span>
+                </label>
               </div>
             </div>
 
             <!-- Classe 5 -->
-            <div class="nmr-class-item" id="nmrItemClass5" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:8px; gap:10px;">
-              <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
-                <input type="checkbox" name="nmrClass" value="5" onchange="updateNmrClassItemState('5')">
-                <div>
-                  <strong style="color:var(--text-bright); font-size:13px;">Classe 5 : Hors normes (À caractère sexuel)</strong>
-                  <div style="font-size:11.5px; color:var(--text-dim);">Sexualité, préférences physiques et dynamiques intimes</div>
+            <div class="nmr-class-item" id="nmrItemClass5">
+              <div class="nmr-class-top">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
+                  <input type="checkbox" name="nmrClass" value="5" onchange="updateNmrClassItemState('5')">
+                  <div>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 5 : Hors normes (À caractère sexuel)</strong>
+                    <div style="font-size:11.5px; color:var(--text-dim);">Sexualité, préférences physiques et dynamiques intimes</div>
+                  </div>
+                </label>
+                <div class="nmr-rest-group" style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_5_pct" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setNmrClassMode('5', 'percentage')">📊 %</button>
+                  <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_5_det" title="Afficher le détail et la comparaison question par question" onclick="setNmrClassMode('5', 'detail')">🔍 Détail</button>
                 </div>
-              </label>
-              <div class="nmr-rest-group" style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_5_pct" onclick="setNmrClassMode('5', 'percentage')">📊 %</button>
-                <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_5_det" onclick="setNmrClassMode('5', 'detail')">🔍 Détail</button>
+              </div>
+              <div class="nmr-class-perms">
+                <label class="nmr-perm-pill nmr-perm-ai">
+                  <input type="checkbox" id="nmrReqAi_5" data-nmr-ai="5">
+                  <span>🤖 Autoriser questions IA</span>
+                </label>
+                <label class="nmr-perm-pill nmr-perm-priv">
+                  <input type="checkbox" id="nmrReqPriv_5" data-nmr-priv="5">
+                  <span>🔓 Voir vos réponses privées</span>
+                </label>
               </div>
             </div>
 
             <!-- Classe 9 -->
-            <div class="nmr-class-item" id="nmrItemClass9" style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:8px; gap:10px;">
-              <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
-                <input type="checkbox" name="nmrClass" value="9" onchange="updateNmrClassItemState('9')">
-                <div>
-                  <strong style="color:var(--text-bright); font-size:13px;">Classe 9 : Amorales (Fantasmes / Tabous)</strong>
-                  <div style="font-size:11.5px; color:var(--text-dim);">Explorations spécifiques et limites personnelles</div>
+            <div class="nmr-class-item" id="nmrItemClass9">
+              <div class="nmr-class-top">
+                <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
+                  <input type="checkbox" name="nmrClass" value="9" onchange="updateNmrClassItemState('9')">
+                  <div>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 9 : Amorales (Fantasmes / Tabous)</strong>
+                    <div style="font-size:11.5px; color:var(--text-dim);">Explorations spécifiques et limites personnelles</div>
+                  </div>
+                </label>
+                <div class="nmr-rest-group" style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_9_pct" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setNmrClassMode('9', 'percentage')">📊 %</button>
+                  <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_9_det" title="Afficher le détail et la comparaison question par question" onclick="setNmrClassMode('9', 'detail')">🔍 Détail</button>
                 </div>
-              </label>
-              <div class="nmr-rest-group" style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_9_pct" onclick="setNmrClassMode('9', 'percentage')">📊 %</button>
-                <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_9_det" onclick="setNmrClassMode('9', 'detail')">🔍 Détail</button>
+              </div>
+              <div class="nmr-class-perms">
+                <label class="nmr-perm-pill nmr-perm-ai">
+                  <input type="checkbox" id="nmrReqAi_9" data-nmr-ai="9">
+                  <span>🤖 Autoriser questions IA</span>
+                </label>
+                <label class="nmr-perm-pill nmr-perm-priv">
+                  <input type="checkbox" id="nmrReqPriv_9" data-nmr-priv="9">
+                  <span>🔓 Voir vos réponses privées</span>
+                </label>
               </div>
             </div>
           </div>
-        </div>
-
-        <!-- 2. Autorisation IA pour le membre ciblé -->
-        <div style="padding: 12px 14px; background: rgba(16, 185, 129, 0.07); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 8px;">
-          <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; margin:0; font-size:12.5px; color:var(--text-main);">
-            <input type="checkbox" id="nmrAllowAiQuestions" checked style="margin-top:2px; accent-color:#10b981;">
-            <span>
-              <strong style="color:#6ee7b7; display:block;">🤖 Autoriser ce membre à me poser des questions via IA (« Mes Affinités »)</strong>
-              <span style="font-size:11.5px; color:var(--text-dim);">S'il accepte ce match, il pourra interroger l'assistant IA sur vos réponses dans les classes validées (hors réponses marquées « Privé »).</span>
-            </span>
-          </label>
         </div>
       </div>
 
@@ -3819,22 +4027,12 @@
             </div>
           </div>
 
-          <!-- Points de Fusion & Zones de Vigilance -->
+          <!-- Incompatibilités -->
           <div class="fusion-vigilance-grid">
-            <div class="fusion-card">
-              <div class="fv-header">
-                <span class="fv-icon">🔥</span>
-                <h4>Points de Fusion (Synergies Fortes)</h4>
-              </div>
-              <div id="fusionList" class="fv-list">
-                <!-- Rempli en JS -->
-              </div>
-            </div>
-
             <div class="vigilance-card">
               <div class="fv-header">
-                <span class="fv-icon">⚠️</span>
-                <h4>Zones de Vigilance (Divergences)</h4>
+                <span class="fv-icon">🚫</span>
+                <h4>Incompatibilité(s)</h4>
               </div>
               <div id="vigilanceList" class="fv-list">
                 <!-- Rempli en JS -->
@@ -4418,6 +4616,19 @@
           </button>
         </div>
 
+        <div class="ai-detail-filters-bar">
+          <select id="selectAiDetailType" class="custom-select" onchange="renderAiDetailTables()">
+            <option value="ALL">Tous les types (G &amp; M)</option>
+            <option value="G">Goûts (G)</option>
+            <option value="MULTI">Multi-axes (V, A, D, P)</option>
+          </select>
+          <select id="selectAiDetailThema" class="custom-select" onchange="renderAiDetailTables()">
+            <option value="ALL">Toutes les thématiques</option>
+          </select>
+          <input type="text" id="inputAiDetailSearch" class="ai-qa-input" style="padding: 7px 11px; min-width: 180px;" placeholder="Rechercher une question..." oninput="renderAiDetailTables()">
+          <span id="aiDetailFilterCount" style="font-size: 11.5px; color: var(--text-dim); white-space: nowrap;"></span>
+        </div>
+
         <div id="paneAiDetailAnswered"></div>
         <div id="paneAiDetailUnanswered" style="display: none;"></div>
       </div>
@@ -4428,6 +4639,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=37"></script>
+  <script src="app.js?v=56"></script>
 </body>
 </html>
