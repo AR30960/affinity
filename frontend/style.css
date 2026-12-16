@@ -9932,6 +9932,26 @@ select.ckp-input option {
   cursor: pointer;
 }
 
+.ai-answer-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-answer-line {
+  line-height: 1.4;
+}
+
+.ai-answer-line-lbl {
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.ai-answer-line-val {
+  color: var(--text-bright);
+  font-weight: 600;
+}
+
 .ai-qa-input-row {
   display: flex;
   gap: 10px;

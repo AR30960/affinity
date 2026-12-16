@@ -3507,16 +3507,16 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
     }
 
 
-def _format_answer_summary_fr(q_type: str, ans_dict: dict) -> str:
+def _format_answer_lines_fr(q_type: str, ans_dict: dict) -> list:
     if not ans_dict:
-        return "Non renseigné"
+        return ["Non renseigné"]
     if q_type == "G":
         val = ans_dict.get("G")
         if val in _AI_G_LABELS:
-            return f"{val} - {_AI_G_LABELS[val]}"
-        return str(val) if val is not None else "Non renseigné"
+            return [f"{val} - {_AI_G_LABELS[val]}"]
+        return [str(val)] if val is not None else ["Non renseigné"]
 
-    parts = []
+    lines = []
     axis_names = {
         "V": ("Vécu (passé)", _AI_VA_LABELS),
         "A": ("Actuel (présent)", _AI_VA_LABELS),
@@ -3529,8 +3529,12 @@ def _format_answer_summary_fr(q_type: str, ans_dict: dict) -> str:
             lbl_title, scale_map = axis_names[ax]
             lbl_val = scale_map.get(v)
             val_fmt = f"{v} - {lbl_val}" if lbl_val else str(v)
-            parts.append(f"{lbl_title} : {val_fmt}")
-    return " ; ".join(parts) if parts else "Non renseigné"
+            lines.append(f"{lbl_title} : {val_fmt}")
+    return lines if lines else ["Non renseigné"]
+
+
+def _format_answer_summary_fr(q_type: str, ans_dict: dict) -> str:
+    return " ; ".join(_format_answer_lines_fr(q_type, ans_dict))
 
 
 def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=None):
@@ -3545,7 +3549,8 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
     card = dict(card_row) if card_row else {}
     age = _ai_calc_age(card.get("date_naissance"))
     ville = card.get("habite_commune") or card.get("ville") or ""
-    sexe_lbl = "Femme" if card.get("sexe") == 2 else ("Homme" if card.get("sexe") == 1 else "Non précisé")
+    target_sexe_num = int(card.get("sexe") or 0) if card.get("sexe") in (1, 2) else 0
+    sexe_lbl = "Femme" if target_sexe_num == 2 else ("Homme" if target_sexe_num == 1 else "Non précisé")
 
     # Réponses '+ sur moi' (Classe 8)
     c.execute("""
@@ -3578,17 +3583,19 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                 "reponse": val_txt
             })
 
-    # Réponses aux questionnaires (regroupées par question) - exclut id=0 ('Pas de questions liées')
-    c.execute("""
+    # Réponses aux questionnaires (regroupées par question) - exclut id=0 et questions d'un autre sexe (cible)
+    cible_filter_sql = " AND (q.cible = 0 OR q.cible IS NULL OR q.cible = ?)" if target_sexe_num in (1, 2) else ""
+    ans_params = (target_id, target_sexe_num) if target_sexe_num in (1, 2) else (target_id,)
+    c.execute(f"""
         SELECT a.question_id, a.axis, a.value, COALESCE(a.is_private, 0) as is_private,
-               q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
+               q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie, q.cible,
                pq.texte as parent_texte
         FROM answers a
         JOIN questions q ON a.question_id = q.id
         LEFT JOIN questions pq ON q.n_quest_lie > 0 AND q.n_quest_lie = pq.id
-        WHERE a.profile_id = ? AND q.id > 0 AND q.classe != 8
+        WHERE a.profile_id = ? AND q.id > 0 AND q.classe != 8{cible_filter_sql}
         ORDER BY q.classe, q.thematique, q.sujet, q.id
-    """, (target_id,))
+    """, ans_params)
     grouped_answers = {}
     for r in c.fetchall():
         qid = r["question_id"]
@@ -3597,6 +3604,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             grouped_answers[qid] = {
                 "id": qid,
                 "classe": int(r["classe"] or 1),
+                "cible": int(r["cible"] or 0),
                 "thematique": r["thematique"] or "Général",
                 "sujet": r["sujet"] or "Général",
                 "type": r["type"] or "MULTI",
@@ -3627,31 +3635,35 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             viewer_grouped.setdefault(r["question_id"], {})[r["axis"]] = r["value"]
             viewer_q_types[r["question_id"]] = r["type"] or "MULTI"
 
-    # Catalogue complet du périmètre autorisé pour détecter les questions en rapport NON répondues par target_id
+    # Catalogue complet du périmètre autorisé pour détecter les questions en rapport NON répondues par target_id (filtré selon Homme/Femme)
     allowed_classes_list = sorted(class_modes.keys())
     unanswered_items = []
     if allowed_classes_list:
         placeholders = ",".join("?" for _ in allowed_classes_list)
+        unans_params = list(allowed_classes_list) + ([target_sexe_num] if target_sexe_num in (1, 2) else [])
         c.execute(f"""
-            SELECT q.id, q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
+            SELECT q.id, q.classe, q.cible, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
                    pq.texte as parent_texte
             FROM questions q
             LEFT JOIN questions pq ON q.n_quest_lie > 0 AND q.n_quest_lie = pq.id
             WHERE q.id > 0 AND q.classe != 8
               AND COALESCE(q.status, 'validated') = 'validated'
-              AND q.classe IN ({placeholders})
+              AND q.classe IN ({placeholders}){cible_filter_sql}
             ORDER BY q.classe, q.thematique, q.sujet, q.id
-        """, allowed_classes_list)
+        """, unans_params)
         for r in c.fetchall():
             qid = r["id"]
             if qid not in grouped_answers:
                 full_text = f"{r['parent_texte']} — {r['texte']}" if r["parent_texte"] else r["texte"]
+                v_ans_lines = None
                 v_ans_text = None
                 if qid in viewer_grouped:
-                    v_ans_text = _format_answer_summary_fr(r["type"] or "MULTI", viewer_grouped[qid])
+                    v_ans_lines = _format_answer_lines_fr(r["type"] or "MULTI", viewer_grouped[qid])
+                    v_ans_text = " ; ".join(v_ans_lines)
                 unanswered_items.append({
                     "id": qid,
                     "classe": int(r["classe"] or 1),
+                    "cible": int(r["cible"] or 0),
                     "thematique": r["thematique"] or "Général",
                     "sujet": r["sujet"] or "Général",
                     "type": r["type"] or "MULTI",
@@ -3659,7 +3671,8 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                     "short_texte": r["texte"],
                     "parent_texte": r["parent_texte"] or "",
                     "n_quest_lie": int(r["n_quest_lie"] or 0),
-                    "viewer_reponse_lisible": v_ans_text
+                    "viewer_reponse_lisible": v_ans_text,
+                    "viewer_reponse_lines": v_ans_lines
                 })
 
     # Calcul de compatibilité si un comparateur (abonné ou partenaire simulé) est fourni
@@ -3694,14 +3707,18 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
         mode = class_modes[cl]
         if mode == "detail":
             if qitem["is_private"]:
+                qitem["reponse_lines"] = ["Privé"]
                 qitem["reponse_lisible"] = "Privé"
             else:
-                qitem["reponse_lisible"] = _format_answer_summary_fr(qitem["type"], qitem["axes"])
+                qitem["reponse_lines"] = _format_answer_lines_fr(qitem["type"], qitem["axes"])
+                qitem["reponse_lisible"] = " ; ".join(qitem["reponse_lines"])
             if qid in detailed_viewer_axes:
                 qitem["viewer_axes"] = detailed_viewer_axes[qid]
-                qitem["viewer_reponse_lisible"] = _format_answer_summary_fr(qitem["type"], detailed_viewer_axes[qid])
+                qitem["viewer_reponse_lines"] = _format_answer_lines_fr(qitem["type"], detailed_viewer_axes[qid])
+                qitem["viewer_reponse_lisible"] = " ; ".join(qitem["viewer_reponse_lines"])
             else:
                 qitem["viewer_axes"] = None
+                qitem["viewer_reponse_lines"] = None
                 qitem["viewer_reponse_lisible"] = None
             qitem["compat_score"] = question_scores_map.get(qid)
             detailed_items.append(qitem)
@@ -4131,11 +4148,11 @@ def _answer_ai_locally(question: str, ctx: dict):
             )
         elif total_u <= 3:
             paragraphs_list.append(
-                f"Par ailleurs, {pseudo} n'a pas encore répondu à {total_u} questions en rapport avec votre demande ({sample_str}), affichées ci-dessous."
+                f"Par ailleurs, {pseudo} n'a pas encore répondu à {total_u} questions en rapport avec votre demande ({sample_str}), consultables via le bouton Détail."
             )
         else:
             paragraphs_list.append(
-                f"Par ailleurs, {total_u} questions du questionnaire en rapport avec votre demande n'ont pas encore reçu de réponse de la part de {pseudo} (notamment {sample_str}), listées en détail ci-dessous."
+                f"Par ailleurs, {total_u} questions du questionnaire en rapport avec votre demande n'ont pas encore reçu de réponse de la part de {pseudo} (notamment {sample_str}), consultables via le bouton Détail."
             )
 
     def _format_answered_block(q_hits, intro_sentence):
@@ -4184,12 +4201,15 @@ def _answer_ai_locally(question: str, ctx: dict):
             d_answered.append({
                 "id": q["id"],
                 "classe": q["classe"],
+                "cible": q.get("cible", 0),
                 "thematique": q["thematique"],
                 "sujet": q["sujet"],
                 "texte": q["texte"],
                 "member_answer": "Privé" if is_priv else q["reponse_lisible"],
+                "member_answer_lines": ["Privé"] if is_priv else (q.get("reponse_lines") or [q["reponse_lisible"]]),
                 "member_is_private": is_priv,
                 "viewer_answer": q.get("viewer_reponse_lisible") or "Non répondu",
+                "viewer_answer_lines": q.get("viewer_reponse_lines") or ["Non répondu"],
                 "compat_score": q.get("compat_score")
             })
         d_unans = []
@@ -4201,10 +4221,12 @@ def _answer_ai_locally(question: str, ctx: dict):
             d_unans.append({
                 "id": uq["id"],
                 "classe": uq["classe"],
+                "cible": uq.get("cible", 0),
                 "thematique": uq["thematique"],
                 "sujet": uq["sujet"],
                 "texte": uq["texte"],
-                "viewer_answer": uq.get("viewer_reponse_lisible") or "Non répondu"
+                "viewer_answer": uq.get("viewer_reponse_lisible") or "Non répondu",
+                "viewer_answer_lines": uq.get("viewer_reponse_lines") or ["Non répondu"]
             })
         return d_answered, d_unans
 

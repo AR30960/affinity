@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
   <div class="app-container">
@@ -4399,8 +4399,8 @@
         <div style="display:flex; align-items:center; gap:10px;">
           <span style="font-size:24px;">🔍</span>
           <div>
-            <h3 style="margin:0; font-size:17px; color:var(--text-bright);" id="aiDetailModalTitle">Détail des questions analysées</h3>
-            <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-dim);" id="aiDetailModalSubtitle">Visualisation comparative des réponses et des questions non répondues</p>
+            <h3 style="margin:0; font-size:17px; color:var(--text-bright);" id="aiDetailModalTitle">Comparaison des réponses</h3>
+            <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-dim); display:none;" id="aiDetailModalSubtitle"></p>
           </div>
         </div>
         <button type="button" class="btn-close-modal" onclick="closeAiDetailModal()">✕</button>
@@ -4428,6 +4428,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=35"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>
