@@ -646,7 +646,7 @@ def get_full_profile_data(c, profile_id):
 
     p_sexe = p.get("sexe") or 0
     tot_p = 12 if p_sexe == 1 else (13 if p_sexe == 2 else 14)
-    tot_t = 13 if p_sexe in (1, 2) else 14
+    tot_t = 13 if p_sexe == 1 else (12 if p_sexe == 2 else 14)
     has_card = bool(p_sexe in (1, 2) and p.get("date_naissance") and (p.get("habite_commune") or p.get("ville")) and p.get("bio"))
     self_cnt = p["identity_self_answers_count"]
     partner_cnt = p["identity_partner_answers_count"]
@@ -4627,7 +4627,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
                     p_sexe = p.get("sexe") or 0
                     tot_p = 12 if p_sexe == 1 else (13 if p_sexe == 2 else 14)
-                    tot_t = 13 if p_sexe in (1, 2) else 14
+                    tot_t = 13 if p_sexe == 1 else (12 if p_sexe == 2 else 14)
                     has_card = bool(p_sexe in (1, 2) and p.get("date_naissance") and (p.get("habite_commune") or p.get("ville")) and p.get("bio"))
                     self_cnt = p["identity_self_answers_count"]
                     partner_cnt = p["identity_partner_answers_count"]
