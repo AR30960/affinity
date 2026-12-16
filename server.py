@@ -3641,6 +3641,11 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
         except Exception:
             affinity_summary = None
 
+    # Pour pouvoir narrer aussi la réponse brute du comparateur en phrases naturelles
+    detailed_viewer_axes = {}
+    if viewer_id and int(viewer_id) != int(target_id):
+        detailed_viewer_axes = viewer_grouped
+
     detailed_items = []
     percentage_classes = set()
     percentage_topics = {}
@@ -3654,9 +3659,11 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
         mode = class_modes[cl]
         if mode == "detail":
             qitem["reponse_lisible"] = _format_answer_summary_fr(qitem["type"], qitem["axes"])
-            if qid in viewer_grouped:
-                qitem["viewer_reponse_lisible"] = _format_answer_summary_fr(qitem["type"], viewer_grouped[qid])
+            if qid in detailed_viewer_axes:
+                qitem["viewer_axes"] = detailed_viewer_axes[qid]
+                qitem["viewer_reponse_lisible"] = _format_answer_summary_fr(qitem["type"], detailed_viewer_axes[qid])
             else:
+                qitem["viewer_axes"] = None
                 qitem["viewer_reponse_lisible"] = None
             qitem["compat_score"] = question_scores_map.get(qid)
             detailed_items.append(qitem)
@@ -3735,11 +3742,11 @@ def _answer_ai_via_external_llm(question: str, ctx: dict):
 
     system_prompt = (
         "Tu es l'assistant IA bienveillant et rigoureux de la plateforme Affinity. "
-        "Réponds exclusivement en français à la question de l'utilisateur au sujet du membre analysé, "
-        "en t'appuyant UNIQUEMENT sur les données fournies ci-dessous. "
-        "Cite explicitement les questions de référence et leurs réponses quand elles existent. "
+        "Réponds exclusivement en français avec des phrases naturelles, fluides et chaleureuses, sans listes techniques ni codes chiffrés bruts. "
+        "Appuie-toi UNIQUEMENT sur les données fournies ci-dessous. "
+        "Analyse l'affinité et la compatibilité quand des éléments comparatifs existent, et signale naturellement les questions liées non encore répondues. "
         "N'invente jamais d'information absente. Si le sujet relève d'une classe autorisée uniquement en pourcentage "
-        "ou non partagée, indique clairement la limite de confidentialité sans inventer ni extrapoler."
+        "ou non partagée, explique la limite de confidentialité avec tact."
     )
     user_prompt = "DONNÉES AUTORISÉES :\n" + "\n".join(lines) + f"\n\nQUESTION POSÉE :\n{question}"
 
@@ -3820,14 +3827,133 @@ def _answer_ai_via_external_llm(question: str, ctx: dict):
 
 def _ai_format_compat_comment(score) -> str:
     if score is None:
-        return "Non comparable (l'autre membre n'a pas encore répondu à cette question)"
+        return "sans élément de comparaison directe pour l'instant"
     if score >= 85:
-        return f"Affinité {score}% (Point de fusion / très forte harmonie)"
+        return f"une très forte affinité ({score} %)"
     if score >= 65:
-        return f"Affinité {score}% (Bonne compatibilité)"
+        return f"une bonne compatibilité ({score} %)"
     if score >= 45:
-        return f"Affinité {score}% (Compatibilité modérée)"
-    return f"Affinité {score}% (Zone de vigilance / divergence notable)"
+        return f"une compatibilité modérée ({score} %)"
+    return f"une divergence notable ({score} %, point de vigilance)"
+
+
+def _ai_gender_forms(sexe_val) -> dict:
+    is_f = (sexe_val in (2, "2", "Femme", "F"))
+    is_m = (sexe_val in (1, "1", "Homme", "M"))
+    if is_f:
+        return {"pronom": "elle", "pret": "prête", "le_la": "la", "lui_elle": "elle", "base": "basée"}
+    if is_m:
+        return {"pronom": "il", "pret": "prêt", "le_la": "le", "lui_elle": "lui", "base": "basé"}
+    return {"pronom": "il/elle", "pret": "prêt(e)", "le_la": "le/la", "lui_elle": "lui/elle", "base": "basé(e)"}
+
+
+def _narrate_question_stance(pseudo: str, q_type: str, axes: dict, subject_label: str, is_second_person_intro: bool = False, sexe_val=None) -> str:
+    """Transforme les réponses brutes (G ou V/A/D/P) d'un membre en phrase naturelle en français."""
+    subj = subject_label.strip()
+    g = _ai_gender_forms(sexe_val)
+    prefix = f"De son côté, **{pseudo}**" if is_second_person_intro else f"Concernant « {subj} », **{pseudo}**"
+
+    if q_type == "G":
+        g_val = axes.get("G")
+        taste_map = {
+            4: f"adore cela.",
+            1: f"apprécie bien cela.",
+            3: f"n'a pas d'avis tranché sur ce point.",
+            2: f"n'aime pas cela.",
+            5: f"déteste cela.",
+            6: f"a indiqué y être allergique.",
+            7: f"ne connaît pas encore cela."
+        }
+        if is_second_person_intro:
+            return f"{prefix} " + taste_map.get(g_val, "a renseigné son avis.")
+        return f"**{pseudo}** " + {
+            4: f"adore « {subj} ».",
+            1: f"apprécie bien « {subj} ».",
+            3: f"n'a pas d'avis tranché sur « {subj} ».",
+            2: f"n'aime pas « {subj} ».",
+            5: f"déteste « {subj} ».",
+            6: f"a indiqué être allergique à « {subj} ».",
+            7: f"ne connaît pas encore « {subj} »."
+        }.get(g_val, f"a renseigné son avis sur « {subj} ».")
+
+    v, a, d, p_val = axes.get("V"), axes.get("A"), axes.get("D"), axes.get("P")
+    freq_clauses = []
+    a_phrase = {
+        1: "s'y adonne peu actuellement",
+        2: "s'y adonne régulièrement",
+        3: "s'y adonne souvent",
+        4: "s'y adonne très souvent",
+        5: "y consacre énormément de place au quotidien",
+        9: "ne pratique jamais cela"
+    }
+    v_phrase = {
+        1: "peu par le passé",
+        2: "régulièrement par le passé",
+        3: "souvent par le passé",
+        4: "très souvent par le passé",
+        5: "beaucoup par le passé",
+        9: "jamais auparavant"
+    }
+    if a in a_phrase:
+        txt = a_phrase[a]
+        if v in v_phrase:
+            if v == a:
+                txt += ", tout comme par le passé"
+            elif v in (1, 2, 3, 4, 5, 9):
+                txt += f" (contre {v_phrase[v]})"
+        freq_clauses.append(txt)
+    elif v in v_phrase:
+        freq_clauses.append(f"a vécu cela {v_phrase[v]}")
+
+    dp_clauses = []
+    d_phrase = {
+        1: f"cela a plutôt tendance à {g['le_la']} gêner",
+        2: f"{g['pronom']} est {g['pret']} à le faire pour faire plaisir à son partenaire",
+        3: f"cela ne {g['le_la']} gêne pas",
+        4: f"{g['pronom']} en a vraiment envie",
+        5: f"c'est un élément indispensable pour {g['lui_elle']}",
+        9: "cela ne lui convient pas du tout"
+    }
+    p_phrase = {
+        1: "n'aime pas trop que son partenaire s'y adonne",
+        2: "l'accepte volontiers pour faire plaisir à l'autre",
+        3: "laisse toute liberté à son partenaire sur ce point",
+        4: "souhaite vraiment partager cela avec son partenaire",
+        5: "attend absolument ce partage dans son couple",
+        9: "ne souhaite pas retrouver cela chez son partenaire"
+    }
+    if d in d_phrase:
+        dp_clauses.append(d_phrase[d])
+    if p_val in p_phrase:
+        dp_clauses.append(p_phrase[p_val])
+
+    sentence = prefix + " " + (freq_clauses[0] if freq_clauses else "a répondu sur ce point") + "."
+    if dp_clauses:
+        if len(dp_clauses) == 2:
+            sentence += f" Sur le plan relationnel, {dp_clauses[0]} et {dp_clauses[1]}."
+        else:
+            sentence += f" Sur le plan relationnel, {dp_clauses[0]}."
+    return sentence
+
+
+def _narrate_affinity_pair(pseudo: str, comparator_pseudo: str, q_item: dict, comparator_axes: dict, target_sexe=None, comparator_sexe=None) -> str:
+    """Produit une phrase fluide décrivant la position des deux membres et leur compatibilité."""
+    target_sent = _narrate_question_stance(pseudo, q_item["type"], q_item["axes"], q_item["texte"], is_second_person_intro=False, sexe_val=target_sexe)
+    score = q_item.get("compat_score")
+    if comparator_axes:
+        comp_sent = _narrate_question_stance(comparator_pseudo, q_item["type"], comparator_axes, q_item["texte"], is_second_person_intro=True, sexe_val=comparator_sexe)
+        if score is not None:
+            if score >= 85:
+                verdict = f"Vous êtes en pleine harmonie sur ce point, avec **{score} % d'affinité**."
+            elif score >= 65:
+                verdict = f"Cela dessine une belle compatibilité de **{score} %** entre vous."
+            elif score >= 45:
+                verdict = f"Cela aboutit à une compatibilité modérée de **{score} %** : vos rythmes diffèrent un peu, mais des compromis restent possibles."
+            else:
+                verdict = f"C'est plutôt une zone de vigilance (**{score} % d'affinité**), car vos attentes et habitudes divergent sensiblement ici."
+            return f"{target_sent} {comp_sent} {verdict}"
+        return f"{target_sent} {comp_sent}"
+    return target_sent
 
 
 def _build_ai_suggestions(ctx: dict):
@@ -3898,6 +4024,9 @@ def _answer_ai_locally(question: str, ctx: dict):
     id_self = ctx["identity_self"]
     aff = ctx.get("affinity_summary")
     comparator_pseudo = (aff.get("profile1", {}).get("pseudo") if aff else None) or "Votre profil"
+    comparator_sexe = (aff.get("profile1", {}).get("identite", {}).get("sexe") if aff else None)
+    target_sexe = p.get("sexe")
+    tg = _ai_gender_forms(target_sexe)
     refs = []
     unanswered_refs = []
 
@@ -3946,108 +4075,124 @@ def _answer_ai_locally(question: str, ctx: dict):
             "is_child": bool(uq.get("n_quest_lie"))
         })
 
-    def _append_unanswered_notice(lines_list):
+    def _append_unanswered_notice(paragraphs_list):
         if not unans_to_report:
             return
         total_u = len(unans_to_report)
-        lines_list.append("")
-        lines_list.append(
-            f"⚠️ **{total_u} question(s) en rapport avec votre demande n'ont pas encore été répondues par {pseudo}** "
-            f"(principaux éléments listés ci-dessous)."
-        )
-
-    def _format_answered_block(q_hits, heading_text):
-        block = [heading_text]
-        related_themes = set()
-        for _, q in q_hits[:5]:
-            related_themes.add(q["thematique"])
-            compat_txt = ""
-            if q.get("compat_score") is not None:
-                compat_txt = f" | **{comparator_pseudo}** : {q.get('viewer_reponse_lisible')} → *{_ai_format_compat_comment(q['compat_score'])}*"
-            elif aff:
-                compat_txt = f" | *({comparator_pseudo} n'a pas encore répondu à cette question)*"
-
-            block.append(
-                f"• **{q['texte']}** *(Classe {q['classe']} • {q['thematique']} / {q['sujet']})* :\n"
-                f"  - **{pseudo}** : {q['reponse_lisible']}{compat_txt}"
+        sample_names = [f"« {uq['texte']} »" for _, uq in unans_to_report[:3]]
+        sample_str = ", ".join(sample_names)
+        if total_u == 1:
+            paragraphs_list.append(
+                f"Par ailleurs, {pseudo} n'a pas encore répondu à la question {sample_str}, qui concerne directement ce sujet."
             )
+        elif total_u <= 3:
+            paragraphs_list.append(
+                f"Par ailleurs, {pseudo} n'a pas encore répondu à {total_u} questions en rapport avec votre demande ({sample_str}), affichées ci-dessous."
+            )
+        else:
+            paragraphs_list.append(
+                f"Par ailleurs, {total_u} questions du questionnaire en rapport avec votre demande n'ont pas encore reçu de réponse de la part de {pseudo} (notamment {sample_str}), listées en détail ci-dessous."
+            )
+
+    def _format_answered_block(q_hits, intro_sentence):
+        paragraphs = [intro_sentence]
+        related_themes = set()
+        any_compared = False
+        any_missing_viewer = False
+        for _, q in q_hits[:4]:
+            related_themes.add(q["thematique"])
+            if q.get("viewer_axes"):
+                any_compared = True
+            elif aff:
+                any_missing_viewer = True
+            paragraphs.append(_narrate_affinity_pair(pseudo, comparator_pseudo, q, q.get("viewer_axes"), target_sexe=target_sexe, comparator_sexe=comparator_sexe))
             refs.append({
                 "type": "question",
                 "label": f"Classe {q['classe']} • {q['thematique']}",
                 "texte": q["texte"],
-                "reponse": q["reponse_lisible"] + (f" ({q['compat_score']}% d'affinité)" if q.get("compat_score") is not None else "")
+                "reponse": q["reponse_lisible"] + (f" ({q['compat_score']} % d'affinité)" if q.get("compat_score") is not None else "")
             })
 
         if aff:
-            theme_scores = []
+            theme_parts = []
             for th in sorted(related_themes):
                 sc = (aff.get("thematiques") or {}).get(th)
                 if sc is not None:
-                    theme_scores.append(f"**{th}** : {sc}%")
-            block.append("")
-            block.append("💞 **Éléments d'affinité & compatibilité associés** :")
-            if theme_scores:
-                block.append("• Compatibilité sur la thématique concernée : " + ", ".join(theme_scores) + ".")
-            block.append(f"• Affinité globale calculée sur votre périmètre commun : **{aff.get('score_global', 0)}%** ({aff.get('questions_evaluees', 0)} question(s) commune(s)).")
-        return block
+                    theme_parts.append(f"la thématique « {th} » ({sc} %)")
+            compat_sentence = ""
+            if any_missing_viewer and not any_compared:
+                compat_sentence += f"{comparator_pseudo} n'a pas encore répondu aux mêmes questions précises pour établir une comparaison directe sur ces points. "
+            if theme_parts:
+                compat_sentence += f"Sur l'ensemble de {', '.join(theme_parts)}, votre compatibilité globale atteint **{aff.get('score_global', 0)} %** sur vos {aff.get('questions_evaluees', 0)} questions communes."
+            else:
+                compat_sentence += f"Sur l'ensemble de votre périmètre commun ({aff.get('questions_evaluees', 0)} questions), votre score d'affinité s'établit à **{aff.get('score_global', 0)} %**."
+            paragraphs.append(compat_sentence.strip())
+        return paragraphs
 
     # 2. Cas compatibilité globale / points communs / vigilance
     if is_compat_q and aff and not direct_q:
-        parts = [f"Sur la base de votre périmètre de match avec **{pseudo}**, votre score d'affinité global est de **{aff.get('score_global', 0)}%** ({aff.get('questions_evaluees', 0)} question(s) commune(s) évaluée(s))."]
+        paragraphs = [
+            f"Sur l'ensemble du périmètre partagé avec **{pseudo}** ({aff.get('questions_evaluees', 0)} question(s) commune(s)), votre score d'affinité global s'élève à **{aff.get('score_global', 0)} %**."
+        ]
         if aff.get("thematiques"):
-            top_th = sorted(aff["thematiques"].items(), key=lambda kv: -kv[1])[:4]
-            parts.append("• **Thématiques principales** : " + ", ".join(f"{th} ({sc}%)" for th, sc in top_th) + ".")
+            top_th = sorted(aff["thematiques"].items(), key=lambda kv: -kv[1])[:3]
+            th_txt = ", ".join(f"{th} ({sc} %)" for th, sc in top_th)
+            paragraphs.append(f"Vos meilleures affinités se concentrent autour de {th_txt}.")
         if aff.get("points_de_fusion"):
             pf = aff["points_de_fusion"][:3]
-            parts.append("• **Points de fusion** : " + " ; ".join(f"{x['texte']} ({x['score']}%)" for x in pf) + ".")
+            pf_txt = ", ".join(f"« {x['texte']} » ({x['score']} %)" for x in pf)
+            paragraphs.append(f"Vos principaux points de fusion concernent {pf_txt}.")
             for x in pf:
                 refs.append({"type": "fusion", "label": f"{x['thematique']} • {x['sujet']}", "texte": x["texte"], "reponse": f"Affinité {x['score']}%"})
         if aff.get("zones_de_vigilance"):
             zv = aff["zones_de_vigilance"][:3]
-            parts.append("• **Zones de vigilance** : " + " ; ".join(f"{x['texte']} ({x['score']}%)" for x in zv) + ".")
+            zv_txt = ", ".join(f"« {x['texte']} » ({x['score']} %)" for x in zv)
+            paragraphs.append(f"À l'inverse, quelques points demandent plus d'attention ou d'ajustement, notamment {zv_txt}.")
             for x in zv:
                 refs.append({"type": "vigilance", "label": f"{x['thematique']} • {x['sujet']}", "texte": x["texte"], "reponse": f"Affinité {x['score']}%"})
         id_compat = aff.get("identity_compatibility") or {}
         if id_compat.get("compatibility_score") is not None:
-            parts.append(f"• **Compatibilité identité (+ sur moi / + sur l'autre)** : {id_compat.get('compatibility_score')}%.")
-        return "\n".join(parts), refs, unanswered_refs
+            paragraphs.append(f"Concernant vos profils et critères personnels (+ sur moi / + sur l'autre), votre compatibilité est évaluée à **{id_compat.get('compatibility_score')} %**.")
+        return "\n\n".join(paragraphs), refs, unanswered_refs
 
     # 3. Cas portrait / résumé global
     if is_summary_q and not direct_q:
-        lines = []
-        intro = f"**{pseudo}** ({p['sexe']}"
+        paragraphs = []
+        intro = f"**{pseudo}**"
+        details_id = [p["sexe"]]
         if p.get("age"):
-            intro += f", {p['age']} ans"
+            details_id.append(f"{p['age']} ans")
         if p.get("ville"):
-            intro += f", {p['ville']}"
-        intro += ")"
+            details_id.append(f"{tg['base']} à {p['ville']}")
+        intro += " (" + ", ".join(details_id) + ")"
         if p.get("statut"):
-            intro += f" — Statut : {p['statut']}"
-        lines.append(intro + ".")
+            intro += f" est actuellement {p['statut'].lower()}"
+        intro += "."
         if p.get("bio"):
-            lines.append(f"• **Présentation** : « {p['bio']} »")
+            intro += f" Dans sa présentation, {tg['pronom']} se résume ainsi : « {p['bio']} »."
+        paragraphs.append(intro)
+
+        traits = []
         if p.get("aime_chez_moi"):
-            lines.append(f"• **Points forts revendiqués** : {p['aime_chez_moi']}")
+            traits.append(f"ce qu'{tg['pronom']} apprécie chez soi ({p['aime_chez_moi']})")
         if p.get("aime_pas_chez_moi"):
-            lines.append(f"• **Axes d'amélioration** : {p['aime_pas_chez_moi']}")
+            traits.append(f"ce qu'{tg['pronom']} aimerait améliorer ({p['aime_pas_chez_moi']})")
+        if traits:
+            paragraphs.append(f"Sur le plan personnel, {pseudo} met en avant " + " et évoque ".join(traits) + ".")
+
         if id_self:
-            sample_id = ", ".join(f"{x['question']} ({x['reponse']})" for x in id_self[:5])
-            lines.append(f"• **Repères (+ sur moi)** : {sample_id}.")
             for x in id_self[:3]:
                 refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": x["question"], "reponse": x["reponse"]})
+
         if detailed:
             favs = [q for q in detailed if (q["type"] == "G" and q["axes"].get("G") in (4, 1)) or q["axes"].get("A") in (4, 5) or q["axes"].get("D") in (4, 5)]
-            chosen = favs[:4] if favs else detailed[:4]
-            lines.append("• **Réponses marquantes au questionnaire** :")
+            chosen = favs[:3] if favs else detailed[:3]
             for q in chosen:
-                c_txt = f" ({q['compat_score']}% d'affinité)" if q.get("compat_score") is not None else ""
-                lines.append(f"  - {q['texte']} → {q['reponse_lisible']}{c_txt}")
+                paragraphs.append(_narrate_question_stance(pseudo, q["type"], q["axes"], q["texte"], sexe_val=target_sexe))
                 refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
         elif ctx["percentage_classes"]:
-            lines.append("• Les questions de questionnaire autorisées pour ce match sont configurées en **mode pourcentage uniquement** (le détail question par question reste confidentiel).")
-        if unanswered:
-            lines.append(f"• **Couverture du questionnaire** : {len(detailed)} question(s) détaillée(s) renseignée(s), {len(unanswered)} question(s) du périmètre restant(es) à compléter.")
-        return "\n".join(lines), refs, unanswered_refs
+            paragraphs.append("Ses réponses au questionnaire sont uniquement accessibles en synthèse par pourcentage sur ce match, sans accès au détail individuel.")
+        return "\n\n".join(paragraphs), refs, unanswered_refs
 
     # 4. Cas préférences / goûts extrêmes (qu'est-ce qu'il adore / déteste) sans mot-clé ciblé
     if is_taste_extreme_q and not direct_q:
@@ -4063,46 +4208,50 @@ def _answer_ai_locally(question: str, ctx: dict):
             elif want_positive and (g_val in (1, 4) or a_val in (4, 5) or d_val in (4, 5)):
                 matches.append(q)
         if matches:
-            lines = _format_answered_block([(5.0, m) for m in matches], f"Voici ce qui ressort des goûts et préférences marquantes de **{pseudo}** :")
-            _append_unanswered_notice(lines)
-            return "\n".join(lines), refs, unanswered_refs
+            paragraphs = _format_answered_block([(5.0, m) for m in matches], f"Voici ce qui se dégage des préférences et attentes exprimées par **{pseudo}** :")
+            _append_unanswered_notice(paragraphs)
+            return "\n\n".join(paragraphs), refs, unanswered_refs
 
     # 5. Question sur l'identité / fiche (+ sur moi)
     if is_identity_q or (scored_id_direct and not direct_q):
-        lines = [f"D'après les informations de fiche et **+ sur moi** de **{pseudo}** :"]
+        id_parts = []
         if is_identity_q:
             if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["age", "ans", "naissance"]) and p.get("age") is not None:
-                lines.append(f"• **Âge** : {p['age']} ans")
+                id_parts.append(f"**{pseudo}** a **{p['age']} ans**")
             if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["ville", "habite", "habiter", "commune"]) and p.get("ville"):
-                lines.append(f"• **Localisation** : {p['ville']}")
+                id_parts.append(f"{tg['pronom']} réside à **{p['ville']}**")
             if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["statut", "celibataire"]) and p.get("statut"):
-                lines.append(f"• **Statut** : {p['statut']}")
+                id_parts.append(f"son statut est « {p['statut']} »")
             if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["qualite", "qualites"]) and p.get("aime_chez_moi"):
-                lines.append(f"• **Ce qu'il/elle aime chez soi** : {p['aime_chez_moi']}")
+                id_parts.append(f"{tg['pronom']} apprécie particulièrement chez soi : {p['aime_chez_moi']}")
             if _ai_has_token_or_phrase(all_tokens_set, q_norm, ["defaut", "defauts"]) and p.get("aime_pas_chez_moi"):
-                lines.append(f"• **Ce qu'il/elle n'aime pas chez soi** : {p['aime_pas_chez_moi']}")
-        for _, item in scored_id_direct[:4]:
-            lines.append(f"• **{item['question']}** → {item['reponse']}")
+                id_parts.append(f"{tg['pronom']} mentionne comme point à améliorer : {p['aime_pas_chez_moi']}")
+        paragraphs = []
+        if id_parts:
+            paragraphs.append("D'après son profil, " + ", et ".join(id_parts) + ".")
+        for _, item in scored_id_direct[:3]:
+            paragraphs.append(f"À propos de « {item['question']} », **{pseudo}** a indiqué : **{item['reponse']}**.")
             refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": item["question"], "reponse": item["reponse"]})
-        if len(lines) > 1:
+        if paragraphs:
             if direct_q:
-                lines.append("")
-                lines.extend(_format_answered_block(direct_q, "Et dans ses réponses au questionnaire :"))
-            _append_unanswered_notice(lines)
-            return "\n".join(lines), refs, unanswered_refs
+                paragraphs.extend(_format_answered_block(direct_q, "Dans le questionnaire, on retrouve également les éléments suivants :"))
+            _append_unanswered_notice(paragraphs)
+            return "\n\n".join(paragraphs), refs, unanswered_refs
 
     # 6. Réponses ciblées dans le questionnaire (directes et/ou connexes) + signalement des questions non répondues
     if direct_q or related_q:
-        lines = []
         if direct_q:
-            lines.extend(_format_answered_block(direct_q, f"Analyse des réponses fournies par **{pseudo}** en rapport direct avec votre question :"))
+            paragraphs = _format_answered_block(
+                direct_q,
+                f"Voici ce que révèlent les réponses de **{pseudo}** en lien direct avec votre question :"
+            )
         else:
-            lines.extend(_format_answered_block(
+            paragraphs = _format_answered_block(
                 related_q,
-                f"**{pseudo}** n'a pas encore répondu aux questions portant exactement sur ce terme, mais voici l'analyse de ses réponses fournies dans les domaines connexes :"
-            ))
-        _append_unanswered_notice(lines)
-        return "\n".join(lines), refs, unanswered_refs
+                f"**{pseudo}** n'a pas encore répondu aux questions portant exactement sur ce sujet précis. En revanche, ses réponses dans des domaines voisins apportent déjà un éclairage utile :"
+            )
+        _append_unanswered_notice(paragraphs)
+        return "\n\n".join(paragraphs), refs, unanswered_refs
 
     # 7. Cas où le sujet porte sur une classe uniquement en mode pourcentage
     if ctx["percentage_classes"] and aff:
@@ -4110,34 +4259,38 @@ def _answer_ai_locally(question: str, ctx: dict):
         for th, sc in (aff.get("thematiques") or {}).items():
             th_tokens = set(_ai_tokenize(th))
             if th_tokens & (expanded_tokens | related_tokens):
-                pct_hits.append(f"**{th}** : {sc}% de compatibilité")
+                pct_hits.append(f"la thématique « {th} » ({sc} %)")
         for th, suj_map in (aff.get("sujets") or {}).items():
             for suj, sc in suj_map.items():
                 if set(_ai_tokenize(suj)) & (expanded_tokens | related_tokens):
-                    pct_hits.append(f"**{th} — {suj}** : {sc}% de compatibilité")
+                    pct_hits.append(f"le sujet « {suj} » ({sc} %)")
         if pct_hits or ctx["percentage_classes"]:
-            lines = [
-                f"Dans ce match avec **{pseudo}**, les classes ouvertes sont en **mode pourcentage uniquement** (les réponses détaillées question par question ne sont pas exposées) :"
-            ]
             if pct_hits:
-                lines.extend("• " + h for h in pct_hits[:5])
+                paragraphs = [
+                    f"Sur ce match avec **{pseudo}**, le détail de ses réponses individuelles reste confidentiel (accord en pourcentage), mais vous obtenez une compatibilité mesurée sur {', '.join(pct_hits[:4])}."
+                ]
             else:
-                lines.append(f"• Affinité globale mesurée sur ce périmètre : **{aff.get('score_global', 0)}%**.")
-            _append_unanswered_notice(lines)
-            return "\n".join(lines), refs, unanswered_refs
+                paragraphs = [
+                    f"Sur ce match avec **{pseudo}**, les réponses détaillées ne sont pas accessibles (accord en pourcentage), avec une affinité globale de **{aff.get('score_global', 0)} %**."
+                ]
+            _append_unanswered_notice(paragraphs)
+            return "\n\n".join(paragraphs), refs, unanswered_refs
 
     # 8. Aucune réponse fournie en rapport — signaler explicitement l'absence + questions non répondues pertinentes
-    lines = [f"**{pseudo}** n'a encore fourni aucune réponse au questionnaire ayant un rapport direct ou connexe avec votre question dans le périmètre autorisé."]
+    paragraphs = [
+        f"**{pseudo}** n'a pas encore fourni de réponse dans le questionnaire qui soit en rapport direct ou proche avec votre question."
+    ]
     if aff:
-        lines.append(f"💞 À titre indicatif, votre affinité globale sur les autres thématiques déjà complétées est de **{aff.get('score_global', 0)}%**.")
-    _append_unanswered_notice(lines)
+        paragraphs.append(
+            f"Sur les autres thèmes déjà complétés ensemble, votre compatibilité globale est actuellement de **{aff.get('score_global', 0)} %**."
+        )
+    _append_unanswered_notice(paragraphs)
     avail_topics = sorted({q["thematique"] for q in detailed})
     if avail_topics:
-        lines.append("\n📚 Thématiques actuellement renseignées pour ce profil : " + ", ".join(avail_topics) + ".")
+        paragraphs.append("Pour le moment, les réponses détaillées disponibles concernent surtout : " + ", ".join(avail_topics) + ".")
     if ctx["forbidden_classes"]:
-        cls_txt = ", ".join(f"Classe {c}" for c in ctx["forbidden_classes"])
-        lines.append(f"🔒 Note : des réponses existent dans d'autres classes non incluses dans cet accord ({cls_txt}).")
-    return "\n".join(lines), refs, unanswered_refs
+        paragraphs.append("Certaines réponses peuvent aussi se trouver dans d'autres classes non ouvertes dans cet accord.")
+    return "\n\n".join(paragraphs), refs, unanswered_refs
 
 
 def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_id=None, admin_mode: bool = False, sim_classes=None, sim_restitution="detail"):
