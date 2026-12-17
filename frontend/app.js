@@ -12716,7 +12716,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
       { val: 1, label: 'Je veux l\'éviter', meaning: 'Souhaite limiter ou éviter cette attitude à l\'avenir' },
       { val: 2, label: 'Je peux faire un effort', meaning: 'Prêt(e) à s\'adapter avec effort à l\'avenir' },
       { val: 3, label: 'Peu importe', meaning: 'Neutralité sur l\'évolution future' },
-      { val: 4, label: 'J\'aimerais développer', meaning: 'Envie positive d\'aller vers cela' },
+      { val: 4, label: 'Découvrir ou Poursuivre', meaning: 'Envie positive de découvrir ou poursuivre cela' },
       { val: 5, label: 'Prioritaire pour moi', meaning: 'Priorité personnelle importante' },
       { val: 9, label: 'Hors de question', meaning: 'Exclusion catégorique pour l\'avenir' }
     ],
@@ -15832,7 +15832,7 @@ function matchClioScaleFromAlternatives(alternatives, scales) {
         1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', 'me derange', 'je veux l eviter', 'eviter', 'je m en eloigne', 'eloigne', 'pas attire', 'pas attiree', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
         2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'modere', 'regulierement', 'regulier', 'reguliere', 'parfois', 'pour faire plaisir', 'faire plaisir', 'plaisir', 'j accepte si besoin', 'je peux faire un effort', 'faire un effort', 'je peux m y adapter', 'adapter', 'secondaire', 'j accepte la difference', 'pourquoi pas', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
         3: ['beaucoup', 'pas mal', 'souvent', 'ca ne me gene pas', 'ne me gene pas', 'ne gene pas', 'pas genant', 'gene pas', 'indifferent', 'peu importe', 'neutre', 'important', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
-        4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'tres important', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', 'j aimerais qu il aime', 'j aimerais developper', 'developper', 'c est un atout', 'atout', 'important pour moi', 'souhaitable', 'attire', 'attiree', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
+        4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'tres important', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', 'j aimerais qu il aime', 'decouvrir ou poursuivre', 'decouvrir', 'poursuivre', 'j aimerais developper', 'developper', 'c est un atout', 'atout', 'important pour moi', 'souhaitable', 'attire', 'attiree', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
         5: ['a la folie', 'folie', 'follement', 'enormement', 'accro', 'accroc', 'a cro', 'a croc', 'tout le temps', 'toujours', 'exclusivement', 'fondamental', 'obligatoire', 'oblige', 'indispensable', 'prioritaire pour moi', 'prioritaire', 'essentiel', 'doit me correspondre', 'critere requis', 'requis', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
         9: ['pas du tout', 'pas tout', 'du tout', 'aucun', 'aucune', 'rien', 'jamais', 'j aimais', 'jaimais', 'aucunement', 'impossible', 'redhibitoire', 'hors de question', 'inacceptable', 'rejet total', 'incompatible', 'exclu', 'exclue', 'impensable', 'non', 'zero', '6', 'six', 'le six', 'la six', 'sixieme', 'neuf']
       };

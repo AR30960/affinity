@@ -2510,7 +2510,7 @@ MULTI_SCALE_PROFILES = {
         "label": "Comportement / Caractère / Quotidien",
         "V": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Toujours", 9: "Jamais", 0: "Non renseigné"},
         "A": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Toujours", 9: "Jamais", 0: "Non renseigné"},
-        "D": {1: "Je veux l'éviter", 2: "Je peux faire un effort", 3: "Peu importe", 4: "J'aimerais développer", 5: "Prioritaire pour moi", 9: "Hors de question", 0: "Non renseigné"},
+        "D": {1: "Je veux l'éviter", 2: "Je peux faire un effort", 3: "Peu importe", 4: "Découvrir ou Poursuivre", 5: "Prioritaire pour moi", 9: "Hors de question", 0: "Non renseigné"},
         "P": {1: "Me dérange", 2: "Je peux m'y adapter", 3: "Indifférent", 4: "C'est un atout", 5: "Indispensable", 9: "Inacceptable", 0: "Non renseigné"},
     },
     "valeurs": {
