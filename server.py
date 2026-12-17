@@ -2494,7 +2494,7 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('remove_subject_tabac_v1')")
         conn.commit()
 
-    # Réaffectation des questions entre Classe 4 (Privées) et Classe 5 (À caractère sexuel) :
+    # Réaffectation des questions entre Classe 4 (Privées) et Classe 5 (A caractère sexuel) :
     # - Classe 5 : questions concernant directement les rapports sexuels (ou actes sexuels mutuels)
     # - Classe 4 : questions intimes/privées ne concernant pas les rapports sexuels
     c.execute("SELECT 1 FROM app_migrations WHERE name = 'reclassify_classe_4_5_rapports_sexuels_v1'")
@@ -3772,7 +3772,7 @@ _AI_CLASS_NAMES = {
     2: "Classe 2 (Personnelles)",
     3: "Classe 3 (Intimes)",
     4: "Classe 4 (Privées)",
-    5: "Classe 5 (À caractère sexuel)",
+    5: "Classe 5 (A caractère sexuel)",
     9: "Classe 9 (Interdits / Fantasmes)"
 }
 
@@ -5915,7 +5915,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         2: "Classe 2 - Personnelles",
                         3: "Classe 3 - Intimes",
                         4: "Classe 4 - Privées",
-                        5: "Classe 5 - À caractère sexuel",
+                        5: "Classe 5 - A caractère sexuel",
                         8: "Classe 8 - Identité",
                         9: "Classe 9 - Interdits / Fantasmes"
                     }

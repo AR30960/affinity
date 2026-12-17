@@ -28,7 +28,7 @@ const AFFINITY_CLASSE_LABELS = {
   2: '2 - Personnelles',
   3: '3 - Intimes',
   4: '4 - Privées',
-  5: '5 - À caractère sexuel',
+  5: '5 - A caractère sexuel',
   8: '8 - Identité',
   9: '9 - Interdits / Fantasmes'
 };
@@ -38,7 +38,7 @@ const AFFINITY_CLASSE_LONG_LABELS = {
   2: 'Classe 2 - Personnelles',
   3: 'Classe 3 - Intimes',
   4: 'Classe 4 - Privées',
-  5: 'Classe 5 - À caractère sexuel',
+  5: 'Classe 5 - A caractère sexuel',
   8: 'Classe 8 - Identité',
   9: 'Classe 9 - Interdits / Fantasmes'
 };
