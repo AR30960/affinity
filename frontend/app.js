@@ -12012,7 +12012,8 @@ function closeEditGroupPropagateModal() {
 }
 
 async function saveEditedQuestionRequest(url, method, qData, isNew, qid) {
-  const res = await fetch(url, {
+  const fetcher = typeof authFetch === 'function' ? authFetch : fetch;
+  const res = await fetcher(url, {
     method: method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(qData)
