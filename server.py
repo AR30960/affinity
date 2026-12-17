@@ -2494,6 +2494,33 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('remove_subject_tabac_v1')")
         conn.commit()
 
+    # Réaffectation des questions entre Classe 4 (Privées) et Classe 5 (À caractère sexuel) :
+    # - Classe 5 : questions concernant directement les rapports sexuels (ou actes sexuels mutuels)
+    # - Classe 4 : questions intimes/privées ne concernant pas les rapports sexuels
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'reclassify_classe_4_5_rapports_sexuels_v1'")
+    if not c.fetchone():
+        ids_to_class_5 = [
+            40103, 40104, 40106, 40107, 40108, 40110,
+            91118, 91130, 91131, 91132, 91133,
+            92130, 92131, 92132, 92133, 92134,
+            1001005, 1001052, 1001053, 1001054,
+            1001061, 1001062, 1001075
+        ]
+        ids_to_class_4 = [
+            50109, 50110, 91115, 92112, 92113,
+            1000992, 1000993, 1000994, 1001050, 1001051
+        ]
+        c.execute(
+            f"UPDATE questions SET classe = 5 WHERE classe = 4 AND id IN ({','.join('?' for _ in ids_to_class_5)})",
+            ids_to_class_5
+        )
+        c.execute(
+            f"UPDATE questions SET classe = 4 WHERE classe = 5 AND id IN ({','.join('?' for _ in ids_to_class_4)})",
+            ids_to_class_4
+        )
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('reclassify_classe_4_5_rapports_sexuels_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
