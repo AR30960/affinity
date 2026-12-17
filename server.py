@@ -2521,6 +2521,13 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('reclassify_classe_4_5_rapports_sexuels_v1')")
         conn.commit()
 
+    # Bascule des questions du Jeu 3 (pack_id = 3) vers le Jeu 1 (pack_id = 1)
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'move_pack_3_questions_to_pack_1_v1'")
+    if not c.fetchone():
+        c.execute("UPDATE questions SET pack_id = 1 WHERE pack_id = 3")
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('move_pack_3_questions_to_pack_1_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
     conn.commit()
     conn.close()
