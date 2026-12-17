@@ -4643,7 +4643,7 @@ def _narrate_affinity_pair(pseudo: str, comparator_pseudo: str, q_item: dict, co
     score = q_item.get("compat_score")
     tg = _ai_gender_forms(target_sexe)
     if q_item.get("is_private"):
-        return f"Sur cet aspect plus personnel, **{pseudo}** a préféré préserver son jardin secret pour l'instant, un choix à respecter tout en douceur."
+        return f"La réponse de **{pseudo}** à cette question est marquée comme **Privée** (accès non autorisé)."
 
     target_sent = _narrate_question_stance(pseudo, q_item["type"], q_item["axes"], q_item["texte"], is_second_person_intro=False, sexe_val=target_sexe)
 
@@ -4904,17 +4904,11 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
         })
 
     def _append_unanswered_notice(paragraphs_list):
-        # On reste discret et chaleureux : le bouton Détail permet déjà de consulter la liste exhaustive.
         if not unans_to_report:
             return
-        total_u = len(unans_to_report)
         if not paragraphs_list:
             paragraphs_list.append(
-                f"Quelques aspects liés à votre question n'ont pas encore été abordés par **{pseudo}** — cela vous laissera aussi le plaisir de les découvrir au fil de vos conversations."
-            )
-        elif total_u >= 3 and not direct_q:
-            paragraphs_list.append(
-                f"Certaines nuances plus précises restent encore à découvrir avec **{pseudo}**, mais ses repères généraux donnent déjà une belle tendance."
+                f"**{pseudo}** n'a pas encore répondu aux questions en rapport avec votre demande."
             )
 
     def _narrate_taste_bundle(g_items_list):
@@ -5277,7 +5271,8 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
             for q in (favs_g[:2] + favs_m[:2]):
                 refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
         elif ctx["percentage_classes"]:
-            paragraphs.append("Le détail de ses goûts et habitudes reste confidentiel sur cet accord, afin de préserver son intimité.")
+            pct_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in ctx["percentage_classes"]]
+            paragraphs.append(f"Le détail des réponses aux questionnaires n'est pas accessible car l'accord est en mode **Pourcentage (%) uniquement** sur **{_human_join_list(pct_names)}**.")
         return _finish_local("\n\n".join(paragraphs), [(1.0, q) for q in detailed], [(1.0, uq) for uq in unanswered])
 
     # 4. Cas préférences / goûts extrêmes (qu'est-ce qu'il adore / déteste) sans mot-clé ciblé
@@ -5340,30 +5335,29 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
         _append_unanswered_notice(paragraphs)
         return _finish_local("\n\n".join(paragraphs), chosen_hits, unans_to_report)
 
-    # 7. Cas où le sujet porte sur une classe uniquement en mode pourcentage
-    if ctx["percentage_classes"] and aff:
-        sc_glob = aff.get("score_global", 0)
-        tone = "très belle harmonie" if sc_glob >= 75 else ("belle entente" if sc_glob >= 55 else "dynamique contrastée")
+    # 7. Cas où les classes accessibles sont uniquement en mode Pourcentage (%) sans détail des réponses
+    if ctx["percentage_classes"] and not detailed:
+        pct_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in ctx["percentage_classes"]]
         paragraphs = [
-            f"Sur cet aspect plus confidentiel, **{pseudo}** a choisi de garder ses réponses précises privées, mais l'ambiance générale entre vous laisse entrevoir une {tone}."
+            f"Je ne peux pas répondre à cette question concernant **{pseudo}** : ce match autorise uniquement les résultats globaux (**mode %**, sans accès au détail des réponses) sur **{_human_join_list(pct_names)}**."
         ]
-        _append_unanswered_notice(paragraphs)
-        return _finish_local("\n\n".join(paragraphs), [], unans_to_report)
+        if blocked_classes:
+            blocked_cls_lbls = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in blocked_classes]
+            paragraphs.append(f"L'accès aux questions IA est également non autorisé pour : **{_human_join_list(blocked_cls_lbls)}**.")
+        return _finish_local("\n\n".join(paragraphs), [], [])
 
     # 8. Aucune réponse fournie en rapport
     ack_prefix = "Je comprends, recadrons directement : " if had_feedback_remark else ""
-    allowed_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in sorted(ctx.get("class_modes", {}).keys())]
+    detail_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id, m in sorted(ctx.get("class_modes", {}).items()) if m == "detail"]
+    pct_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in ctx.get("percentage_classes", [])]
     paragraphs = [
-        f"{ack_prefix}**{pseudo}** n'a pas encore renseigné de question correspondant précisément à votre demande dans les classes autorisées ({_human_join_list(allowed_cls_names) if allowed_cls_names else 'périmètre actuel'})."
+        f"{ack_prefix}**{pseudo}** n'a pas encore répondu à de question correspondant à votre demande dans les classes détaillées autorisées ({_human_join_list(detail_cls_names) if detail_cls_names else 'périmètre actuel'})."
     ]
-    avail_topics = sorted({q["thematique"] for q in detailed})
-    if avail_topics:
-        paragraphs.append(
-            f"Dans son périmètre autorisé, {tg['pronom']} s'est en revanche exprimé{tg['e']} sur les thèmes suivants : {_human_join_list([t.lower() for t in avail_topics])}."
-        )
+    if pct_cls_names:
+        paragraphs.append(f"Pour **{_human_join_list(pct_cls_names)}**, seul le mode **Pourcentage (%)** est actif (pas d'accès au détail des réponses).")
     if blocked_classes:
         blocked_cls_lbls = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in blocked_classes]
-        paragraphs.append(f"Note : l'accès aux classes suivantes n'est pas autorisé sur ce match : {_human_join_list(blocked_cls_lbls)}.")
+        paragraphs.append(f"Accès non autorisé pour : **{_human_join_list(blocked_cls_lbls)}**.")
     return _finish_local("\n\n".join(paragraphs), [], unans_to_report)
 
 
