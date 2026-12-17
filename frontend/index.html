@@ -4640,6 +4640,26 @@
     </div>
   </div>
 
-  <script src="app.js?v=56"></script>
+  <!-- MODALE : CONFIRMATION DE DÉCONNEXION -->
+  <div id="modalLogoutConfirm" class="modal-backdrop" style="display: none; z-index: 1500;">
+    <div class="modal-card" style="max-width: 420px; width: 92vw;">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:20px;">🚪</span>
+          <h3 style="margin:0; font-size:16.5px; color:var(--text-bright);">Demande de déconnexion</h3>
+        </div>
+        <button type="button" class="btn-close-modal" onclick="closeLogoutConfirmModal()">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 18px 20px;">
+        <p style="margin:0; font-size:14px; color:var(--text-main);">Voulez-vous vraiment vous déconnecter ?</p>
+      </div>
+      <div class="modal-footer" style="padding:12px 20px; display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--border-color);">
+        <button type="button" class="btn btn-outline" onclick="closeLogoutConfirmModal()">Annuler</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmLogoutOk" onclick="confirmLogoutAction()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=57"></script>
 </body>
 </html>

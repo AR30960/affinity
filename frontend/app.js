@@ -2914,24 +2914,44 @@ function setupAuthListeners() {
     });
   }
 
-  // Déconnexion
+  // Déconnexion via modale personnalisée (« Demande de déconnexion »)
   if (btnLogout) {
-    btnLogout.addEventListener('click', async () => {
-      if (confirm('Voulez-vous vraiment vous déconnecter ?')) {
-        try {
-          await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST' });
-        } catch (e) {}
-        removeAuthToken();
-        state.currentUser = null;
-        state.activeProfileId = null;
-        state.realAdminId = null;
-        if (typeof closeClioDock === 'function') closeClioDock(true);
-        openAuthModal();
-        showToast('Vous avez été déconnecté.', 'info');
-      }
+    btnLogout.addEventListener('click', () => {
+      openLogoutConfirmModal();
     });
   }
 }
+
+function openLogoutConfirmModal() {
+  const modal = document.getElementById('modalLogoutConfirm');
+  if (modal) {
+    modal.style.display = 'flex';
+    const okBtn = document.getElementById('btnConfirmLogoutOk');
+    if (okBtn) okBtn.focus();
+  }
+}
+
+function closeLogoutConfirmModal() {
+  const modal = document.getElementById('modalLogoutConfirm');
+  if (modal) modal.style.display = 'none';
+}
+
+async function confirmLogoutAction() {
+  closeLogoutConfirmModal();
+  try {
+    await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST' });
+  } catch (e) {}
+  removeAuthToken();
+  state.currentUser = null;
+  state.activeProfileId = null;
+  state.realAdminId = null;
+  if (typeof closeClioDock === 'function') closeClioDock(true);
+  openAuthModal();
+  showToast('Vous avez été déconnecté.', 'info');
+}
+window.openLogoutConfirmModal = openLogoutConfirmModal;
+window.closeLogoutConfirmModal = closeLogoutConfirmModal;
+window.confirmLogoutAction = confirmLogoutAction;
 
 // Chargement initial
 async function loadInitialData() {
