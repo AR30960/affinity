@@ -12833,8 +12833,22 @@ function formatUahActionSummary(item) {
     }
   }
 
-  // Formatage pour les fiches d'identité et modifications textuelles
+  // Formatage pour les fiches d'identité, banque de questions et modifications textuelles
   const summary = item.summary || '-';
+  if (item.action_type === 'QUESTION_BANK_DELETE') {
+    let restoredHtml = '';
+    try {
+      const det = item.details_json ? JSON.parse(item.details_json) : null;
+      if (det && det.restored) {
+        restoredHtml = ` <span class="uah-restored-pill" title="Restaurée par ${escapeHtml(det.restored_by || 'admin')}">✅ Restaurée</span>`;
+      }
+    } catch (e) {}
+    return `
+      <div class="uah-summary-text" title="${escapeHtml(summary)}">
+        ${escapeHtml(summary)}${restoredHtml}
+      </div>
+    `;
+  }
   if (item.action_type === 'IDENTITY_CARD_UPDATE' && summary.includes('➔')) {
     // Mise en valeur des flèches d'évolution
     const formatted = escapeHtml(summary).replace(/➔/g, '<span style="color:#fbbf24; font-weight:800; padding:0 3px;">➔</span>');
@@ -12925,6 +12939,39 @@ function renderAdminActivityHistory(items, offset) {
     } else if (item.action_type === 'MATCH_REQUEST') {
       typeClass += ' identity-partner';
       typeLabel = 'Demande Match';
+    } else if (item.action_type === 'QUESTION_BANK_CREATE') {
+      typeClass += ' question-bank';
+      typeLabel = 'Création Q.';
+    } else if (item.action_type === 'QUESTION_BANK_UPDATE') {
+      typeClass += ' card-update';
+      typeLabel = 'Modif. Q.';
+    } else if (item.action_type === 'QUESTION_BANK_ATTACH') {
+      typeClass += ' question-answer';
+      typeLabel = 'Rattachement Q.';
+    } else if (item.action_type === 'QUESTION_BANK_VALIDATE') {
+      typeClass += ' question-bank';
+      typeLabel = 'Arbitrage Q.';
+    } else if (item.action_type === 'QUESTION_BANK_DELETE') {
+      typeClass += ' question-delete';
+      typeLabel = 'Suppr. Q.';
+    } else if (item.action_type === 'QUESTION_BANK_RESTORE') {
+      typeClass += ' question-restore';
+      typeLabel = 'Restauration Q.';
+    }
+
+    let undoBtnHtml = '';
+    if (item.action_type === 'QUESTION_BANK_DELETE') {
+      try {
+        const det = item.details_json ? JSON.parse(item.details_json) : null;
+        const canUndo = det && !det.restored && Array.isArray(det.deleted_questions) && det.deleted_questions.length > 0;
+        if (canUndo) {
+          undoBtnHtml = `
+            <button class="btn btn-xs btn-undo-uah" onclick="undoQuestionDeleteFromHistory(${item.id})" title="Annuler cette suppression et restaurer les questions/réponses">
+              <span>↩️</span> Annuler
+            </button>
+          `;
+        }
+      } catch (e) {}
     }
 
     const targetLabel = item.target_label || (item.target_id ? `Question #${item.target_id}` : '-');
@@ -12958,6 +13005,7 @@ function renderAdminActivityHistory(items, offset) {
         </td>
         <td style="text-align:right;">
           <div style="display:flex; align-items:center; justify-content:flex-end; gap:5px;">
+            ${undoBtnHtml}
             <button class="btn btn-xs btn-outline" onclick="openUahDetailsModal(${item.id})" title="Voir les détails complets">
               <span>👁️</span>
             </button>
@@ -13280,7 +13328,19 @@ function openUahDetailsModal(itemId) {
     }
   }
 
-  // Formatage du JSON
+  // Formatage du JSON et bouton Annuler suppression si applicable
+  const undoModalBtn = document.getElementById('btnUahUndoDeleteInModal');
+  if (undoModalBtn) {
+    let showUndo = false;
+    if (item.action_type === 'QUESTION_BANK_DELETE' && item.details_json) {
+      try {
+        const det = JSON.parse(item.details_json);
+        showUndo = Boolean(det && !det.restored && Array.isArray(det.deleted_questions) && det.deleted_questions.length > 0);
+      } catch (e) {}
+    }
+    undoModalBtn.style.display = showUndo ? 'inline-flex' : 'none';
+  }
+
   const jsonEl = document.getElementById('uahModalJson');
   if (jsonEl) {
     if (item.details_json) {
@@ -13342,6 +13402,52 @@ function deleteCurrentUahActionFromModal() {
   const idToDelete = uahState.selectedActionId;
   closeUahDetailsModal();
   deleteSingleUahAction(idToDelete);
+}
+
+async function undoQuestionDeleteFromHistory(actionId) {
+  if (!actionId) return;
+  const item = (currentUahItems || []).find(it => it.id === actionId);
+  const label = item ? (item.target_label || item.summary || `#${actionId}`) : `#${actionId}`;
+  let qCount = 1;
+  try {
+    const det = item && item.details_json ? JSON.parse(item.details_json) : null;
+    if (det && Array.isArray(det.deleted_questions) && det.deleted_questions.length > 0) {
+      qCount = det.deleted_questions.length;
+    }
+  } catch (e) {}
+
+  const confirmed = window.confirm(
+    `Annuler cette suppression et restaurer ${qCount} question(s) dans la banque de questions ?\n\n« ${label} »\n\nLes éventuelles réponses sauvegardées et liens de rattachement seront également rétablis.`
+  );
+  if (!confirmed) return;
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/user-actions-history/${actionId}/undo-delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      showToast(`↩️ ${data.message || 'Suppression annulée avec succès.'}`);
+      await loadAdminActivityHistory();
+      if (typeof loadQuestions === 'function') {
+        try { await loadQuestions(); } catch (e) {}
+      }
+    } else {
+      alert(`Impossible d'annuler la suppression : ${data.error || 'Erreur inconnue'}`);
+    }
+  } catch (err) {
+    console.error('Erreur annulation suppression question :', err);
+    alert(`Erreur réseau lors de l'annulation : ${err.message}`);
+  }
+}
+
+function undoCurrentUahDeleteFromModal() {
+  if (!uahState.selectedActionId) return;
+  const idToRestore = uahState.selectedActionId;
+  closeUahDetailsModal();
+  undoQuestionDeleteFromHistory(idToRestore);
 }
 
 async function deleteSingleUahAction(actionId) {
@@ -13660,6 +13766,8 @@ window.closeUahDetailsModal = closeUahDetailsModal;
 window.exportAdminHistoryCsv = exportAdminHistoryCsv;
 window.deleteSingleUahAction = deleteSingleUahAction;
 window.deleteCurrentUahActionFromModal = deleteCurrentUahActionFromModal;
+window.undoQuestionDeleteFromHistory = undoQuestionDeleteFromHistory;
+window.undoCurrentUahDeleteFromModal = undoCurrentUahDeleteFromModal;
 window.openUahPurgeModal = openUahPurgeModal;
 window.closeUahPurgeModal = closeUahPurgeModal;
 window.selectUahPurgeMode = selectUahPurgeMode;

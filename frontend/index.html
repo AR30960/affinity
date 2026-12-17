@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="stylesheet" href="style.css?v=39">
 </head>
 <body>
   <div class="app-container">
@@ -2252,6 +2252,13 @@
                 <option value="IDENTITY_SELF">🧬 Réponses + sur moi</option>
                 <option value="IDENTITY_PARTNER">💞 Réponses + sur l'autre</option>
                 <option value="IDENTITY_CARD_UPDATE">🪪 Fiche identité</option>
+                <option value="ALL_QUESTION_BANK">🏦 Banque de questions (toutes)</option>
+                <option value="QUESTION_BANK_CREATE">➕ Création de question</option>
+                <option value="QUESTION_BANK_UPDATE">✏️ Modification de question</option>
+                <option value="QUESTION_BANK_ATTACH">🔗 Rattachement de question</option>
+                <option value="QUESTION_BANK_VALIDATE">✅ Validation / Arbitrage</option>
+                <option value="QUESTION_BANK_DELETE">🗑️ Suppression de question</option>
+                <option value="QUESTION_BANK_RESTORE">↩️ Restauration de question</option>
               </select>
             </div>
 
@@ -4280,10 +4287,15 @@
         </div>
       </div>
 
-      <div class="modal-footer" style="padding: 12px 22px; display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.02); border-top: 1px solid var(--border-color);">
-        <button type="button" class="btn btn-sm btn-danger-outline" id="btnUahDeleteSingleInModal" onclick="deleteCurrentUahActionFromModal()" title="Supprimer définitivement cette entrée du journal d'audit">
-          <span>🗑️</span> Supprimer cette entrée
-        </button>
+      <div class="modal-footer" style="padding: 12px 22px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(255,255,255,0.02); border-top: 1px solid var(--border-color);">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn btn-sm btn-danger-outline" id="btnUahDeleteSingleInModal" onclick="deleteCurrentUahActionFromModal()" title="Supprimer définitivement cette entrée du journal d'audit">
+            <span>🗑️</span> Supprimer cette entrée
+          </button>
+          <button type="button" class="btn btn-sm btn-undo-uah" id="btnUahUndoDeleteInModal" onclick="undoCurrentUahDeleteFromModal()" style="display:none;" title="Annuler cette suppression et restaurer la ou les question(s) en base">
+            <span>↩️</span> Annuler la suppression
+          </button>
+        </div>
         <button type="button" class="btn btn-sm btn-outline" onclick="closeUahDetailsModal()">Fermer</button>
       </div>
     </div>
@@ -4660,6 +4672,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=57"></script>
+  <script src="app.js?v=58"></script>
 </body>
 </html>

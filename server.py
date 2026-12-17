@@ -2644,6 +2644,60 @@ def log_user_action(conn_or_c, profile_id, pseudo=None, action_category="reponse
     except Exception as ex:
         print(f"[AUDIT LOG WARNING] Erreur enregistrement historique : {ex}")
 
+def resolve_audit_actor(handler_self, c):
+    """Retourne (profile_id, pseudo) de l'utilisateur authentifié, ou de l'administrateur principal en fallback local."""
+    try:
+        cur_u = handler_self.get_current_user()
+        if cur_u and cur_u.get("id"):
+            return cur_u.get("id"), cur_u.get("pseudo") or f"Profil #{cur_u.get('id')}"
+    except Exception:
+        pass
+    c.execute("SELECT id, pseudo FROM profiles WHERE role = 'admin' ORDER BY id LIMIT 1")
+    adm = c.fetchone()
+    if adm:
+        return adm["id"], adm["pseudo"]
+    return 1, "Administrateur"
+
+def snapshot_questions_bundle(c, qids):
+    """Capture un instantané complet des questions et de leurs réponses avant modification ou suppression."""
+    uniq_ids = list(dict.fromkeys(int(x) for x in (qids or []) if x is not None))
+    if not uniq_ids:
+        return {"questions": [], "answers": [], "identity_answers_self": [], "identity_answers_partner": []}
+    ph = ",".join("?" for _ in uniq_ids)
+    c.execute(f"SELECT * FROM questions WHERE id IN ({ph}) ORDER BY id", tuple(uniq_ids))
+    questions_rows = [dict(r) for r in c.fetchall()]
+    c.execute(f"SELECT * FROM answers WHERE question_id IN ({ph})", tuple(uniq_ids))
+    answers_rows = [dict(r) for r in c.fetchall()]
+    c.execute(f"SELECT * FROM identity_answers_self WHERE question_id IN ({ph})", tuple(uniq_ids))
+    self_rows = [dict(r) for r in c.fetchall()]
+    c.execute(f"SELECT * FROM identity_answers_partner WHERE question_id IN ({ph})", tuple(uniq_ids))
+    partner_rows = [dict(r) for r in c.fetchall()]
+    return {
+        "questions": questions_rows,
+        "answers": answers_rows,
+        "identity_answers_self": self_rows,
+        "identity_answers_partner": partner_rows,
+    }
+
+def restore_snapshot_rows(c, table_name, rows):
+    """Réinsère les lignes sauvegardées dans la table cible en ignorant les colonnes obsolètes."""
+    if not rows:
+        return 0
+    c.execute(f"PRAGMA table_info({table_name})")
+    valid_cols = [r["name"] for r in c.fetchall()]
+    if not valid_cols:
+        return 0
+    inserted = 0
+    for row in rows:
+        cols = [col for col in valid_cols if col in row]
+        if not cols:
+            continue
+        ph = ",".join("?" for _ in cols)
+        sql = f"INSERT OR IGNORE INTO {table_name} ({','.join(cols)}) VALUES ({ph})"
+        c.execute(sql, tuple(row[col] for col in cols))
+        inserted += c.rowcount
+    return inserted
+
 # ==========================================================================
 # DIAGNOSTIC PRÉALABLE : COMPATIBILITÉ IDENTITÉ ("+ SUR MOI" vs "+ SUR L'AUTRE")
 # ==========================================================================
@@ -6556,6 +6610,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     at_val = filter_action_type.strip()
                     if at_val == "ALL_ANSWERS":
                         conditions.append("h.action_type IN ('QUESTION_ANSWER', 'IDENTITY_SELF', 'IDENTITY_PARTNER')")
+                    elif at_val == "ALL_QUESTION_BANK":
+                        conditions.append("h.action_type IN ('QUESTION_BANK_CREATE', 'QUESTION_BANK_UPDATE', 'QUESTION_BANK_DELETE', 'QUESTION_BANK_ATTACH', 'QUESTION_BANK_VALIDATE', 'QUESTION_BANK_RESTORE')")
                     else:
                         conditions.append("h.action_type = ?")
                         params.append(at_val)
@@ -6676,6 +6732,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     at_val = filter_action_type.strip()
                     if at_val == "ALL_ANSWERS":
                         conditions.append("h.action_type IN ('QUESTION_ANSWER', 'IDENTITY_SELF', 'IDENTITY_PARTNER')")
+                    elif at_val == "ALL_QUESTION_BANK":
+                        conditions.append("h.action_type IN ('QUESTION_BANK_CREATE', 'QUESTION_BANK_UPDATE', 'QUESTION_BANK_DELETE', 'QUESTION_BANK_ATTACH', 'QUESTION_BANK_VALIDATE', 'QUESTION_BANK_RESTORE')")
                     else:
                         conditions.append("h.action_type = ?")
                         params.append(at_val)
@@ -7982,12 +8040,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self._send_json({"error": "Identifiant de question invalide."}, 400)
 
-            c.execute("SELECT id, texte, classe, n_quest_lie FROM questions WHERE id = ?", (qid,))
+            c.execute("SELECT id, texte, classe, n_quest_lie, pack_id FROM questions WHERE id = ?", (qid,))
             target_q = c.fetchone()
             if not target_q:
                 conn.close()
                 return self._send_json({"error": "Question introuvable."}, 404)
 
+            parent_q = None
             if parent_id > 0:
                 if parent_id == qid:
                     conn.close()
@@ -8015,6 +8074,30 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 target_pack_id = None
                 c.execute("UPDATE questions SET n_quest_lie = 0 WHERE id = ?", (qid,))
+
+            actor_id, actor_pseudo = resolve_audit_actor(self, c)
+            summ = (
+                f"Rattachement à #{parent_id} ({(parent_q['texte'] or '')[:80]}) [Jeu 2]"
+                if parent_id > 0
+                else "Détachement (redevient question principale)"
+            )
+            log_user_action(
+                c, actor_id, actor_pseudo,
+                action_category="modification",
+                action_type="QUESTION_BANK_ATTACH",
+                summary=summ,
+                target_id=qid,
+                target_label=target_q["texte"] or f"Question #{qid}",
+                details={
+                    "question_id": qid,
+                    "old_n_quest_lie": target_q["n_quest_lie"] or 0,
+                    "new_n_quest_lie": parent_id,
+                    "old_pack_id": target_q["pack_id"],
+                    "new_pack_id": target_pack_id if parent_id > 0 else target_q["pack_id"],
+                    "parent_label": parent_q["texte"] if parent_q else None,
+                },
+                nature="Modification",
+            )
             conn.commit()
             conn.close()
             msg = f"Question #{qid} rattachée à la question #{parent_id} (basculée dans Jeu 2)." if parent_id > 0 else f"Question #{qid} détachée (redevenue question principale)."
@@ -8023,6 +8106,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         # Modification d'une question existante (POST fallback)
         elif path.startswith("/api/questions/") and len(path.split("/")) == 4:
             qid = int(path.split("/")[3])
+            c.execute("SELECT * FROM questions WHERE id = ?", (qid,))
+            old_q_row = c.fetchone()
+            old_q = dict(old_q_row) if old_q_row else None
             n_quest_lie = int(data.get("n_quest_lie", 0))
             if n_quest_lie == qid:
                 conn.close()
@@ -8092,6 +8178,28 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     n_quest_lie,
                     qid
                 ))
+
+            if old_q:
+                c.execute("SELECT * FROM questions WHERE id = ?", (qid,))
+                new_q_row = c.fetchone()
+                new_q = dict(new_q_row) if new_q_row else {}
+                diff = {}
+                for fld in ("thematique", "sujet", "classe", "type", "cible", "texte", "n_quest_lie", "pack_id"):
+                    if old_q.get(fld) != new_q.get(fld):
+                        diff[fld] = {"old": old_q.get(fld), "new": new_q.get(fld)}
+                actor_id, actor_pseudo = resolve_audit_actor(self, c)
+                changed_keys = ", ".join(diff.keys()) if diff else "aucun champ"
+                log_user_action(
+                    c, actor_id, actor_pseudo,
+                    action_category="modification",
+                    action_type="QUESTION_BANK_UPDATE",
+                    summary=f"Modification question #{qid} ({changed_keys})",
+                    target_id=qid,
+                    target_label=new_q.get("texte") or old_q.get("texte") or f"Question #{qid}",
+                    details={"question_id": qid, "changes": diff},
+                    nature="Modification",
+                )
+
             conn.commit()
             conn.close()
             return self._send_json({"success": True, "message": "Question modifiée avec succès."})
@@ -8118,21 +8226,47 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
                 pack_id_val = 2
 
+            thematique_val = data.get("thematique", "Identité" if classe_val == 8 else "").strip()
+            sujet_val = data.get("sujet", "Identité" if classe_val == 8 else "").strip()
+            cible_val = int(data.get("cible", 0))
+            texte_val = data.get("texte", "").strip()
+
             c.execute("""
                 INSERT INTO questions (pack_id, cible, classe, thematique, sujet, type, texte, config_reponses, n_quest_lie)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 pack_id_val,
-                int(data.get("cible", 0)),
+                cible_val,
                 classe_val,
-                data.get("thematique", "Identité" if classe_val == 8 else "").strip(),
-                data.get("sujet", "Identité" if classe_val == 8 else "").strip(),
+                thematique_val,
+                sujet_val,
                 type_val,
-                data.get("texte", "").strip(),
+                texte_val,
                 cfg_str,
                 n_quest_lie
             ))
             qid = c.lastrowid
+            actor_id, actor_pseudo = resolve_audit_actor(self, c)
+            log_user_action(
+                c, actor_id, actor_pseudo,
+                action_category="reponse",
+                action_type="QUESTION_BANK_CREATE",
+                summary=f"Création question #{qid} (Jeu {pack_id_val}, Classe {classe_val}, Type {type_val}) : {texte_val[:120]}",
+                target_id=qid,
+                target_label=texte_val or f"Question #{qid}",
+                details={
+                    "question_id": qid,
+                    "pack_id": pack_id_val,
+                    "classe": classe_val,
+                    "thematique": thematique_val,
+                    "sujet": sujet_val,
+                    "type": type_val,
+                    "cible": cible_val,
+                    "texte": texte_val,
+                    "n_quest_lie": n_quest_lie,
+                },
+                nature="1ère saisie",
+            )
             conn.commit()
             conn.close()
             return self._send_json({"success": True, "id": qid, "message": "Question créée avec succès."}, 201)
@@ -8143,13 +8277,16 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             qid = int(parts[4])
             pack_id = data.get("pack_id")
             include_attached = bool(data.get("include_attached", False))
+            c.execute("SELECT id, texte, pack_id, status FROM questions WHERE id = ?", (qid,))
+            q_before = c.fetchone()
+            if not q_before:
+                conn.close()
+                return self._send_json({"error": "Question introuvable."}, 404)
+
             if pack_id is not None:
                 c.execute("UPDATE questions SET status = 'validated', pack_id = ? WHERE id = ?", (int(pack_id), qid))
             else:
                 c.execute("UPDATE questions SET status = 'validated' WHERE id = ?", (qid,))
-            if c.rowcount == 0:
-                conn.close()
-                return self._send_json({"error": "Question introuvable."}, 404)
 
             attached_count = 0
             if include_attached:
@@ -8159,9 +8296,27 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 )
                 attached_count = c.rowcount
 
+            total_val = 1 + attached_count
+            actor_id, actor_pseudo = resolve_audit_actor(self, c)
+            log_user_action(
+                c, actor_id, actor_pseudo,
+                action_category="modification",
+                action_type="QUESTION_BANK_VALIDATE",
+                summary=f"Validation question #{qid}" + (f" (+ {attached_count} attachée(s))" if attached_count > 0 else "") + (f" [Jeu {pack_id}]" if pack_id is not None else ""),
+                target_id=qid,
+                target_label=q_before["texte"] or f"Question #{qid}",
+                details={
+                    "question_id": qid,
+                    "old_status": q_before["status"],
+                    "new_status": "validated",
+                    "pack_id": int(pack_id) if pack_id is not None else q_before["pack_id"],
+                    "include_attached": include_attached,
+                    "validated_count": total_val,
+                },
+                nature="Modification",
+            )
             conn.commit()
             conn.close()
-            total_val = 1 + attached_count
             msg = (
                 f"Question #{qid} et ses {attached_count} question(s) attachée(s) validées avec succès !"
                 if attached_count > 0
@@ -8174,7 +8329,20 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             action = data.get("action", "")
             ids_list = data.get("ids", [])
             pack_id = data.get("pack_id")
-            
+
+            if action == "all":
+                c.execute("SELECT id FROM questions WHERE status IN ('pending', 'pending_review')")
+            elif action.startswith("classe_"):
+                cl = int(action.split("_")[1])
+                c.execute("SELECT id FROM questions WHERE status IN ('pending', 'pending_review') AND classe = ?", (cl,))
+            elif ids_list:
+                placeholders = ",".join("?" for _ in ids_list)
+                c.execute(f"SELECT id FROM questions WHERE id IN ({placeholders})", tuple(ids_list))
+            else:
+                conn.close()
+                return self._send_json({"error": "Action ou liste d'identifiants requise."}, 400)
+            target_batch_ids = [r["id"] for r in c.fetchall()]
+
             if pack_id is not None:
                 pack_val = int(pack_id)
                 if action == "all":
@@ -8185,9 +8353,6 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 elif ids_list:
                     placeholders = ",".join("?" for _ in ids_list)
                     c.execute(f"UPDATE questions SET status = 'validated', pack_id = CASE WHEN n_quest_lie > 0 AND n_quest_lie != id AND classe != 8 THEN 2 ELSE ? END WHERE id IN ({placeholders})", (pack_val,) + tuple(ids_list))
-                else:
-                    conn.close()
-                    return self._send_json({"error": "Action ou liste d'identifiants requise."}, 400)
             else:
                 if action == "all":
                     c.execute("UPDATE questions SET status = 'validated' WHERE status IN ('pending', 'pending_review')")
@@ -8197,11 +8362,20 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 elif ids_list:
                     placeholders = ",".join("?" for _ in ids_list)
                     c.execute(f"UPDATE questions SET status = 'validated' WHERE id IN ({placeholders})", tuple(ids_list))
-                else:
-                    conn.close()
-                    return self._send_json({"error": "Action ou liste d'identifiants requise."}, 400)
-            
+
             cnt = c.rowcount
+            if cnt > 0:
+                actor_id, actor_pseudo = resolve_audit_actor(self, c)
+                log_user_action(
+                    c, actor_id, actor_pseudo,
+                    action_category="modification",
+                    action_type="QUESTION_BANK_VALIDATE",
+                    summary=f"Validation par lot ({cnt} question(s), filtre : {action})",
+                    target_id=target_batch_ids[0] if len(target_batch_ids) == 1 else None,
+                    target_label=f"Lot de {cnt} question(s)",
+                    details={"action": action, "pack_id": pack_id, "validated_count": cnt, "question_ids": target_batch_ids},
+                    nature="Modification",
+                )
             conn.commit()
             conn.close()
             return self._send_json({"success": True, "count": cnt, "message": f"{cnt} question(s) validée(s) avec succès !"})
@@ -8406,6 +8580,100 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "active_engine": rt["engine_code"],
                 "active_engine_label": rt["engine_label"],
                 "message": "Configuration IA enregistrée et activée."
+            })
+
+        # Annulation d'une suppression de question(s) depuis le journal d'audit
+        elif path.startswith("/api/admin/user-actions-history/") and path.endswith("/undo-delete"):
+            cur_u = self.get_current_user()
+            if cur_u and cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Action réservée aux administrateurs."}, 403)
+            try:
+                ahid = int(path.split("/")[4])
+            except (ValueError, IndexError):
+                conn.close()
+                return self._send_json({"error": "Identifiant d'historique invalide."}, 400)
+
+            c.execute("SELECT * FROM user_actions_history WHERE id = ?", (ahid,))
+            h_row = c.fetchone()
+            if not h_row:
+                conn.close()
+                return self._send_json({"error": "Entrée d'historique introuvable."}, 404)
+            if h_row["action_type"] != "QUESTION_BANK_DELETE":
+                conn.close()
+                return self._send_json({"error": "Seules les suppressions de la banque de questions peuvent être annulées ici."}, 400)
+
+            try:
+                details = json.loads(h_row["details_json"]) if h_row["details_json"] else {}
+            except Exception:
+                details = {}
+
+            if details.get("restored"):
+                conn.close()
+                return self._send_json({"error": "Cette suppression a déjà été annulée."}, 400)
+
+            deleted_questions = details.get("deleted_questions") or []
+            if not deleted_questions:
+                conn.close()
+                return self._send_json({"error": "Aucun instantané de question disponible pour cette suppression."}, 400)
+
+            q_restored = restore_snapshot_rows(c, "questions", deleted_questions)
+            a_restored = restore_snapshot_rows(c, "answers", details.get("deleted_answers") or [])
+            s_restored = restore_snapshot_rows(c, "identity_answers_self", details.get("deleted_identity_self") or [])
+            p_restored = restore_snapshot_rows(c, "identity_answers_partner", details.get("deleted_identity_partner") or [])
+
+            reattached_cnt = 0
+            parent_qid = details.get("deleted_question_id") or h_row["target_id"]
+            if parent_qid and details.get("attached_mode") != "delete_all":
+                for cid in (details.get("promoted_child_ids") or []):
+                    c.execute(
+                        "UPDATE questions SET n_quest_lie = ? WHERE id = ? AND (n_quest_lie IS NULL OR n_quest_lie = 0)",
+                        (int(parent_qid), int(cid))
+                    )
+                    reattached_cnt += c.rowcount
+                for mid in (details.get("mirror_cleared_ids") or []):
+                    c.execute(
+                        "UPDATE questions SET n_quest_lie = ? WHERE id = ? AND (n_quest_lie IS NULL OR n_quest_lie = 0)",
+                        (int(parent_qid), int(mid))
+                    )
+
+            actor_id, actor_pseudo = resolve_audit_actor(self, c)
+            now_utc_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            details["restored"] = True
+            details["restored_at"] = now_utc_iso
+            details["restored_by"] = actor_pseudo
+            c.execute(
+                "UPDATE user_actions_history SET details_json = ? WHERE id = ?",
+                (json.dumps(details, ensure_ascii=False), ahid)
+            )
+
+            log_user_action(
+                c, actor_id, actor_pseudo,
+                action_category="modification",
+                action_type="QUESTION_BANK_RESTORE",
+                summary=f"Annulation suppression #{ahid} : {q_restored} question(s) et {a_restored} réponse(s) restaurée(s)" + (f", {reattached_cnt} rattachement(s) rétabli(s)" if reattached_cnt else ""),
+                target_id=h_row["target_id"],
+                target_label=h_row["target_label"] or f"Question #{parent_qid}",
+                details={
+                    "source_history_id": ahid,
+                    "restored_questions_count": q_restored,
+                    "restored_answers_count": a_restored,
+                    "restored_self_count": s_restored,
+                    "restored_partner_count": p_restored,
+                    "reattached_children_count": reattached_cnt,
+                    "restored_question_ids": [q.get("id") for q in deleted_questions],
+                },
+                nature="Modification",
+            )
+            conn.commit()
+            conn.close()
+            return self._send_json({
+                "success": True,
+                "source_history_id": ahid,
+                "restored_questions": q_restored,
+                "restored_answers": a_restored,
+                "reattached_children": reattached_cnt,
+                "message": f"Restauration réussie : {q_restored} question(s) et {a_restored} réponse(s) remises en base."
             })
 
         conn.close()
@@ -8654,6 +8922,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
         elif path.startswith("/api/questions/"):
             qid = int(path.split("/")[3])
+            c.execute("SELECT * FROM questions WHERE id = ?", (qid,))
+            old_q_row = c.fetchone()
+            old_q = dict(old_q_row) if old_q_row else None
             cfg = data.get("config_reponses")
             cfg_str = json.dumps(cfg, ensure_ascii=False) if isinstance(cfg, (dict, list)) else (cfg if isinstance(cfg, str) else None)
             
@@ -8757,6 +9028,36 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     params = [allowed_group_values[f] for f in fields_to_apply] + [qid, qid]
                     c.execute(f"UPDATE questions SET {set_clauses} WHERE n_quest_lie = ? AND id != ?", params)
                     updated_attached_count = c.rowcount
+
+            if old_q:
+                c.execute("SELECT * FROM questions WHERE id = ?", (qid,))
+                new_q_row = c.fetchone()
+                new_q = dict(new_q_row) if new_q_row else {}
+                diff = {}
+                for fld in ("thematique", "sujet", "classe", "type", "cible", "texte", "n_quest_lie", "pack_id", "config_reponses"):
+                    if old_q.get(fld) != new_q.get(fld):
+                        diff[fld] = {"old": old_q.get(fld), "new": new_q.get(fld)}
+                actor_id, actor_pseudo = resolve_audit_actor(self, c)
+                changed_keys = ", ".join(diff.keys()) if diff else "aucun champ"
+                summ = f"Modification question #{qid} ({changed_keys})"
+                if updated_attached_count > 0:
+                    summ += f" + {updated_attached_count} attachée(s) mise(s) à jour"
+                log_user_action(
+                    c, actor_id, actor_pseudo,
+                    action_category="modification",
+                    action_type="QUESTION_BANK_UPDATE",
+                    summary=summ,
+                    target_id=qid,
+                    target_label=new_q.get("texte") or old_q.get("texte") or f"Question #{qid}",
+                    details={
+                        "question_id": qid,
+                        "changes": diff,
+                        "propagate_attached": propagate_attached,
+                        "propagate_fields": propagate_fields,
+                        "updated_attached_count": updated_attached_count,
+                    },
+                    nature="Modification",
+                )
 
             conn.commit()
             conn.close()
@@ -8874,6 +9175,100 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "message": "Configuration IA enregistrée et activée."
             })
 
+        # Annulation d'une suppression de question(s) depuis le journal d'audit
+        elif path.startswith("/api/admin/user-actions-history/") and path.endswith("/undo-delete"):
+            cur_u = self.get_current_user()
+            if cur_u and cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Action réservée aux administrateurs."}, 403)
+            try:
+                ahid = int(path.split("/")[4])
+            except (ValueError, IndexError):
+                conn.close()
+                return self._send_json({"error": "Identifiant d'historique invalide."}, 400)
+
+            c.execute("SELECT * FROM user_actions_history WHERE id = ?", (ahid,))
+            h_row = c.fetchone()
+            if not h_row:
+                conn.close()
+                return self._send_json({"error": "Entrée d'historique introuvable."}, 404)
+            if h_row["action_type"] != "QUESTION_BANK_DELETE":
+                conn.close()
+                return self._send_json({"error": "Seules les suppressions de la banque de questions peuvent être annulées ici."}, 400)
+
+            try:
+                details = json.loads(h_row["details_json"]) if h_row["details_json"] else {}
+            except Exception:
+                details = {}
+
+            if details.get("restored"):
+                conn.close()
+                return self._send_json({"error": "Cette suppression a déjà été annulée."}, 400)
+
+            deleted_questions = details.get("deleted_questions") or []
+            if not deleted_questions:
+                conn.close()
+                return self._send_json({"error": "Aucun instantané de question disponible pour cette suppression."}, 400)
+
+            q_restored = restore_snapshot_rows(c, "questions", deleted_questions)
+            a_restored = restore_snapshot_rows(c, "answers", details.get("deleted_answers") or [])
+            s_restored = restore_snapshot_rows(c, "identity_answers_self", details.get("deleted_identity_self") or [])
+            p_restored = restore_snapshot_rows(c, "identity_answers_partner", details.get("deleted_identity_partner") or [])
+
+            reattached_cnt = 0
+            parent_qid = details.get("deleted_question_id") or h_row["target_id"]
+            if parent_qid and details.get("attached_mode") != "delete_all":
+                for cid in (details.get("promoted_child_ids") or []):
+                    c.execute(
+                        "UPDATE questions SET n_quest_lie = ? WHERE id = ? AND (n_quest_lie IS NULL OR n_quest_lie = 0)",
+                        (int(parent_qid), int(cid))
+                    )
+                    reattached_cnt += c.rowcount
+                for mid in (details.get("mirror_cleared_ids") or []):
+                    c.execute(
+                        "UPDATE questions SET n_quest_lie = ? WHERE id = ? AND (n_quest_lie IS NULL OR n_quest_lie = 0)",
+                        (int(parent_qid), int(mid))
+                    )
+
+            actor_id, actor_pseudo = resolve_audit_actor(self, c)
+            now_utc_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            details["restored"] = True
+            details["restored_at"] = now_utc_iso
+            details["restored_by"] = actor_pseudo
+            c.execute(
+                "UPDATE user_actions_history SET details_json = ? WHERE id = ?",
+                (json.dumps(details, ensure_ascii=False), ahid)
+            )
+
+            log_user_action(
+                c, actor_id, actor_pseudo,
+                action_category="modification",
+                action_type="QUESTION_BANK_RESTORE",
+                summary=f"Annulation suppression #{ahid} : {q_restored} question(s) et {a_restored} réponse(s) restaurée(s)" + (f", {reattached_cnt} rattachement(s) rétabli(s)" if reattached_cnt else ""),
+                target_id=h_row["target_id"],
+                target_label=h_row["target_label"] or f"Question #{parent_qid}",
+                details={
+                    "source_history_id": ahid,
+                    "restored_questions_count": q_restored,
+                    "restored_answers_count": a_restored,
+                    "restored_self_count": s_restored,
+                    "restored_partner_count": p_restored,
+                    "reattached_children_count": reattached_cnt,
+                    "restored_question_ids": [q.get("id") for q in deleted_questions],
+                },
+                nature="Modification",
+            )
+            conn.commit()
+            conn.close()
+            return self._send_json({
+                "success": True,
+                "source_history_id": ahid,
+                "restored_questions": q_restored,
+                "restored_answers": a_restored,
+                "reattached_children": reattached_cnt,
+                "message": f"Restauration réussie : {q_restored} question(s) et {a_restored} réponse(s) remises en base."
+            })
+
         conn.close()
         return self._send_json({"error": "Endpoint non trouvé"}, 404)
 
@@ -8931,6 +9326,14 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 (qid, qid)
             )
             child_ids = [r["id"] for r in c.fetchall()]
+            c.execute(
+                "SELECT id FROM questions WHERE n_quest_lie = ? AND id != ? AND classe = 8",
+                (qid, qid)
+            )
+            mirror_cleared_ids = [r["id"] for r in c.fetchall()]
+
+            ids_for_snapshot = ([qid] + child_ids) if (attached_mode == "delete_all" and child_ids) else [qid]
+            bundle = snapshot_questions_bundle(c, ids_for_snapshot)
 
             promoted_count = 0
             if attached_mode == "delete_all" and child_ids:
@@ -8953,6 +9356,42 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 c.execute("DELETE FROM identity_answers_self WHERE question_id = ?", (qid,))
                 c.execute("DELETE FROM identity_answers_partner WHERE question_id = ?", (qid,))
                 deleted_count = 1
+
+            q_main = next((q for q in bundle["questions"] if q["id"] == qid), {})
+            main_texte = q_main.get("texte") or f"Question #{qid}"
+            q_type = q_main.get("type") or "?"
+            ans_cnt = len(bundle["answers"]) + len(bundle["identity_answers_self"]) + len(bundle["identity_answers_partner"])
+            summ = f"Suppression question #{qid} (Type {q_type}) : {main_texte[:110]}"
+            if attached_mode == "delete_all" and child_ids:
+                summ += f" (+ {len(child_ids)} attachée(s) supprimée(s))"
+            elif promoted_count > 0:
+                summ += f" ({promoted_count} attachée(s) détachée(s))"
+            if ans_cnt > 0:
+                summ += f" — {ans_cnt} réponse(s) sauvegardée(s)"
+
+            actor_id, actor_pseudo = resolve_audit_actor(self, c)
+            log_user_action(
+                c, actor_id, actor_pseudo,
+                action_category="modification",
+                action_type="QUESTION_BANK_DELETE",
+                summary=summ,
+                target_id=qid,
+                target_label=main_texte,
+                details={
+                    "deleted_question_id": qid,
+                    "attached_mode": attached_mode,
+                    "deleted_questions": bundle["questions"],
+                    "deleted_answers": bundle["answers"],
+                    "deleted_identity_self": bundle["identity_answers_self"],
+                    "deleted_identity_partner": bundle["identity_answers_partner"],
+                    "promoted_child_ids": child_ids if attached_mode != "delete_all" else [],
+                    "mirror_cleared_ids": mirror_cleared_ids if attached_mode != "delete_all" else [],
+                    "restored": False,
+                    "restored_at": None,
+                    "restored_by": None,
+                },
+                nature="Modification",
+            )
 
             conn.commit()
             conn.close()
