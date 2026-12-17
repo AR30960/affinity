@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=39">
+  <link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
   <div class="app-container">
@@ -954,27 +954,27 @@
 
           <!-- 1. Jeux / Pack -->
           <div class="bank-filter-item">
-            <select id="qFilterPack" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Jeu"></select>
+            <select id="qFilterPack" class="custom-select" onchange="onQuestionnaireFilterChanged('pack')" title="Filtrer par Jeu"></select>
           </div>
 
           <!-- 2. Classes (0 à 9 harmonisées) -->
           <div class="bank-filter-item">
-            <select id="qFilterClasse" class="custom-select" onchange="renderQuestionsDeck()" title="Classe de question">
+            <select id="qFilterClasse" class="custom-select" onchange="onQuestionnaireFilterChanged('classe')" title="Classe de question">
               <option value="ALL">Toutes les classes</option>
               <option value="0">0 - Non définies</option>
               <option value="1">1 - Standards</option>
               <option value="2">2 - Personnelles</option>
               <option value="3">3 - Intimes</option>
               <option value="4">4 - Privées</option>
-              <option value="5">5 - A caractère sexuel</option>
+              <option value="5">5 - À caractère sexuel</option>
               <option value="8">8 - Identité</option>
-              <option value="9">9 - Amorales / Interdits</option>
+              <option value="9">9 - Interdits / Fantasmes</option>
             </select>
           </div>
 
           <!-- 3. Types -->
           <div class="bank-filter-item">
-            <select id="qFilterType" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Type">
+            <select id="qFilterType" class="custom-select" onchange="onQuestionnaireFilterChanged('type')" title="Filtrer par Type">
               <option value="ALL">Tous les types</option>
               <option value="M">M - Multi-Axes (V-A-D-P)</option>
               <option value="G">G - Goût Unique</option>
@@ -983,21 +983,21 @@
 
           <!-- 4. Thématiques -->
           <div class="bank-filter-item">
-            <select id="qFilterThematique" class="custom-select" onchange="onQThematiqueChange()" title="Filtrer par Thématique">
+            <select id="qFilterThematique" class="custom-select" onchange="onQuestionnaireFilterChanged('thematique')" title="Filtrer par Thématique">
               <option value="ALL">Toutes les thématiques</option>
             </select>
           </div>
 
-          <!-- 5. Sujets (dynamiques selon la thématique sélectionnée) -->
+          <!-- 5. Sujets (dynamiques selon les filtres actifs) -->
           <div class="bank-filter-item">
-            <select id="qFilterSujet" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Sujet">
+            <select id="qFilterSujet" class="custom-select" onchange="onQuestionnaireFilterChanged('sujet')" title="Filtrer par Sujet">
               <option value="ALL">Tous les sujets</option>
             </select>
           </div>
 
           <!-- 6. Cibles -->
           <div class="bank-filter-item">
-            <select id="qFilterCible" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par Cible">
+            <select id="qFilterCible" class="custom-select" onchange="onQuestionnaireFilterChanged('cible')" title="Filtrer par Cible">
               <option value="ALL">Toutes les cibles</option>
               <option value="0">0 - Mixte (Tous)</option>
               <option value="1">1 - Hommes</option>
@@ -1007,7 +1007,7 @@
 
           <!-- 7. Statut de réponse -->
           <div class="bank-filter-item">
-            <select id="qFilterStatus" class="custom-select" onchange="renderQuestionsDeck()" title="Filtrer par statut de réponse">
+            <select id="qFilterStatus" class="custom-select" onchange="onQuestionnaireFilterChanged('status')" title="Filtrer par statut de réponse">
               <option value="ALL">Toutes les questions</option>
               <option value="UNANSWERED">Non répondues uniquement</option>
               <option value="ANSWERED">Répondues uniquement</option>
@@ -1630,29 +1630,29 @@
           <div class="bank-filters-single-row">
             <!-- 1. Jeux / Pack de question -->
             <div class="bank-filter-item">
-              <select id="bankFilterPack" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Jeu">
+              <select id="bankFilterPack" class="custom-select" onchange="onBankFilterChanged('pack')" title="Filtrer par Jeu">
                 <option value="ALL">Jeux</option>
               </select>
             </div>
 
             <!-- 2. Classes -->
             <div class="bank-filter-item">
-              <select id="bankFilterClasse" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Classe">
+              <select id="bankFilterClasse" class="custom-select" onchange="onBankFilterChanged('classe')" title="Filtrer par Classe">
                 <option value="ALL">Classes</option>
                 <option value="0">0 - Non définies</option>
                 <option value="1">1 - Standards</option>
                 <option value="2">2 - Personnelles</option>
                 <option value="3">3 - Intimes</option>
                 <option value="4">4 - Privées</option>
-                <option value="5">5 - A caractère sexuel</option>
+                <option value="5">5 - À caractère sexuel</option>
                 <option value="8">8 - Identité</option>
-                <option value="9">9 - Amorales / Interdits</option>
+                <option value="9">9 - Interdits / Fantasmes</option>
               </select>
             </div>
 
             <!-- 3. Types -->
             <div class="bank-filter-item">
-              <select id="bankFilterType" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Type">
+              <select id="bankFilterType" class="custom-select" onchange="onBankFilterChanged('type')" title="Filtrer par Type">
                 <option value="ALL">Types</option>
                 <option value="M">M - Multi-Axes (V-A-D-P)</option>
                 <option value="G">G - Goût Unique</option>
@@ -1663,21 +1663,21 @@
 
             <!-- 4. Thématiques (filtre automatiquement les sujets) -->
             <div class="bank-filter-item">
-              <select id="bankFilterThematique" class="custom-select" onchange="onBankThematiqueChange()" title="Filtrer par Thématique">
+              <select id="bankFilterThematique" class="custom-select" onchange="onBankFilterChanged('thematique')" title="Filtrer par Thématique">
                 <option value="ALL">Thématiques</option>
               </select>
             </div>
 
-            <!-- 5. Sujets (affichés par rapport à la thématique sélectionnée) -->
+            <!-- 5. Sujets (affichés par rapport aux filtres sélectionnés) -->
             <div class="bank-filter-item">
-              <select id="bankFilterSujet" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Sujet">
+              <select id="bankFilterSujet" class="custom-select" onchange="onBankFilterChanged('sujet')" title="Filtrer par Sujet">
                 <option value="ALL">Sujets</option>
               </select>
             </div>
 
             <!-- 6. Cibles -->
             <div class="bank-filter-item">
-              <select id="bankFilterCible" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par Cible">
+              <select id="bankFilterCible" class="custom-select" onchange="onBankFilterChanged('cible')" title="Filtrer par Cible">
                 <option value="ALL">Cibles</option>
                 <option value="0">0 - Mixte (Tous)</option>
                 <option value="1">1 - Hommes</option>
@@ -1687,7 +1687,7 @@
 
             <!-- 7. Niveaux (Questions principales vs attachées) -->
             <div class="bank-filter-item">
-              <select id="bankFilterHierarchie" class="custom-select" onchange="renderQuestionsTable()" title="Filtrer par niveau (Questions principales / Questions attachées)">
+              <select id="bankFilterHierarchie" class="custom-select" onchange="onBankFilterChanged('hierarchie')" title="Filtrer par niveau (Questions principales / Questions attachées)">
                 <option value="ALL">Tous les niveaux</option>
                 <option value="MAIN">Questions principales</option>
                 <option value="SUB">Questions attachées</option>
@@ -1752,36 +1752,36 @@
           <div class="bank-filters-single-row">
             <!-- 1. Thématique -->
             <div class="bank-filter-item">
-              <select id="pendingFilterThematique" class="custom-select" onchange="onPendingThematiqueChange()" title="Filtrer par thématique">
+              <select id="pendingFilterThematique" class="custom-select" onchange="onPendingFilterChanged('thematique')" title="Filtrer par thématique">
                 <option value="ALL">Thématiques</option>
               </select>
             </div>
 
             <!-- 2. Classes (0 à 9 harmonisées) -->
             <div class="bank-filter-item">
-              <select id="pendingFilterClasse" class="custom-select" onchange="renderPendingQuestionsTable()" title="Filtrer par classe">
+              <select id="pendingFilterClasse" class="custom-select" onchange="onPendingFilterChanged('classe')" title="Filtrer par classe">
                 <option value="ALL">Classes</option>
                 <option value="0">0 - Non définies</option>
                 <option value="1">1 - Standards</option>
                 <option value="2">2 - Personnelles</option>
                 <option value="3">3 - Intimes</option>
                 <option value="4">4 - Privées</option>
-                <option value="5">5 - A caractère sexuel</option>
+                <option value="5">5 - À caractère sexuel</option>
                 <option value="8">8 - Identité</option>
-                <option value="9">9 - Amorales / Interdits</option>
+                <option value="9">9 - Interdits / Fantasmes</option>
               </select>
             </div>
 
-            <!-- 3. Sujets (dynamiques selon thématique) -->
+            <!-- 3. Sujets (dynamiques selon les filtres actifs) -->
             <div class="bank-filter-item">
-              <select id="pendingFilterSujet" class="custom-select" onchange="renderPendingQuestionsTable()" title="Filtrer par sujet">
+              <select id="pendingFilterSujet" class="custom-select" onchange="onPendingFilterChanged('sujet')" title="Filtrer par sujet">
                 <option value="ALL">Sujets</option>
               </select>
             </div>
 
             <!-- 4. Cible -->
             <div class="bank-filter-item">
-              <select id="pendingFilterCible" class="custom-select" onchange="renderPendingQuestionsTable()" title="Filtrer par cible">
+              <select id="pendingFilterCible" class="custom-select" onchange="onPendingFilterChanged('cible')" title="Filtrer par cible">
                 <option value="ALL">Cibles</option>
                 <option value="0">0 - Mixte (Tous)</option>
                 <option value="1">1 - Hommes</option>
@@ -1791,10 +1791,10 @@
 
             <!-- 5. Type -->
             <div class="bank-filter-item">
-              <select id="pendingFilterType" class="custom-select" onchange="renderPendingQuestionsTable()" title="Filtrer par type">
+              <select id="pendingFilterType" class="custom-select" onchange="onPendingFilterChanged('type')" title="Filtrer par type">
                 <option value="ALL">Types</option>
                 <option value="M">M - Multi-Axes (V-A-D-P)</option>
-                <option value="G">G - Goût Unique (G)</option>
+                <option value="G">G - Goût Unique</option>
                 <option value="P">P - Sur Moi (Personnelles)</option>
                 <option value="T">T - Sur l'Autre (Tolérance)</option>
               </select>
@@ -3103,21 +3103,21 @@
             <label for="editQClasse">Classe *</label>
             <select id="editQClasse" class="form-control" onchange="toggleConfigReponsesSection()">
               <option value="0">0 - Non définies</option>
-              <option value="1">1 - Standards / Ordinaires</option>
+              <option value="1">1 - Standards</option>
               <option value="2">2 - Personnelles</option>
               <option value="3">3 - Intimes</option>
               <option value="4">4 - Privées</option>
-              <option value="5">5 - Hors normes / A caractère sexuel</option>
+              <option value="5">5 - À caractère sexuel</option>
               <option value="8">8 - Identité</option>
-              <option value="9">9 - Amorales / Interdits</option>
+              <option value="9">9 - Interdits / Fantasmes</option>
             </select>
           </div>
           <div class="form-group col">
             <label for="editQCible">Cible *</label>
             <select id="editQCible" class="form-control">
               <option value="0">0 - Mixte (Tous)</option>
-              <option value="1">1 - Homme</option>
-              <option value="2">2 - Femme</option>
+              <option value="1">1 - Hommes</option>
+              <option value="2">2 - Femmes</option>
             </select>
           </div>
         </div>
@@ -3453,7 +3453,7 @@
             <label class="pqa-check-item">
               <input type="checkbox" name="pqaClasse" value="5" checked onchange="updatePqaPreview()">
               <span class="pqa-check-label">
-                <span class="badge-tag classe" style="background:rgba(239,68,68,0.15); color:#f87171; border-color:rgba(239,68,68,0.3);">5 - A caractère sexuel</span>
+                <span class="badge-tag classe" style="background:rgba(239,68,68,0.15); color:#f87171; border-color:rgba(239,68,68,0.3);">5 - À caractère sexuel</span>
                 <span class="pqa-desc-mini">Sensualité, vie intime de couple</span>
               </span>
             </label>
@@ -3927,7 +3927,7 @@
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="5" onchange="updateNmrClassItemState('5')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 5 : Hors normes (À caractère sexuel)</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 5 : À caractère sexuel</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Sexualité, préférences physiques et dynamiques intimes</div>
                   </div>
                 </label>
@@ -3954,7 +3954,7 @@
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="9" onchange="updateNmrClassItemState('9')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 9 : Amorales (Fantasmes / Tabous)</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Classe 9 : Interdits / Fantasmes</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Explorations spécifiques et limites personnelles</div>
                   </div>
                 </label>
@@ -4749,6 +4749,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=62"></script>
+  <script src="app.js?v=63"></script>
 </body>
 </html>

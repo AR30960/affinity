@@ -3745,8 +3745,8 @@ _AI_CLASS_NAMES = {
     2: "Classe 2 (Personnelles)",
     3: "Classe 3 (Intimes)",
     4: "Classe 4 (Privées)",
-    5: "Classe 5 (Hors normes — À caractère sexuel)",
-    9: "Classe 9 (Amorales — Fantasmes / Tabous)"
+    5: "Classe 5 (À caractère sexuel)",
+    9: "Classe 9 (Interdits / Fantasmes)"
 }
 
 _AI_STOPWORDS = {
@@ -5888,9 +5888,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         2: "Classe 2 - Personnelles",
                         3: "Classe 3 - Intimes",
                         4: "Classe 4 - Privées",
-                        5: "Classe 5 - A caractère sexuel",
+                        5: "Classe 5 - À caractère sexuel",
                         8: "Classe 8 - Identité",
-                        9: "Classe 9 - Amorales / Interdits"
+                        9: "Classe 9 - Interdits / Fantasmes"
                     }
                     c.execute(f"SELECT DISTINCT classe FROM questions WHERE classe != 8 AND status = 'validated' {cible_clause} ORDER BY classe ASC")
                     db_classes = [row["classe"] for row in c.fetchall()]

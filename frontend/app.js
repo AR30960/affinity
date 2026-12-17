@@ -21,6 +21,187 @@ function normalizeThematique(th) {
 }
 window.normalizeThematique = normalizeThematique;
 
+// Référentiels canoniques uniques pour tous les regroupements (Questionnaires, Banque, Arbitrage, Matrices & Statistiques)
+const AFFINITY_CLASSE_LABELS = {
+  0: '0 - Non définies',
+  1: '1 - Standards',
+  2: '2 - Personnelles',
+  3: '3 - Intimes',
+  4: '4 - Privées',
+  5: '5 - À caractère sexuel',
+  8: '8 - Identité',
+  9: '9 - Interdits / Fantasmes'
+};
+const AFFINITY_CLASSE_LONG_LABELS = {
+  0: 'Classe 0 - Non définies',
+  1: 'Classe 1 - Standards',
+  2: 'Classe 2 - Personnelles',
+  3: 'Classe 3 - Intimes',
+  4: 'Classe 4 - Privées',
+  5: 'Classe 5 - À caractère sexuel',
+  8: 'Classe 8 - Identité',
+  9: 'Classe 9 - Interdits / Fantasmes'
+};
+const AFFINITY_CIBLE_LABELS = {
+  0: '0 - Mixte (Tous)',
+  1: '1 - Hommes',
+  2: '2 - Femmes'
+};
+const AFFINITY_TYPE_LABELS = {
+  M: 'M - Multi-Axes (V-A-D-P)',
+  G: 'G - Goût Unique',
+  P: 'P - Sur Moi (Personnelles)',
+  T: "T - Sur l'Autre (Tolérance)"
+};
+window.AFFINITY_CLASSE_LABELS = AFFINITY_CLASSE_LABELS;
+window.AFFINITY_CLASSE_LONG_LABELS = AFFINITY_CLASSE_LONG_LABELS;
+window.AFFINITY_CIBLE_LABELS = AFFINITY_CIBLE_LABELS;
+window.AFFINITY_TYPE_LABELS = AFFINITY_TYPE_LABELS;
+
+/**
+ * Met à jour dynamiquement des listes <select> dépendantes (filtres en cascade).
+ * Pour chaque filtre, ne conserve que les valeurs réellement présentes compte tenu
+ * des autres sélections actives, et réinitialise sur 'ALL' toute sélection aval
+ * devenue incompatible avec le filtre venant d'être modifié.
+ */
+function refreshCascadingFilters(pool, specs, changedKey = null) {
+  const safePool = Array.isArray(pool) ? pool : [];
+  const vals = {};
+  const els = {};
+
+  specs.forEach(sp => {
+    const el = document.getElementById(sp.elId);
+    els[sp.key] = el;
+    vals[sp.key] = el ? (el.value || 'ALL') : 'ALL';
+  });
+
+  const itemMatchesSpec = (q, sp, v) => {
+    if (!v || v === 'ALL') return true;
+    if (typeof sp.match === 'function') return sp.match(q, v);
+    return String(sp.getValue(q)) === String(v);
+  };
+
+  const filterPoolExcluding = (excludeSet) => {
+    return safePool.filter(q => {
+      for (const sp of specs) {
+        if (excludeSet.has(sp.key)) continue;
+        const v = vals[sp.key];
+        if (!v || v === 'ALL') continue;
+        if (!itemMatchesSpec(q, sp, v)) return false;
+      }
+      return true;
+    });
+  };
+
+  // Si l'utilisateur vient de changer un filtre, réinitialiser d'abord les filtres incompatibles avec ce changement
+  if (changedKey) {
+    const changedSpec = specs.find(s => s.key === changedKey);
+    const changedVal = vals[changedKey];
+    if (changedSpec && changedVal && changedVal !== 'ALL') {
+      // Si changement de thématique, remettre à zéro le sujet s'il n'appartient pas à cette thématique
+      if (changedKey === 'thematique' && vals.sujet && vals.sujet !== 'ALL') {
+        const hasSujetInThema = safePool.some(q =>
+          itemMatchesSpec(q, changedSpec, changedVal) &&
+          String(q.sujet || '').trim() === String(vals.sujet)
+        );
+        if (!hasSujetInThema) vals.sujet = 'ALL';
+      }
+      // Vérifier l'intersection globale ; si vide, relâcher les autres filtres incompatibles du plus aval au plus amont
+      const allMatched = filterPoolExcluding(new Set());
+      if (allMatched.length === 0) {
+        const changedPool = safePool.filter(q => itemMatchesSpec(q, changedSpec, changedVal));
+        if (changedPool.length > 0) {
+          for (let i = specs.length - 1; i >= 0; i--) {
+            const sp = specs[i];
+            if (sp.key === changedKey || vals[sp.key] === 'ALL') continue;
+            const stillEmpty = filterPoolExcluding(new Set()).length === 0;
+            if (stillEmpty) {
+              const okWithChanged = changedPool.some(q => itemMatchesSpec(q, sp, vals[sp.key]));
+              if (!okWithChanged || filterPoolExcluding(new Set()).length === 0) {
+                vals[sp.key] = 'ALL';
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Stabilisation en cascade (max 3 passes) pour les filtres à options dynamiques
+  for (let pass = 0; pass < 3; pass++) {
+    let anyReset = false;
+    for (const sp of specs) {
+      if (sp.dynamic === false || !els[sp.key]) continue;
+      const exclude = new Set([sp.key]);
+      if (sp.key === 'thematique') exclude.add('sujet');
+      const subPool = filterPoolExcluding(exclude);
+      const avail = new Set();
+      subPool.forEach(q => {
+        const raw = sp.getValue(q);
+        if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+          avail.add(String(raw));
+        }
+      });
+      if (vals[sp.key] !== 'ALL' && !avail.has(String(vals[sp.key]))) {
+        vals[sp.key] = 'ALL';
+        anyReset = true;
+      }
+    }
+    if (!anyReset) break;
+  }
+
+  // Mise à jour DOM de chaque <select>
+  specs.forEach(sp => {
+    const el = els[sp.key];
+    if (!el) return;
+    const exclude = new Set([sp.key]);
+    if (sp.key === 'thematique') exclude.add('sujet');
+    const subPool = filterPoolExcluding(exclude);
+
+    if (sp.dynamic === false) {
+      if (typeof sp.updateStaticOptions === 'function') {
+        sp.updateStaticOptions(el, subPool, vals[sp.key]);
+      }
+      el.value = vals[sp.key] || 'ALL';
+      return;
+    }
+
+    const existingAllOpt = el.querySelector('option[value="ALL"]');
+    const fallbackAll = existingAllOpt ? existingAllOpt.textContent : 'Tous';
+
+    const mapItems = new Map();
+    subPool.forEach(q => {
+      const raw = sp.getValue(q);
+      if (raw === undefined || raw === null || String(raw).trim() === '') return;
+      const keyStr = String(raw);
+      if (!mapItems.has(keyStr)) mapItems.set(keyStr, []);
+      mapItems.get(keyStr).push(q);
+    });
+
+    let keys = Array.from(mapItems.keys());
+    if (typeof sp.sortKeys === 'function') {
+      keys = sp.sortKeys(keys, mapItems);
+    } else {
+      keys.sort((a, b) => a.localeCompare(b, 'fr'));
+    }
+
+    const allLabel = typeof sp.allLabel === 'function'
+      ? sp.allLabel(keys.length, subPool.length)
+      : (sp.allLabel || fallbackAll);
+
+    let html = `<option value="ALL">${escapeHtml(allLabel)}</option>`;
+    keys.forEach(k => {
+      const label = typeof sp.getLabel === 'function' ? sp.getLabel(k, mapItems.get(k)) : k;
+      html += `<option value="${escapeHtml(k)}">${escapeHtml(label)}</option>`;
+    });
+    el.innerHTML = html;
+    el.value = (vals[sp.key] && mapItems.has(String(vals[sp.key]))) ? String(vals[sp.key]) : 'ALL';
+  });
+
+  return vals;
+}
+window.refreshCascadingFilters = refreshCascadingFilters;
+
 // Helpers d'identification et d'affichage homogène des profils générés par l'IA
 function isAiProfile(p) {
   if (!p) return false;
@@ -1265,14 +1446,7 @@ function initEventListeners() {
     setActiveProfile(parseInt(e.target.value, 10));
   });
 
-  // Filtres questionnaire
-  document.getElementById('qFilterPack')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterClasse')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterType')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterThematique')?.addEventListener('change', () => onQThematiqueChange());
-  document.getElementById('qFilterSujet')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterCible')?.addEventListener('change', renderQuestionsDeck);
-  document.getElementById('qFilterStatus')?.addEventListener('change', renderQuestionsDeck);
+  // Filtres questionnaire (les <select> utilisent onchange="onQuestionnaireFilterChanged(...)" dans index.html)
   document.getElementById('btnResetQFilters')?.addEventListener('click', resetQuestionnaireFilters);
 
   // Recherche Profils
@@ -1330,22 +1504,8 @@ function initEventListeners() {
     btnAddQ.addEventListener('click', openAddQuestionModal);
   }
 
-  // Filtres de la banque de questions (sur une seule ligne : Jeu, Thématique, Classes, Sujets, Cible, Type, Hiérarchie)
-  document.getElementById('bankFilterPack')?.addEventListener('change', () => renderQuestionsTable());
-  document.getElementById('bankFilterThematique')?.addEventListener('change', () => onBankThematiqueChange());
-  document.getElementById('bankFilterClasse')?.addEventListener('change', () => renderQuestionsTable());
-  document.getElementById('bankFilterSujet')?.addEventListener('change', () => renderQuestionsTable());
-  document.getElementById('bankFilterCible')?.addEventListener('change', () => renderQuestionsTable());
-  document.getElementById('bankFilterType')?.addEventListener('change', () => renderQuestionsTable());
-  document.getElementById('bankFilterHierarchie')?.addEventListener('change', () => renderQuestionsTable());
+  // Filtres de la banque de questions et d'arbitrage (les <select> utilisent onchange="onBankFilterChanged/onPendingFilterChanged")
   document.getElementById('btnResetBankFilters')?.addEventListener('click', resetBankFilters);
-
-  // Filtres arbitrage (Jeu 3 / Propositions en attente)
-  document.getElementById('pendingFilterThematique')?.addEventListener('change', () => onPendingThematiqueChange());
-  document.getElementById('pendingFilterSujet')?.addEventListener('change', () => renderPendingQuestionsTable());
-  document.getElementById('pendingFilterClasse')?.addEventListener('change', () => renderPendingQuestionsTable());
-  document.getElementById('pendingFilterCible')?.addEventListener('change', () => renderPendingQuestionsTable());
-  document.getElementById('pendingFilterType')?.addEventListener('change', () => renderPendingQuestionsTable());
   document.getElementById('pendingSearchInput')?.addEventListener('input', () => renderPendingQuestionsTable());
   document.getElementById('btnResetPendingFilters')?.addEventListener('click', resetPendingFilters);
 
@@ -5567,173 +5727,116 @@ function isQuestionAnswered(q) {
   return getQuestionAnswerProgress(q).complete;
 }
 
-function updateQuestionnaireFilters() {
-  const filterThema = document.getElementById('qFilterThematique');
+function getQuestionnaireFilterSpecs() {
+  return [
+    {
+      key: 'pack',
+      elId: 'qFilterPack',
+      allLabel: cnt => `Tous les jeux (${cnt})`,
+      getValue: q => String(q.pack_id || 1),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: (k, items) => (items[0] && items[0].pack_nom) || (state.packs.find(p => String(p.id) === String(k))?.nom) || `Jeu ${k}`
+    },
+    {
+      key: 'classe',
+      elId: 'qFilterClasse',
+      allLabel: cnt => `Toutes les classes (${cnt})`,
+      getValue: q => String(q.classe),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: k => window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`
+    },
+    {
+      key: 'type',
+      elId: 'qFilterType',
+      allLabel: cnt => `Tous les types (${cnt})`,
+      getValue: q => normalizeQuestionTypeCode(q.type),
+      sortKeys: keys => {
+        const order = { M: 0, G: 1, P: 2, T: 3 };
+        return keys.sort((a, b) => (order[a] ?? 9) - (order[b] ?? 9));
+      },
+      getLabel: k => window.AFFINITY_TYPE_LABELS[k] || k
+    },
+    {
+      key: 'thematique',
+      elId: 'qFilterThematique',
+      allLabel: cnt => `Toutes les thématiques (${cnt})`,
+      getValue: q => normalizeThematique(q.thematique),
+      sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
+      getLabel: k => k
+    },
+    {
+      key: 'sujet',
+      elId: 'qFilterSujet',
+      allLabel: cnt => `Tous les sujets (${cnt})`,
+      getValue: q => String(q.sujet || '').trim(),
+      sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
+      getLabel: k => k
+    },
+    {
+      key: 'cible',
+      elId: 'qFilterCible',
+      allLabel: cnt => `Toutes les cibles (${cnt})`,
+      getValue: q => String(q.cible ?? 0),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: k => window.AFFINITY_CIBLE_LABELS[k] || `Cible ${k}`
+    },
+    {
+      key: 'status',
+      elId: 'qFilterStatus',
+      dynamic: false,
+      match: (q, v) => v === 'UNANSWERED' ? !isQuestionAnswered(q) : (v === 'ANSWERED' ? isQuestionAnswered(q) : true),
+      updateStaticOptions: (el, subPool) => {
+        let ans = 0; let unans = 0;
+        subPool.forEach(q => { if (isQuestionAnswered(q)) ans++; else unans++; });
+        const oAll = el.querySelector('option[value="ALL"]');
+        const oUn = el.querySelector('option[value="UNANSWERED"]');
+        const oAn = el.querySelector('option[value="ANSWERED"]');
+        if (oAll) oAll.textContent = `Toutes les questions (${subPool.length})`;
+        if (oUn) oUn.textContent = `Non répondues uniquement (${unans})`;
+        if (oAn) oAn.textContent = `Répondues uniquement (${ans})`;
+      }
+    },
+    {
+      key: 'hierarchie',
+      elId: 'qFilterHierarchie',
+      dynamic: false,
+      match: (q, v) => {
+        const isSub = Boolean(q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
+        return v === 'MAIN' ? !isSub : (v === 'SUB' ? isSub : true);
+      }
+    }
+  ];
+}
+
+function updateQuestionnaireFilters(changedKey = null) {
   const filterPack = document.getElementById('qFilterPack');
   const filterClasse = document.getElementById('qFilterClasse');
-  const filterType = document.getElementById('qFilterType');
-  const filterStatus = document.getElementById('qFilterStatus');
-  const filterCible = document.getElementById('qFilterCible');
   if (!filterPack || !filterClasse) return;
-
   const eligible = getActiveProfileEligibleQuestions();
-  const availableThemas = Array.from(new Set(eligible.map(q => normalizeThematique(q.thematique)).filter(Boolean))).sort();
-  const availablePackIds = new Set(eligible.map(q => q.pack_id));
-  const availableClasses = new Set(eligible.map(q => q.classe));
-  const availableTypes = new Set(eligible.map(q => normalizeQuestionTypeCode(q.type)).filter(Boolean));
-
-  if (filterThema) {
-    const prevThema = filterThema.value;
-    filterThema.innerHTML = `<option value="ALL">Toutes les thématiques (${availableThemas.length})</option>` +
-      availableThemas.map(th => `<option value="${escapeHtml(th)}">${escapeHtml(th)}</option>`).join('');
-    if (prevThema === 'ALL' || availableThemas.includes(prevThema)) {
-      filterThema.value = prevThema;
-    } else {
-      filterThema.value = 'ALL';
-    }
-  }
-
-  // Mise à jour dynamique des sujets filtrés selon la thématique active
-  updateQuestionnaireSujetsDropdown();
-
-  // Filtre Pack / Jeu
-  const prevPack = filterPack.value;
-  filterPack.innerHTML = `<option value="ALL">Tous les jeux autorisés (${availablePackIds.size})</option>` +
-    state.packs
-      .filter(pk => availablePackIds.has(pk.id))
-      .map(pk => `<option value="${pk.id}">${escapeHtml(pk.nom)}</option>`).join('');
-  if (prevPack === 'ALL' || availablePackIds.has(parseInt(prevPack, 10))) {
-    filterPack.value = prevPack;
-  } else {
-    filterPack.value = 'ALL';
-  }
-
-  // Filtre Classes (Harmonisé 0 à 9)
-  const prevClasse = filterClasse.value;
-  const classeLabels = {
-    0: '0 - Non définies',
-    1: '1 - Standards',
-    2: '2 - Personnelles',
-    3: '3 - Intimes',
-    4: '4 - Privées',
-    5: '5 - A caractère sexuel',
-    8: '8 - Identité',
-    9: '9 - Amorales / Interdits'
-  };
-  filterClasse.innerHTML = `<option value="ALL">Toutes les classes autorisées (${availableClasses.size})</option>` +
-    Array.from(availableClasses)
-      .sort((a, b) => a - b)
-      .map(cId => `<option value="${cId}">${classeLabels[cId] || 'Classe ' + cId}</option>`).join('');
-  if (prevClasse === 'ALL' || availableClasses.has(parseInt(prevClasse, 10))) {
-    filterClasse.value = prevClasse;
-  } else {
-    filterClasse.value = 'ALL';
-  }
-
-  // Filtre Types dans le questionnaire
-  if (filterType) {
-    const prevType = filterType.value || 'ALL';
-    const typeDefs = [
-      { code: 'M', label: 'M - Multi-Axes (V-A-D-P)' },
-      { code: 'G', label: 'G - Goût Unique' },
-      { code: 'P', label: 'P - Sur Moi (Personnelles)' },
-      { code: 'T', label: 'T - Sur l\'Autre (Tolérance)' }
-    ].filter(td => availableTypes.has(td.code) || td.code === 'M' || td.code === 'G');
-    filterType.innerHTML = `<option value="ALL">Tous les types (${availableTypes.size})</option>` +
-      typeDefs.map(td => `<option value="${td.code}">${escapeHtml(td.label)}</option>`).join('');
-    if (prevType === 'ALL' || availableTypes.has(prevType)) {
-      filterType.value = prevType;
-    } else {
-      filterType.value = 'ALL';
-    }
-  }
-
-  // Filtre Cible dans le questionnaire
-  if (filterCible) {
-    const prevCible = filterCible.value || 'ALL';
-    filterCible.innerHTML = `
-      <option value="ALL">Toutes les cibles</option>
-      <option value="0">0 - Mixte (Tous)</option>
-      <option value="1">1 - Hommes</option>
-      <option value="2">2 - Femmes</option>
-    `;
-    if (['ALL', '0', '1', '2'].includes(prevCible)) {
-      filterCible.value = prevCible;
-    } else {
-      filterCible.value = 'ALL';
-    }
-  }
-
-  // Filtre par statut de réponse (Toutes, Non répondues uniquement, Répondues uniquement)
-  if (filterStatus) {
-    const prevStatus = filterStatus.value || 'ALL';
-    let unansCount = 0;
-    let ansCount = 0;
-    eligible.forEach(q => {
-      if (isQuestionAnswered(q)) ansCount++;
-      else unansCount++;
-    });
-    filterStatus.innerHTML = `
-      <option value="ALL">Toutes les questions (${eligible.length})</option>
-      <option value="UNANSWERED">Non répondues uniquement (${unansCount})</option>
-      <option value="ANSWERED">Répondues uniquement (${ansCount})</option>
-    `;
-    if (['ALL', 'UNANSWERED', 'ANSWERED'].includes(prevStatus)) {
-      filterStatus.value = prevStatus;
-    } else {
-      filterStatus.value = 'ALL';
-    }
-  }
+  refreshCascadingFilters(eligible, getQuestionnaireFilterSpecs(), changedKey);
 }
 
 function updateQuestionnaireSujetsDropdown() {
-  const filterThema = document.getElementById('qFilterThematique');
-  const filterSujet = document.getElementById('qFilterSujet');
-  if (!filterSujet) return;
-
-  const eligible = getActiveProfileEligibleQuestions();
-  const currentThema = filterThema ? filterThema.value : 'ALL';
-  const prevSujet = filterSujet.value || 'ALL';
-
-  const filteredQuestions = (currentThema === 'ALL')
-    ? eligible
-    : eligible.filter(q => normalizeThematique(q.thematique) === currentThema);
-
-  const sujets = Array.from(new Set(filteredQuestions.map(q => q.sujet).filter(Boolean))).sort();
-  filterSujet.innerHTML = `<option value="ALL">Tous les sujets (${sujets.length})</option>` +
-    sujets.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-
-  if (prevSujet === 'ALL' || sujets.includes(prevSujet)) {
-    filterSujet.value = prevSujet;
-  } else {
-    filterSujet.value = 'ALL';
-  }
+  updateQuestionnaireFilters('thematique');
 }
 
-function onQThematiqueChange() {
-  updateQuestionnaireSujetsDropdown();
+function onQuestionnaireFilterChanged(changedKey = null) {
+  updateQuestionnaireFilters(changedKey);
   renderQuestionsDeck();
+}
+window.onQuestionnaireFilterChanged = onQuestionnaireFilterChanged;
+
+function onQThematiqueChange() {
+  onQuestionnaireFilterChanged('thematique');
 }
 window.onQThematiqueChange = onQThematiqueChange;
 
 function resetQuestionnaireFilters() {
-  const fPack = document.getElementById('qFilterPack');
-  if (fPack) fPack.value = 'ALL';
-  const fClasse = document.getElementById('qFilterClasse');
-  if (fClasse) fClasse.value = 'ALL';
-  const fType = document.getElementById('qFilterType');
-  if (fType) fType.value = 'ALL';
-  const fThema = document.getElementById('qFilterThematique');
-  if (fThema) fThema.value = 'ALL';
-  updateQuestionnaireSujetsDropdown();
-  const fSujet = document.getElementById('qFilterSujet');
-  if (fSujet) fSujet.value = 'ALL';
-  const fCible = document.getElementById('qFilterCible');
-  if (fCible) fCible.value = 'ALL';
-  const fStatus = document.getElementById('qFilterStatus');
-  if (fStatus) fStatus.value = 'ALL';
-  const fHier = document.getElementById('qFilterHierarchie');
-  if (fHier) fHier.value = 'ALL';
+  ['qFilterPack', 'qFilterClasse', 'qFilterType', 'qFilterThematique', 'qFilterSujet', 'qFilterCible', 'qFilterStatus', 'qFilterHierarchie'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = 'ALL';
+  });
+  updateQuestionnaireFilters(null);
   renderQuestionsDeck();
 }
 window.resetQuestionnaireFilters = resetQuestionnaireFilters;
@@ -5826,16 +5929,7 @@ function renderQuestionsDeck() {
     return;
   }
 
-  const classeLabels = {
-    0: '0 - Non définies',
-    1: '1 - Standards',
-    2: '2 - Personnelles',
-    3: '3 - Intimes',
-    4: '4 - Privées',
-    5: '5 - A caractère sexuel',
-    8: '8 - Identité',
-    9: '9 - Amorales / Interdits'
-  };
+  const classeLabels = window.AFFINITY_CLASSE_LABELS;
 
   // Référentiel des profils d'échelles Multi-Axes (aligné avec server.py et les valeurs pivots 1..5, 9)
   const MULTI_SCALE_PROFILES = window.AFFINITY_MULTI_SCALE_PROFILES;
@@ -5941,16 +6035,19 @@ function renderQuestionsDeck() {
           : '<span class="badge-soft" style="background: rgba(148,163,184,0.12); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.25); font-size: 11px; padding: 2px 7px; font-weight: 500;">⚪ À répondre</span>');
 
     const isParent = Boolean(q.subquestions_count && q.subquestions_count > 0);
+    const isOutsideFilter = Boolean(q._isOutsideFilter);
     let hierBadge = '';
     if (isSub) {
-      const parentName = q.parent_texte ? escapeHtml(q.parent_texte) : `#${q.n_quest_lie}`;
       hierBadge = `<span class="badge-tag subquestion-tag" title="Question de précision attachée à #${q.n_quest_lie}">↳ Précision de #${q.n_quest_lie}</span>`;
     } else if (isParent) {
       hierBadge = `<span class="badge-tag parent-tag" title="Question d'origine regroupant ${q.subquestions_count} question(s) de précision">📂 Question d'origine (${q.subquestions_count})</span>`;
     }
+    const outsideBadge = isOutsideFilter
+      ? `<span class="badge-outside-filter" title="Question parente affichée hors critères de filtre pour conserver l'arborescence de ses questions attachées">🔍 Hors filtre (question parente)</span>`
+      : '';
 
     return `
-      <div class="question-card ${isSub ? 'is-subquestion' : ''}" id="qcard-${q.id}">
+      <div class="question-card ${isSub ? 'is-subquestion' : ''}${isOutsideFilter ? ' is-outside-filter-parent' : ''}" id="qcard-${q.id}">
         <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
           <div class="q-badge-group" style="flex: 1 1 320px;">
             <span class="badge-tag">#${q.id} &bull; ${escapeHtml(q.thematique || '')} &bull; ${escapeHtml(q.sujet || '')}</span>
@@ -5960,6 +6057,7 @@ function renderQuestionsDeck() {
             ${cibleBadgeHtml}
             ${statusBadgeHtml}
             ${hierBadge}
+            ${outsideBadge}
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             ${!isContextOnly ? `
@@ -5980,18 +6078,16 @@ function renderQuestionsDeck() {
   // Rendu hiérarchique selon le filtre sélectionné
   if (hierarchieFilter === 'MAIN') {
     deck.innerHTML = adminBannerHtml + filtered.map(q => renderSingleQuestionCard(q, false)).join('');
-  } else if (hierarchieFilter === 'SUB') {
-    deck.innerHTML = adminBannerHtml + filtered.map(q => renderSingleQuestionCard(q, true)).join('');
   } else {
     // Regroupement hiérarchique complet : Question d'origine -> Questions de précision attachées
     const mainQuestions = filtered.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || q.classe === 8);
     const subQuestions = filtered.filter(q => q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
 
-    // Si un filtre de Jeu (ex: Jeu 2) est actif et exclut la question principale d'une sous-question,
-    // ajouter quand même la question principale en tête pour conserver l'arborescence.
+    // Si un filtre (Jeu, Classe, Type, Thématique, Sujet, Cible, Statut...) exclut la question parente
+    // d'une question attachée retenue, afficher tout de même la question parente et la matérialiser visuellement.
     const eligibleIds = new Set(eligible.map(eq => eq.id));
     const treeMains = [...mainQuestions];
-    if (packFilter !== 'ALL' && subQuestions.length > 0) {
+    if (subQuestions.length > 0) {
       const existingMainIds = new Set(treeMains.map(mq => mq.id));
       const allSourceQuestions = Array.isArray(state.questions) ? state.questions : [];
       subQuestions.forEach(sq => {
@@ -6003,8 +6099,8 @@ function renderQuestionsDeck() {
           existingMainIds.add(pid);
           treeMains.push({
             ...parentObj,
-            _isPackContextOnly: !eligibleIds.has(pid),
-            _isOutsidePackFilter: true
+            _isContextOnly: !eligibleIds.has(pid),
+            _isOutsideFilter: true
           });
         }
       });
@@ -6015,7 +6111,7 @@ function renderQuestionsDeck() {
 
     treeMains.forEach(mainQ => {
       // 1. Carte de la question d'origine
-      deckHtml += renderSingleQuestionCard(mainQ, false, !!mainQ._isPackContextOnly);
+      deckHtml += renderSingleQuestionCard(mainQ, false, !!mainQ._isContextOnly);
 
       // 2. Questions de précision attachées à cette question d'origine
       const attachedSubs = subQuestions.filter(sq => sq.n_quest_lie === mainQ.id);
@@ -6122,7 +6218,7 @@ function applyQStatFilter(filterKind, filterVal, extraVal = '') {
     }
   };
   ['qFilterPack', 'qFilterClasse', 'qFilterType', 'qFilterThematique', 'qFilterSujet', 'qFilterCible', 'qFilterStatus', 'qFilterHierarchie'].forEach(id => setVal(id, 'ALL'));
-  updateQuestionnaireSujetsDropdown();
+  updateQuestionnaireFilters(null);
 
   if (filterKind === 'pack') {
     setVal('qFilterPack', filterVal);
@@ -6132,11 +6228,10 @@ function applyQStatFilter(filterKind, filterVal, extraVal = '') {
     setVal('qFilterType', filterVal);
   } else if (filterKind === 'thematique') {
     setVal('qFilterThematique', filterVal);
-    updateQuestionnaireSujetsDropdown();
   } else if (filterKind === 'sujet') {
     if (extraVal) {
       setVal('qFilterThematique', extraVal);
-      updateQuestionnaireSujetsDropdown();
+      updateQuestionnaireFilters('thematique');
     }
     setVal('qFilterSujet', filterVal);
   } else if (filterKind === 'cible') {
@@ -6147,6 +6242,7 @@ function applyQStatFilter(filterKind, filterVal, extraVal = '') {
     setVal('qFilterStatus', filterVal);
   }
 
+  updateQuestionnaireFilters(filterKind);
   toggleQuestionnaireStatsView(false);
 }
 window.applyQStatFilter = applyQStatFilter;
@@ -6233,16 +6329,7 @@ function renderQuestionnaireStatistics() {
   }).filter(g => g.total > 0);
 
   // 2. Regroupement par Classe de Sensibilité
-  const classeLabels = {
-    0: '0 - Non définies',
-    1: '1 - Standards',
-    2: '2 - Personnelles',
-    3: '3 - Intimes',
-    4: '4 - Privées',
-    5: '5 - A caractère sexuel',
-    8: '8 - Identité',
-    9: '9 - Amorales / Interdits'
-  };
+  const classeLabels = window.AFFINITY_CLASSE_LABELS;
   const classeColors = {
     0: '#94a3b8', 1: '#38bdf8', 2: '#818cf8', 3: '#f472b6', 4: '#c084fc', 5: '#fb7185', 8: '#34d399', 9: '#fbbf24'
   };
@@ -7116,10 +7203,7 @@ async function openMatchesHistoryForProfile(partnerId) {
       return;
     }
 
-    const classeLabels = {
-      1: 'Classe 1 (Standards)', 2: 'Classe 2 (Personnelles)', 3: 'Classe 3 (Intimes)',
-      4: 'Classe 4 (Privées)', 5: 'Classe 5 (Hors normes)', 9: 'Classe 9 (Amorales)'
-    };
+    const classeLabels = window.AFFINITY_CLASSE_LONG_LABELS;
 
     if (listEl) {
       listEl.innerHTML = matches.map((m, idx) => {
@@ -7407,10 +7491,7 @@ function renderMatchRequests(data) {
   if (countSentBadge) countSentBadge.textContent = sent.length ? `${sent.length}` : '0';
   updateNavAffinityPendingBadge(pendingReceived.length);
 
-  const classeLabels = {
-    1: 'Classe 1 (Standards)', 2: 'Classe 2 (Personnelles)', 3: 'Classe 3 (Intimes)',
-    4: 'Classe 4 (Privées)', 5: 'Classe 5 (Hors normes)', 9: 'Classe 9 (Amorales)'
-  };
+  const classeLabels = window.AFFINITY_CLASSE_LONG_LABELS;
 
   // 1. Demandes Reçues (Destinataire : validation complète ou partielle par classe)
   if (receivedList) {
@@ -9749,77 +9830,101 @@ function renderRadarChart(thematiques) {
 // BANQUE DE QUESTIONS : Présentation en cartes (Deck) & Filtres sur 1 seule ligne
 // ============================================================================
 
-function populateBankFilters() {
-  // 0. Remplissage des Jeux (Packs)
-  const packSelect = document.getElementById('bankFilterPack');
-  if (packSelect) {
-    const prevPack = packSelect.value || 'ALL';
-    const packsList = (state.packs && state.packs.length > 0)
-      ? state.packs
-      : [
-          { id: 1, nom: 'Jeu 1 (Questionnaire initial)' },
-          { id: 2, nom: 'Jeu 2 (Approfondissement)' },
-          { id: 3, nom: 'Jeu 3 (Questions abonnés)' }
-        ];
-
-    packSelect.innerHTML = `<option value="ALL">Jeux</option>` +
-      packsList.map(pk => `<option value="${pk.id}">${escapeHtml(pk.nom)}</option>`).join('');
-
-    if (prevPack === 'ALL' || packsList.some(p => String(p.id) === String(prevPack))) {
-      packSelect.value = prevPack;
-    } else {
-      packSelect.value = 'ALL';
+function getBankFilterSpecs() {
+  return [
+    {
+      key: 'pack',
+      elId: 'bankFilterPack',
+      allLabel: cnt => `Jeux (${cnt})`,
+      getValue: q => String(q.pack_id || 1),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: (k, items) => (items[0] && items[0].pack_nom) || (state.packs.find(p => String(p.id) === String(k))?.nom) || `Jeu ${k}`
+    },
+    {
+      key: 'classe',
+      elId: 'bankFilterClasse',
+      allLabel: cnt => `Classes (${cnt})`,
+      getValue: q => String(q.classe),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: k => window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`
+    },
+    {
+      key: 'type',
+      elId: 'bankFilterType',
+      allLabel: cnt => `Types (${cnt})`,
+      getValue: q => normalizeQuestionTypeCode(q.type),
+      sortKeys: keys => {
+        const order = { M: 0, G: 1, P: 2, T: 3 };
+        return keys.sort((a, b) => (order[a] ?? 9) - (order[b] ?? 9));
+      },
+      getLabel: k => window.AFFINITY_TYPE_LABELS[k] || k
+    },
+    {
+      key: 'thematique',
+      elId: 'bankFilterThematique',
+      allLabel: cnt => `Thématiques (${cnt})`,
+      getValue: q => normalizeThematique(q.thematique),
+      sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
+      getLabel: k => k
+    },
+    {
+      key: 'sujet',
+      elId: 'bankFilterSujet',
+      allLabel: cnt => `Sujets (${cnt})`,
+      getValue: q => String(q.sujet || '').trim(),
+      sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
+      getLabel: k => k
+    },
+    {
+      key: 'cible',
+      elId: 'bankFilterCible',
+      allLabel: cnt => `Cibles (${cnt})`,
+      getValue: q => String(q.cible ?? 0),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: k => window.AFFINITY_CIBLE_LABELS[k] || `Cible ${k}`
+    },
+    {
+      key: 'hierarchie',
+      elId: 'bankFilterHierarchie',
+      dynamic: false,
+      match: (q, v) => {
+        const isAttachedSub = Boolean(q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
+        return v === 'MAIN' ? !isAttachedSub : (v === 'SUB' ? isAttachedSub : true);
+      },
+      updateStaticOptions: (el, subPool) => {
+        let mainCnt = 0; let subCnt = 0;
+        subPool.forEach(q => {
+          const isSub = Boolean(q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8);
+          if (isSub) subCnt++; else mainCnt++;
+        });
+        const oAll = el.querySelector('option[value="ALL"]');
+        const oMain = el.querySelector('option[value="MAIN"]');
+        const oSub = el.querySelector('option[value="SUB"]');
+        if (oAll) oAll.textContent = `Hiérarchie (${subPool.length})`;
+        if (oMain) oMain.textContent = `Principales uniquement (${mainCnt})`;
+        if (oSub) oSub.textContent = `Attachées uniquement (${subCnt})`;
+      }
     }
-  }
+  ];
+}
 
-  // 1. Remplissage des Thématiques (nom court : "Thématiques")
-  const themaSelect = document.getElementById('bankFilterThematique');
-  if (themaSelect) {
-    const prevThema = themaSelect.value || 'ALL';
-    const thematiques = Array.from(new Set(state.questions.map(q => normalizeThematique(q.thematique)).filter(Boolean))).sort();
-
-    themaSelect.innerHTML = `<option value="ALL">Thématiques</option>` +
-      thematiques.map(th => `<option value="${escapeHtml(th)}">${escapeHtml(th)}</option>`).join('');
-
-    if (prevThema === 'ALL' || thematiques.includes(prevThema)) {
-      themaSelect.value = prevThema;
-    } else {
-      themaSelect.value = 'ALL';
-    }
-  }
-
-  // 2. Remplissage des Sujets (nom court : "Sujets")
-  updateBankSujetsDropdown();
+function populateBankFilters(changedKey = null) {
+  const pool = Array.isArray(state.questions) ? state.questions : [];
+  refreshCascadingFilters(pool, getBankFilterSpecs(), changedKey);
 }
 
 function updateBankSujetsDropdown() {
-  const themaSelect = document.getElementById('bankFilterThematique');
-  const sujetSelect = document.getElementById('bankFilterSujet');
-  if (!sujetSelect) return;
-
-  const prevSujet = sujetSelect.value || 'ALL';
-  const currentThema = themaSelect ? themaSelect.value : 'ALL';
-
-  // Si pas de thématique sélectionnée -> afficher tous les sujets
-  // Si thématique sélectionnée -> afficher uniquement les sujets attachés à cette thématique
-  const filteredQuestions = (currentThema === 'ALL')
-    ? state.questions
-    : state.questions.filter(q => normalizeThematique(q.thematique) === String(currentThema));
-
-  const sujets = Array.from(new Set(filteredQuestions.map(q => q.sujet).filter(Boolean))).sort();
-  sujetSelect.innerHTML = `<option value="ALL">Sujets</option>` +
-    sujets.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-
-  if (prevSujet === 'ALL' || sujets.includes(prevSujet)) {
-    sujetSelect.value = prevSujet;
-  } else {
-    sujetSelect.value = 'ALL';
-  }
+  populateBankFilters('thematique');
 }
 
-function onBankThematiqueChange() {
-  updateBankSujetsDropdown();
+function onBankFilterChanged(changedKey = null) {
+  populateBankFilters(changedKey);
   renderBankDeck();
+}
+window.onBankFilterChanged = onBankFilterChanged;
+
+function onBankThematiqueChange() {
+  onBankFilterChanged('thematique');
 }
 window.onBankThematiqueChange = onBankThematiqueChange;
 
@@ -9850,14 +9955,12 @@ window.toggleBankSubquestions = toggleBankSubquestions;
 
 // Carte sous-question (question attachée) dans le deck de la banque
 function renderBankSubCard(sq) {
-  const classeLabels = {
-    0: '0 - Non définies', 1: '1 - Standards', 2: '2 - Personnelles', 3: '3 - Intimes',
-    4: '4 - Privées', 5: '5 - A caractère sexuel', 8: '8 - Identité', 9: '9 - Amorales / Interdits'
-  };
+  const classeLabels = window.AFFINITY_CLASSE_LABELS;
 
   const isMulti = (sq.type === 'M' || sq.type === 'MULTI');
+  const sqAxesStr = isMulti ? resolveQuestionEnabledAxes(sq).join('-') : 'V-A-D-P';
   const typeBadgeHtml = isMulti
-    ? '<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (V-A-D-P)</span>'
+    ? `<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (${sqAxesStr})</span>`
     : (sq.type === 'G' 
         ? '<span class="badge-tag type">Goût (G)</span>' 
         : (sq.type === 'P'
@@ -9969,10 +10072,7 @@ function renderBankDeck() {
       return;
     }
 
-    const classeLabels = {
-      0: '0 - Non définies', 1: '1 - Standards', 2: '2 - Personnelles', 3: '3 - Intimes',
-      4: '4 - Privées', 5: '5 - A caractère sexuel', 8: '8 - Identité', 9: '9 - Amorales / Interdits'
-    };
+    const classeLabels = window.AFFINITY_CLASSE_LABELS;
 
     // Séparation des questions principales et des questions attachées
     const mainQuestions = filtered.filter(q => !q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || q.classe === 8);
@@ -9981,16 +10081,10 @@ function renderBankDeck() {
     const renderedSubIds = new Set();
     let deckHtml = '';
 
-    if (filterHier === 'SUB') {
-      deckHtml = subQuestions.map(sq => renderBankSubCard(sq)).join('');
-      deck.innerHTML = deckHtml;
-      return;
-    }
-
-    // Lorsqu'un filtre par Jeu (ex: Jeu 2) est sélectionné pour des questions attachées,
-    // afficher quand même l'arborescence sous la question principale même si celle-ci n'est pas du même jeu.
+    // Quel que soit le filtre sélectionné (y compris Jeu, Classe, Thématique, Sujet, Cible, Type ou Hiérarchie "Attachées uniquement"),
+    // toujours afficher la question principale parente et matérialiser visuellement lorsqu'elle est hors critères de filtre.
     const treeMains = [...mainQuestions];
-    if (filterPack !== 'ALL' && filterHier !== 'MAIN' && subQuestions.length > 0) {
+    if (filterHier !== 'MAIN' && subQuestions.length > 0) {
       const existingMainIds = new Set(treeMains.map(mq => mq.id));
       subQuestions.forEach(sq => {
         const pid = sq.n_quest_lie;
@@ -9998,10 +10092,15 @@ function renderBankDeck() {
         const parentObj = questionsList.find(item => item.id === pid);
         if (parentObj && Number(parentObj.classe) !== 8) {
           existingMainIds.add(pid);
-          treeMains.push({ ...parentObj, _isOutsidePackContext: true });
+          treeMains.push({ ...parentObj, _isOutsideFilterContext: true });
         }
       });
     }
+
+    const noAttrFilter = (
+      filterPack === 'ALL' && filterThema === 'ALL' && filterClasse === 'ALL' &&
+      filterSujet === 'ALL' && filterCible === 'ALL' && filterType === 'ALL'
+    );
 
     treeMains.forEach(mainQ => {
       // Questions attachées à cette question principale
@@ -10011,15 +10110,14 @@ function renderBankDeck() {
         ? []
         : (attachedSubs.length > 0
             ? attachedSubs
-            : (filterPack === 'ALL' && filterClasse === 'ALL' && filterCible === 'ALL' && filterType === 'ALL'
-                ? totalAttachedSubs
-                : []));
+            : (noAttrFilter ? totalAttachedSubs : []));
 
       subsToDisplay.forEach(sq => renderedSubIds.add(sq.id));
 
       const isMulti = (mainQ.type === 'M' || mainQ.type === 'MULTI');
+      const mainAxesStr = isMulti ? resolveQuestionEnabledAxes(mainQ).join('-') : 'V-A-D-P';
       const typeBadgeHtml = isMulti
-        ? '<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (V-A-D-P)</span>'
+        ? `<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (${mainAxesStr})</span>`
         : (mainQ.type === 'G' 
             ? '<span class="badge-tag type">Goût (G)</span>' 
             : (mainQ.type === 'P'
@@ -10041,12 +10139,13 @@ function renderBankDeck() {
         ? `<span class="badge-tag parent-tag" title="Question principale regroupant ${totalChildrenCount} question(s) attachée(s)">📂 Question principale (${totalChildrenCount})</span>`
         : '';
 
-      const contextPackBadge = mainQ._isOutsidePackContext
-        ? `<span class="badge-tag" style="background:rgba(56,189,248,0.12); color:#7dd3fc; border:1px solid rgba(56,189,248,0.3);" title="Question principale issue d'un autre jeu affichée pour l'arborescence">🌳 Arborescence</span>`
+      const isOutsideFilter = Boolean(mainQ._isOutsideFilterContext);
+      const contextPackBadge = isOutsideFilter
+        ? `<span class="badge-outside-filter" title="Question mère affichée hors critères de filtre pour conserver l'arborescence de ses questions attachées">🔍 Hors filtre (question parente)</span>`
         : '';
 
       deckHtml += `
-        <div class="question-card ${mainQ._isOutsidePackContext ? 'bank-parent-context' : ''}" id="bank-qcard-${mainQ.id}">
+        <div class="question-card ${isOutsideFilter ? 'is-outside-filter-parent' : ''}" id="bank-qcard-${mainQ.id}">
           <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
             <div class="q-badge-group" style="flex: 1 1 360px;">
               <span class="badge-tag">#${mainQ.id} &bull; ${escapeHtml(mainQ.thematique || '')} &bull; ${escapeHtml(mainQ.sujet || '')}</span>
@@ -10137,23 +10236,11 @@ window.renderBankDeck = renderBankDeck;
 window.renderQuestionsTable = renderQuestionsTable;
 
 function resetBankFilters() {
-  const bStatus = document.getElementById('bankFilterStatus');
-  if (bStatus) bStatus.value = 'ALL';
-  const packSel = document.getElementById('bankFilterPack');
-  if (packSel) packSel.value = 'ALL';
-  const themaSel = document.getElementById('bankFilterThematique');
-  if (themaSel) themaSel.value = 'ALL';
-  updateBankSujetsDropdown();
-  const classeSel = document.getElementById('bankFilterClasse');
-  if (classeSel) classeSel.value = 'ALL';
-  const sujetSel = document.getElementById('bankFilterSujet');
-  if (sujetSel) sujetSel.value = 'ALL';
-  const cibleSel = document.getElementById('bankFilterCible');
-  if (cibleSel) cibleSel.value = 'ALL';
-  const typeSel = document.getElementById('bankFilterType');
-  if (typeSel) typeSel.value = 'ALL';
-  const hierSel = document.getElementById('bankFilterHierarchie');
-  if (hierSel) hierSel.value = 'ALL';
+  ['bankFilterStatus', 'bankFilterPack', 'bankFilterClasse', 'bankFilterType', 'bankFilterThematique', 'bankFilterSujet', 'bankFilterCible', 'bankFilterHierarchie'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = 'ALL';
+  });
+  populateBankFilters(null);
   renderBankDeck();
 }
 window.resetBankFilters = resetBankFilters;
@@ -11076,16 +11163,7 @@ function renderBankStatistics() {
       ];
 
   // 2. Définition des Classes de sensibilité
-  const classeLabels = {
-    0: '0 - Non définies',
-    1: '1 - Standards',
-    2: '2 - Personnelles',
-    3: '3 - Intimes',
-    4: '4 - Privées',
-    5: '5 - À caractère sexuel',
-    8: '8 - Identité',
-    9: '9 - Amorales / Interdits'
-  };
+  const classeLabels = window.AFFINITY_CLASSE_LABELS;
 
   const classeColors = {
     0: '#94a3b8',
@@ -11517,7 +11595,6 @@ async function filterBankFromStats(filterType, filterValue, extraVal = null) {
     const themaSel = document.getElementById('bankFilterThematique');
     if (themaSel) {
       themaSel.value = filterValue;
-      onBankThematiqueChange();
     }
     showToast(`Filtre appliqué : Thématique ${filterValue}`);
   } else if (filterType === 'sujet') {
@@ -11525,7 +11602,7 @@ async function filterBankFromStats(filterType, filterValue, extraVal = null) {
       const themaSel = document.getElementById('bankFilterThematique');
       if (themaSel) {
         themaSel.value = extraVal;
-        updateBankSujetsDropdown();
+        populateBankFilters('thematique');
       }
     }
     const sujetSel = document.getElementById('bankFilterSujet');
@@ -11533,6 +11610,7 @@ async function filterBankFromStats(filterType, filterValue, extraVal = null) {
     showToast(`Filtre appliqué : Sujet ${filterValue}`);
   }
 
+  populateBankFilters(filterType);
   renderBankDeck();
 
   // Scroll fluide vers la barre de filtres de la banque
@@ -11543,68 +11621,83 @@ async function filterBankFromStats(filterType, filterValue, extraVal = null) {
 }
 window.filterBankFromStats = filterBankFromStats;
 
+function getPendingFilterSpecs() {
+  return [
+    {
+      key: 'thematique',
+      elId: 'pendingFilterThematique',
+      allLabel: cnt => `Toutes les thématiques (${cnt})`,
+      getValue: q => normalizeThematique(q.thematique),
+      sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
+      getLabel: k => k
+    },
+    {
+      key: 'classe',
+      elId: 'pendingFilterClasse',
+      allLabel: cnt => `Toutes les classes (${cnt})`,
+      getValue: q => String(q.classe),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: k => window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`
+    },
+    {
+      key: 'sujet',
+      elId: 'pendingFilterSujet',
+      allLabel: cnt => `Tous les sujets (${cnt})`,
+      getValue: q => String(q.sujet || '').trim(),
+      sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
+      getLabel: k => k
+    },
+    {
+      key: 'cible',
+      elId: 'pendingFilterCible',
+      allLabel: cnt => `Toutes les cibles (${cnt})`,
+      getValue: q => String(q.cible ?? 0),
+      sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
+      getLabel: k => window.AFFINITY_CIBLE_LABELS[k] || `Cible ${k}`
+    },
+    {
+      key: 'type',
+      elId: 'pendingFilterType',
+      allLabel: cnt => `Tous les types (${cnt})`,
+      getValue: q => normalizeQuestionTypeCode(q.type),
+      sortKeys: keys => {
+        const order = { M: 0, G: 1, P: 2, T: 3 };
+        return keys.sort((a, b) => (order[a] ?? 9) - (order[b] ?? 9));
+      },
+      getLabel: k => window.AFFINITY_TYPE_LABELS[k] || k
+    }
+  ];
+}
+
 function resetPendingFilters() {
   const s = document.getElementById('pendingSearchInput');
   if (s) s.value = '';
-  const fth = document.getElementById('pendingFilterThematique');
-  if (fth) fth.value = 'ALL';
-  updatePendingSujetsDropdown();
-  const fsj = document.getElementById('pendingFilterSujet');
-  if (fsj) fsj.value = 'ALL';
-  const fc = document.getElementById('pendingFilterClasse');
-  if (fc) fc.value = 'ALL';
-  const fcb = document.getElementById('pendingFilterCible');
-  if (fcb) fcb.value = 'ALL';
-  const ft = document.getElementById('pendingFilterType');
-  if (ft) ft.value = 'ALL';
+  ['pendingFilterThematique', 'pendingFilterClasse', 'pendingFilterSujet', 'pendingFilterCible', 'pendingFilterType'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = 'ALL';
+  });
+  populatePendingFilters(null);
   renderPendingQuestionsTable();
 }
 window.resetPendingFilters = resetPendingFilters;
 
-function populatePendingFilters() {
-  const themaSelect = document.getElementById('pendingFilterThematique');
-  if (themaSelect) {
-    const prevThema = themaSelect.value || 'ALL';
-    const thematiques = Array.from(new Set((state.pendingQuestions || []).map(q => normalizeThematique(q.thematique)).filter(Boolean))).sort();
-
-    themaSelect.innerHTML = `<option value="ALL">Toutes les thématiques (${thematiques.length})</option>` +
-      thematiques.map(th => `<option value="${escapeHtml(th)}">${escapeHtml(th)}</option>`).join('');
-
-    if (prevThema === 'ALL' || thematiques.includes(prevThema)) {
-      themaSelect.value = prevThema;
-    } else {
-      themaSelect.value = 'ALL';
-    }
-  }
-  updatePendingSujetsDropdown();
+function populatePendingFilters(changedKey = null) {
+  const pool = Array.isArray(state.pendingQuestions) ? state.pendingQuestions : [];
+  refreshCascadingFilters(pool, getPendingFilterSpecs(), changedKey);
 }
 
 function updatePendingSujetsDropdown() {
-  const themaSelect = document.getElementById('pendingFilterThematique');
-  const sujetSelect = document.getElementById('pendingFilterSujet');
-  if (!sujetSelect) return;
-
-  const prevSujet = sujetSelect.value || 'ALL';
-  const currentThema = themaSelect ? themaSelect.value : 'ALL';
-
-  const filtered = (currentThema === 'ALL')
-    ? (state.pendingQuestions || [])
-    : (state.pendingQuestions || []).filter(q => normalizeThematique(q.thematique) === currentThema);
-
-  const sujets = Array.from(new Set(filtered.map(q => q.sujet).filter(Boolean))).sort();
-  sujetSelect.innerHTML = `<option value="ALL">Tous les sujets (${sujets.length})</option>` +
-    sujets.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-
-  if (prevSujet === 'ALL' || sujets.includes(prevSujet)) {
-    sujetSelect.value = prevSujet;
-  } else {
-    sujetSelect.value = 'ALL';
-  }
+  populatePendingFilters('thematique');
 }
 
-function onPendingThematiqueChange() {
-  updatePendingSujetsDropdown();
+function onPendingFilterChanged(changedKey = null) {
+  populatePendingFilters(changedKey);
   renderPendingQuestionsTable();
+}
+window.onPendingFilterChanged = onPendingFilterChanged;
+
+function onPendingThematiqueChange() {
+  onPendingFilterChanged('thematique');
 }
 window.onPendingThematiqueChange = onPendingThematiqueChange;
 
@@ -11637,16 +11730,7 @@ async function loadPendingQuestions() {
     const kpiContainer = document.getElementById('kpiArbitrageContainer');
     if (kpiContainer) {
       const counts = data.counts_by_class || {};
-      const classeNames = {
-        '0': 'Cl. 0 (Non définies)',
-        '1': 'Cl. 1 (Standards)',
-        '2': 'Cl. 2 (Personnelles)',
-        '3': 'Cl. 3 (Intimes)',
-        '4': 'Cl. 4 (Privées)',
-        '5': 'Cl. 5 (Sexuel)',
-        '8': 'Cl. 8 (Identité)',
-        '9': 'Cl. 9 (Amorales / Interdits)'
-      };
+      const classeNames = window.AFFINITY_CLASSE_LABELS;
       let kpiHtml = `
         <div style="background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.3); border-radius: var(--radius-sm); padding: 10px 14px; text-align: center; min-width: 90px;">
           <div style="font-size: 20px; font-weight: 800; color: #fbbf24;" id="kpiPendingTotal">${data.total}</div>
@@ -11725,21 +11809,13 @@ function renderPendingQuestionsTable() {
     return;
   }
 
-  const classeLabels = {
-    0: '0 - Non définies',
-    1: '1 - Standards',
-    2: '2 - Personnelles',
-    3: '3 - Intimes',
-    4: '4 - Privées',
-    5: '5 - A caractère sexuel',
-    8: '8 - Identité',
-    9: '9 - Amorales / Interdits'
-  };
+  const classeLabels = window.AFFINITY_CLASSE_LABELS;
 
-  const buildPendingBadges = (q, extraBadgeHtml = '') => {
+  const buildPendingBadges = (q, extraBadgeHtml = '', isValidatedRef = false) => {
     const isMulti = (q.type === 'M' || q.type === 'MULTI');
+    const qAxesStr = isMulti ? resolveQuestionEnabledAxes(q).join('-') : 'V-A-D-P';
     const typeBadgeHtml = isMulti
-      ? '<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (V-A-D-P)</span>'
+      ? `<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (${qAxesStr})</span>`
       : (q.type === 'P'
           ? '<span class="badge-tag type" style="background:rgba(59,130,246,0.18); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">Sur Moi (P)</span>'
           : (q.type === 'T'
@@ -11756,6 +11832,10 @@ function renderPendingQuestionsTable() {
       ? `#${q.n_sujet} &bull; ${escapeHtml(q.sujet || '')}`
       : escapeHtml(q.sujet || '');
 
+    const statusBadge = isValidatedRef
+      ? `<span class="badge-soft" style="background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.35); font-size: 11px; padding: 3px 8px; font-weight: 600;">✅ Validée</span>`
+      : `<span class="badge-soft" style="background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); font-size: 11px; padding: 3px 8px; font-weight: 600;">⏳ En attente</span>`;
+
     return `
       <span class="badge-tag">#${q.id} &bull; ${escapeHtml(q.thematique || '')} &bull; ${sujetLabel}</span>
       <span class="badge-tag badge-pack">🎮 ${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}</span>
@@ -11763,9 +11843,7 @@ function renderPendingQuestionsTable() {
       ${typeBadgeHtml}
       ${cibleBadgeHtml}
       ${extraBadgeHtml}
-      <span class="badge-soft" style="background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); font-size: 11px; padding: 3px 8px; font-weight: 600;">
-        ⏳ En attente
-      </span>
+      ${statusBadge}
     `;
   };
 
@@ -11814,19 +11892,49 @@ function renderPendingQuestionsTable() {
     const renderedSubIds = new Set();
     let html = '';
 
-    mainPending.forEach(q => {
+    // Toujours afficher la question mère (en attente hors filtre ou déjà validée en banque) si des questions attachées en attente lui sont liées
+    const treeMainsPending = [...mainPending];
+    if (subPending.length > 0) {
+      const existingMainIds = new Set(treeMainsPending.map(mq => mq.id));
+      const allPending = Array.isArray(state.pendingQuestions) ? state.pendingQuestions : [];
+      const allValidated = Array.isArray(state.questions) ? state.questions : [];
+      subPending.forEach(sq => {
+        const pid = sq.n_quest_lie;
+        if (!pid || existingMainIds.has(pid)) return;
+        const parentPending = allPending.find(p => p.id === pid);
+        const parentValidated = !parentPending ? allValidated.find(p => p.id === pid) : null;
+        if (parentPending && Number(parentPending.classe) !== 8) {
+          existingMainIds.add(pid);
+          treeMainsPending.push({ ...parentPending, _isOutsideFilter: true, _isValidatedRef: false });
+        } else if (parentValidated && Number(parentValidated.classe) !== 8) {
+          existingMainIds.add(pid);
+          treeMainsPending.push({ ...parentValidated, _isOutsideFilter: true, _isValidatedRef: true });
+        }
+      });
+    }
+
+    treeMainsPending.forEach(q => {
       const attachedSubs = subPending.filter(sq => sq.n_quest_lie === q.id);
       attachedSubs.forEach(sq => renderedSubIds.add(sq.id));
       const hasSubs = attachedSubs.length > 0;
+      const isOutsideFilter = Boolean(q._isOutsideFilter);
+      const isValidatedRef = Boolean(q._isValidatedRef);
+
       const parentCountBadge = hasSubs
         ? `<span class="badge-tag parent-tag" title="Question principale regroupant ${attachedSubs.length} question(s) attachée(s)">📂 Question principale (${attachedSubs.length})</span>`
         : '';
+      const outsideBadge = isValidatedRef
+        ? `<span class="badge-outside-filter is-ref" title="Question mère déjà validée en banque et affichée ici comme référence pour ses questions attachées en attente">📚 Question mère validée (référence)</span>`
+        : (isOutsideFilter
+            ? `<span class="badge-outside-filter" title="Question mère en attente affichée hors critères de filtre pour conserver l'arborescence">🔍 Hors filtre (question parente)</span>`
+            : '');
+      const cardClass = `question-card${isOutsideFilter ? ' is-outside-filter-parent' : ''}${isValidatedRef ? ' is-validated-ref' : ''}`;
 
       html += `
-        <div class="question-card" id="pending-qcard-${q.id}">
+        <div class="${cardClass}" id="pending-qcard-${q.id}">
           <div class="q-card-header" style="flex-wrap: wrap; gap: 10px; align-items: center;">
             <div class="q-badge-group" style="flex: 1 1 360px;">
-              ${buildPendingBadges(q, parentCountBadge)}
+              ${buildPendingBadges(q, `${parentCountBadge}${outsideBadge}`, isValidatedRef)}
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0;">
               ${hasSubs ? `
@@ -11834,26 +11942,32 @@ function renderPendingQuestionsTable() {
                   <span style="font-weight:bold; font-size:14px;">▼</span> Questions attachées (${attachedSubs.length})
                 </button>
               ` : ''}
-              <select id="select-pack-${q.id}" class="custom-select" style="width: auto; min-width: 82px; max-width: 104px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,0.06);" title="Choisir le Jeu auquel affecter la question">
-                <option value="1" ${q.pack_id === 1 ? 'selected' : ''}>Jeu 1</option>
-                <option value="2" ${q.pack_id === 2 ? 'selected' : ''}>Jeu 2</option>
-                <option value="3" ${q.pack_id === 3 ? 'selected' : ''}>Jeu 3</option>
-              </select>
-              ${hasSubs ? `
-                <button class="btn btn-sm" onclick="validatePendingQuestion(${q.id}, true)" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; padding: 5px 12px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="Valider cette question principale et ses ${attachedSubs.length} questions attachées dans le jeu sélectionné">
-                  ✅ Valider le groupe (${attachedSubs.length + 1})
+              ${isValidatedRef ? `
+                <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${q.id})" style="padding: 5px 9px; font-size: 12px; border-radius: 6px;" title="Modifier cette question validée en référence">
+                  ✏️ Modifier
                 </button>
               ` : `
-                <button class="btn btn-sm" onclick="validatePendingQuestion(${q.id}, false)" style="background: #10b981; color: #fff; border: none; padding: 5px 12px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="Valider dans le jeu sélectionné">
-                  ✅ Valider
+                <select id="select-pack-${q.id}" class="custom-select" style="width: auto; min-width: 82px; max-width: 104px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,0.06);" title="Choisir le Jeu auquel affecter la question">
+                  <option value="1" ${q.pack_id === 1 ? 'selected' : ''}>Jeu 1</option>
+                  <option value="2" ${q.pack_id === 2 ? 'selected' : ''}>Jeu 2</option>
+                  <option value="3" ${q.pack_id === 3 ? 'selected' : ''}>Jeu 3</option>
+                </select>
+                ${hasSubs ? `
+                  <button class="btn btn-sm" onclick="validatePendingQuestion(${q.id}, true)" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; padding: 5px 12px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="Valider cette question principale et ses ${attachedSubs.length} questions attachées dans le jeu sélectionné">
+                    ✅ Valider le groupe (${attachedSubs.length + 1})
+                  </button>
+                ` : `
+                  <button class="btn btn-sm" onclick="validatePendingQuestion(${q.id}, false)" style="background: #10b981; color: #fff; border: none; padding: 5px 12px; font-weight: 600; cursor: pointer; border-radius: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="Valider dans le jeu sélectionné">
+                    ✅ Valider
+                  </button>
+                `}
+                <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${q.id})" style="padding: 5px 9px; font-size: 12px; border-radius: 6px;" title="Modifier le libellé, le sujet ou la cible avant validation">
+                  ✏️ Modifier
+                </button>
+                <button class="btn btn-sm btn-outline" onclick="deletePendingQuestion(${q.id})" style="background: rgba(239,68,68,0.12); color: #f87171; border-color: rgba(239,68,68,0.3); padding: 5px 9px; font-size: 12px; cursor: pointer; border-radius: 6px;" title="Supprimer définitivement cette proposition">
+                  🗑️ Supprimer
                 </button>
               `}
-              <button class="btn btn-sm btn-outline" onclick="openEditQuestionModal(${q.id})" style="padding: 5px 9px; font-size: 12px; border-radius: 6px;" title="Modifier le libellé, le sujet ou la cible avant validation">
-                ✏️ Modifier
-              </button>
-              <button class="btn btn-sm btn-outline" onclick="deletePendingQuestion(${q.id})" style="background: rgba(239,68,68,0.12); color: #f87171; border-color: rgba(239,68,68,0.3); padding: 5px 9px; font-size: 12px; cursor: pointer; border-radius: 6px;" title="Supprimer définitivement cette proposition">
-                🗑️ Supprimer
-              </button>
             </div>
           </div>
           <div class="q-text">${escapeHtml(q.texte || '')}</div>
@@ -11947,11 +12061,8 @@ function detectEditQGroupChanges(initialGrp, nextData) {
 }
 
 function formatGroupFieldChangeLabel(field, initialGrp, nextData) {
-  const cibleMap = { 0: '0 - Mixte (Tous)', 1: '1 - Hommes', 2: '2 - Femmes' };
-  const classeMap = {
-    0: '0 - Non définies', 1: '1 - Standards', 2: '2 - Personnelles', 3: '3 - Intimes',
-    4: '4 - Privées', 5: '5 - À caractère sexuel', 8: '8 - Identité', 9: '9 - Interdits'
-  };
+  const cibleMap = window.AFFINITY_CIBLE_LABELS;
+  const classeMap = window.AFFINITY_CLASSE_LABELS;
   if (field === 'thematique') {
     return `• <strong>Thématique</strong> : ${escapeHtml(initialGrp.thematique || '-')} → ${escapeHtml(nextData.thematique || '-')}`;
   }
