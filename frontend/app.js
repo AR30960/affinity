@@ -5534,18 +5534,8 @@ function getActiveProfileEligibleQuestions() {
 
 function updateProgressBar() {
   const eligible = getActiveProfileEligibleQuestions();
-  const eligibleIds = new Set(eligible.map(q => q.id));
-
-  const answeredQids = new Set();
-  Object.keys(state.answersMap).forEach(k => {
-    const qid = parseInt(k.split('_')[0], 10);
-    if (eligibleIds.has(qid)) {
-      answeredQids.add(qid);
-    }
-  });
-
   const total = eligible.length;
-  const answered = answeredQids.size;
+  const answered = eligible.filter(q => isQuestionAnswered(q)).length;
   const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
   document.getElementById('qProgressPct').textContent = `${pct}% (${answered}/${total})`;
   document.getElementById('qProgressFill').style.width = `${pct}%`;
@@ -5555,14 +5545,26 @@ function updateProgressBar() {
   if (badgeQRate) badgeQRate.textContent = `${pct}% (${answered}/${total})`;
 }
 
-function isQuestionAnswered(q) {
-  if (!q) return false;
+function getQuestionAnswerProgress(q) {
+  if (!q) return { answered: 0, total: 0, complete: false, partial: false };
   if (q.type === 'M' || q.type === 'MULTI') {
     const enabledAxes = resolveQuestionEnabledAxes(q);
-    return enabledAxes.some(ax => !!state.answersMap[`${q.id}_${ax}`]);
+    const total = enabledAxes.length;
+    const answered = enabledAxes.filter(ax => !!state.answersMap[`${q.id}_${ax}`]).length;
+    return {
+      answered,
+      total,
+      complete: total > 0 && answered >= total,
+      partial: answered > 0 && answered < total
+    };
   } else {
-    return !!state.answersMap[`${q.id}_G`];
+    const answered = state.answersMap[`${q.id}_G`] ? 1 : 0;
+    return { answered, total: 1, complete: answered === 1, partial: false };
   }
+}
+
+function isQuestionAnswered(q) {
+  return getQuestionAnswerProgress(q).complete;
 }
 
 function updateQuestionnaireFilters() {
@@ -5931,10 +5933,12 @@ function renderQuestionsDeck() {
           ? '<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">Homme (1)</span>'
           : '<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;">Femme (2)</span>');
 
-    const isAnswered = isQuestionAnswered(q);
-    const statusBadgeHtml = isAnswered
+    const ansProg = getQuestionAnswerProgress(q);
+    const statusBadgeHtml = ansProg.complete
       ? '<span class="badge-soft" style="background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); font-size: 11px; padding: 2px 7px; font-weight: 600;">✅ Répondue</span>'
-      : '<span class="badge-soft" style="background: rgba(148,163,184,0.12); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.25); font-size: 11px; padding: 2px 7px; font-weight: 500;">⚪ À répondre</span>';
+      : (ansProg.partial
+          ? `<span class="badge-soft" style="background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); font-size: 11px; padding: 2px 7px; font-weight: 600;" title="${ansProg.answered} axe(s) répondu(s) sur ${ansProg.total}">⏳ Partielle (${ansProg.answered}/${ansProg.total})</span>`
+          : '<span class="badge-soft" style="background: rgba(148,163,184,0.12); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.25); font-size: 11px; padding: 2px 7px; font-weight: 500;">⚪ À répondre</span>');
 
     const isParent = Boolean(q.subquestions_count && q.subquestions_count > 0);
     let hierBadge = '';
