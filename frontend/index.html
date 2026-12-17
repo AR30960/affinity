@@ -2535,7 +2535,8 @@
               <ul>
                 <li><strong>Votre profil et votre cadre :</strong> Renseignez votre carte d’identité, vos critères et votre localisation, tout en gardant la maîtrise de ce que vous partagez et du moment où vous choisissez de vous faire connaître.</li>
                 <li><strong>Un questionnaire gradué selon l’intimité :</strong> Répondez à des thématiques organisées par niveaux — du quotidien et des convictions jusqu’aux dimensions plus intimes ou sensibles — avec un accès encadré pour les sujets les plus réservés.</li>
-                <li><strong>Des préférences nuancées, pas du tout ou rien :</strong> Exprimez vos goûts sur une échelle de 1 à 10, mais aussi ce que vous voulez, ce que vous acceptez, ce qui vous freine ou ce qui est rédhibitoire.</li>
+                <li><strong>Des préférences nuancées, pas du tout ou rien :</strong> Exprimez vos goûts sur une échelle graduée, mais aussi ce que vous voulez, ce que vous acceptez, ce qui vous freine ou ce qui est rédhibitoire, avec des formulations adaptées au sujet abordé.</li>
+                <li><strong>Un calcul objectif sur valeur pivot numérique :</strong> Quel que soit le libellé affiché selon la thématique, le moteur d’affinité calcule la compatibilité uniquement sur les <strong>6 codes pivots numériques</strong> (<code>1, 2, 3, 4, 5</code> et <code>9</code> pour l’exclusion), garantissant un scoring homogène, transparent et durable dans le temps.</li>
                 <li><strong>Un score et une lecture détaillée :</strong> <strong>Affinity</strong> calcule un pourcentage d’affinité bilatéral en tenant compte de la compatibilité des critères, de la proximité géographique et des réponses communes autorisées, puis vous permet d’explorer les correspondances question par question via une matrice d’affinité.</li>
               </ul>
             </div>
@@ -2646,55 +2647,82 @@
 
             <div class="apropos-qtype-card" style="margin-top: 16px; margin-bottom: 22px;">
               <h4>Type (M) Questions « Multi-Axes »</h4>
+              <p class="text-dim-sm" style="margin-bottom: 12px;">
+                Chaque question Multi-Axes peut comporter jusqu’à 4 dimensions (<strong>V</strong>, <strong>A</strong>, <strong>D</strong>, <strong>P</strong>) et activer uniquement les axes pertinents.
+                Par défaut (profil <em>Pratique / Activité</em>), les réponses proposées sont :
+              </p>
               <div class="apropos-axes-grid">
                 <div class="apropos-axis-box">
                   <strong>V pour le Vécu (Passé)</strong>
                   <span>Réponses possibles :</span>
                   <ul>
-                    <li>Peu</li>
-                    <li>Régulièrement</li>
-                    <li>Souvent</li>
-                    <li>Très souvent</li>
-                    <li>Accro</li>
-                    <li>Jamais</li>
+                    <li>1- Peu</li>
+                    <li>2- Régulièrement</li>
+                    <li>3- Souvent</li>
+                    <li>4- Très souvent</li>
+                    <li>5- Accro</li>
+                    <li>9- Jamais</li>
                   </ul>
                 </div>
                 <div class="apropos-axis-box">
                   <strong>A pour l’Actuel (Le présent)</strong>
                   <span>Réponses possibles :</span>
                   <ul>
-                    <li>Peu</li>
-                    <li>Régulièrement</li>
-                    <li>Souvent</li>
-                    <li>Très souvent</li>
-                    <li>Accro</li>
-                    <li>Jamais</li>
+                    <li>1- Peu</li>
+                    <li>2- Régulièrement</li>
+                    <li>3- Souvent</li>
+                    <li>4- Très souvent</li>
+                    <li>5- Accro</li>
+                    <li>9- Jamais</li>
                   </ul>
                 </div>
                 <div class="apropos-axis-box">
-                  <strong>D pour la Découverte (Le futur)</strong>
+                  <strong>D pour la Découverte / Poursuite (Le futur)</strong>
                   <span>Réponses possibles :</span>
                   <ul>
-                    <li>Cela me gêne</li>
-                    <li>Pour faire plaisir</li>
-                    <li>Cela ne me gêne pas</li>
-                    <li>J’en ai envie</li>
-                    <li>Obligatoire</li>
-                    <li>Impossible</li>
+                    <li>1- Me gêne</li>
+                    <li>2- Pour faire plaisir</li>
+                    <li>3- Ne me gêne pas</li>
+                    <li>4- J’en ai envie</li>
+                    <li>5- Indispensable</li>
+                    <li>9- Impossible</li>
                   </ul>
                 </div>
                 <div class="apropos-axis-box">
-                  <strong>P pour le Partage (Chez la personne qui partage votre quotidien ou chez les autres)</strong>
+                  <strong>P pour le Partage (Chez l’autre)</strong>
                   <span>Réponses possibles :</span>
                   <ul>
-                    <li>Cela me gêne</li>
-                    <li>Pour faire plaisir</li>
-                    <li>Cela ne me gêne pas</li>
-                    <li>J’en ai envie</li>
-                    <li>Obligatoire</li>
-                    <li>Impossible</li>
+                    <li>1- Me gêne</li>
+                    <li>2- J’accepte si besoin</li>
+                    <li>3- Indifférent</li>
+                    <li>4- J’aimerais qu’il/elle aime</li>
+                    <li>5- Obligatoire</li>
+                    <li>9- Rédhibitoire</li>
                   </ul>
                 </div>
+              </div>
+
+              <div style="margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: rgba(56,189,248,0.06); border: 1px solid rgba(56,189,248,0.22);">
+                <div style="font-weight: 700; color: var(--accent-cyan); font-size: 13px; margin-bottom: 6px;">🎛️ Profils d’échelles adaptés par sujet &amp; axes modulables</div>
+                <p class="text-dim-sm" style="margin: 0 0 8px 0;">
+                  Les intitulés s’adaptent automatiquement au contexte du sujet (et peuvent être personnalisés par question) selon 4 profils :
+                </p>
+                <ul class="apropos-mini-list" style="margin-bottom: 0;">
+                  <li><strong>Pratique / Activité / Plaisir</strong> (par défaut) : loisirs, sorties, voyages, gastronomie, sensualité.</li>
+                  <li><strong>Comportement / Caractère / Quotidien</strong> : caractère, émotions, finances, style de vie, tâches domestiques (ex. Futur : <em>Je veux l’éviter … Prioritaire pour moi / Hors de question</em> ; Chez l’autre : <em>Me dérange / Je peux m’y adapter / Indifférent / C’est un atout / Indispensable / Inacceptable</em>).</li>
+                  <li><strong>Valeurs &amp; Couple</strong> : convictions, opinions politiques, croyances (ex. V/A : <em>Très peu … Fondamental</em> ; Futur : <em>Je m’en éloigne … Essentiel</em> ; Chez l’autre : <em>J’accepte la différence / Souhaitable / Doit me correspondre / Incompatible</em>).</li>
+                  <li><strong>Attirance / Critères partenaire</strong> : préférences sur le partenaire (<em>Pas attiré(e) / Pourquoi pas / Indifférent / Attiré(e) / Critère requis / Exclu</em>).</li>
+                  <li><strong>Axes actifs</strong> : une question peut masquer un ou plusieurs axes non pertinents (les axes masqués ne sont ni posés ni pénalisants).</li>
+                </ul>
+              </div>
+
+              <div style="margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: rgba(16,185,129,0.07); border: 1px solid rgba(16,185,129,0.25);">
+                <div style="font-weight: 700; color: #34d399; font-size: 13px; margin-bottom: 4px;">🧮 Calcul de la compatibilité sur la valeur pivot numérique</div>
+                <p class="text-dim-sm" style="margin: 0; line-height: 1.5;">
+                  Quel que soit le libellé affiché selon le sujet, chaque réponse Multi-Axes est associée à l’un des <strong>6 codes pivots numériques</strong> :
+                  <code>1</code> (frein / faible), <code>2</code> (concession / modéré), <code>3</code> (neutre / tolérance / régulier), <code>4</code> (souhait positif / fort), <code>5</code> (priorité / indispensable / exclusif) et <code>9</code> (exclusion / refus absolu).
+                  Le moteur d’affinité calcule la compatibilité, la synergie croisée <em>Découverte ↔ Partage</em> et les incompatibilités <strong>uniquement sur ces valeurs pivots numériques</strong>, ce qui garantit un calcul exact, homogène et compatible avec toutes les réponses déjà enregistrées.
+                </p>
               </div>
             </div>
 
@@ -3101,6 +3129,55 @@
 
         <!-- SECTION CONFIGURATION ADAPTATIVE DES RÉPONSES SELON LE TYPE DE QUESTION -->
         <div id="sectionConfigReponses" style="background:rgba(255,255,255,0.03); border:1px solid rgba(56,189,248,0.3); border-radius:10px; padding:14px; margin-bottom:16px; display:none;">
+          <!-- Bloc interactif Type M (Multi-Axes : Profil d'échelle + Axes actifs) -->
+          <div id="boxConfigMultiAxes" style="display:none;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span style="font-size:16px;">🎛️</span>
+                <strong style="color:var(--accent-cyan); font-size:13px;">Échelle de réponses &amp; Axes actifs (Multi-Axes)</strong>
+              </div>
+              <span id="editQScaleResolvedHint" class="badge-soft" style="font-size:11px; padding:2px 8px; background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);">
+                Profil actif : Pratique / Activité
+              </span>
+            </div>
+
+            <div class="form-group" style="margin-bottom:12px;">
+              <label for="editQScaleProfile" style="font-size:12px; color:var(--text-dim); margin-bottom:4px; display:block;">Profil de formulation des réponses :</label>
+              <select id="editQScaleProfile" class="form-control" onchange="onEditQMultiAxesChanged()">
+                <option value="auto">Automatique selon le sujet (recommandé)</option>
+                <option value="pratique">Pratique / Activité / Plaisir (par défaut)</option>
+                <option value="comportement">Comportement / Caractère / Quotidien</option>
+                <option value="valeurs">Valeurs &amp; Opinions de couple</option>
+                <option value="partenaire">Attirance / Critères partenaire</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom:12px;">
+              <div style="font-size:12px; color:var(--text-dim); margin-bottom:6px;">Axes à afficher pour cette question (masquez un axe s'il n'est pas pertinent) :</div>
+              <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                <label style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12.5px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;">
+                  <input type="checkbox" id="chkAxisV" class="chk-multi-axis" value="V" checked onchange="onEditQMultiAxesChanged(this)">
+                  <span><strong>V</strong> — Au passé</span>
+                </label>
+                <label style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12.5px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;">
+                  <input type="checkbox" id="chkAxisA" class="chk-multi-axis" value="A" checked onchange="onEditQMultiAxesChanged(this)">
+                  <span><strong>A</strong> — Au présent</span>
+                </label>
+                <label style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12.5px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;">
+                  <input type="checkbox" id="chkAxisD" class="chk-multi-axis" value="D" checked onchange="onEditQMultiAxesChanged(this)">
+                  <span><strong>D</strong> — Au futur</span>
+                </label>
+                <label style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12.5px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;">
+                  <input type="checkbox" id="chkAxisP" class="chk-multi-axis" value="P" checked onchange="onEditQMultiAxesChanged(this)">
+                  <span><strong>P</strong> — Chez l'autre</span>
+                </label>
+              </div>
+            </div>
+
+            <div id="editQScalePreview" style="background:rgba(0,0,0,0.22); border:1px solid var(--border-subtle); border-radius:8px; padding:10px 12px; font-size:11.5px; color:var(--text-main); line-height:1.5;">
+            </div>
+          </div>
+
           <!-- Bloc interactif Type P (Précis) et Type T (Tolérance) -->
           <div id="boxConfigIdentityAnswers" style="display:none;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
@@ -4672,6 +4749,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=58"></script>
+  <script src="app.js?v=59"></script>
 </body>
 </html>

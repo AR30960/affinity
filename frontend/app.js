@@ -1380,6 +1380,16 @@ function initEventListeners() {
           options: optionsList
         };
       }
+    } else if (typeVal === 'M' || typeVal === 'MULTI') {
+      const scaleProfile = document.getElementById('editQScaleProfile')?.value || 'auto';
+      const enabledAxes = ['V', 'A', 'D', 'P'].filter(ax => document.getElementById(`chkAxis${ax}`)?.checked);
+      const isDefaultAxes = enabledAxes.length === 4 || enabledAxes.length === 0;
+      if (scaleProfile !== 'auto' || !isDefaultAxes) {
+        configReponses = {
+          scale_profile: scaleProfile,
+          enabled_axes: enabledAxes.length > 0 ? enabledAxes : ['V', 'A', 'D', 'P']
+        };
+      }
     }
 
     const thSel = document.getElementById('editQThematiqueSelect');
@@ -5548,7 +5558,8 @@ function updateProgressBar() {
 function isQuestionAnswered(q) {
   if (!q) return false;
   if (q.type === 'M' || q.type === 'MULTI') {
-    return !!(state.answersMap[`${q.id}_V`] || state.answersMap[`${q.id}_A`] || state.answersMap[`${q.id}_D`] || state.answersMap[`${q.id}_P`]);
+    const enabledAxes = resolveQuestionEnabledAxes(q);
+    return enabledAxes.some(ax => !!state.answersMap[`${q.id}_${ax}`]);
   } else {
     return !!state.answersMap[`${q.id}_G`];
   }
@@ -5824,7 +5835,9 @@ function renderQuestionsDeck() {
     9: '9 - Amorales / Interdits'
   };
 
-  // Échelles de réponse textuelle
+  // Référentiel des profils d'échelles Multi-Axes (aligné avec server.py et les valeurs pivots 1..5, 9)
+  const MULTI_SCALE_PROFILES = window.AFFINITY_MULTI_SCALE_PROFILES;
+
   const scalesG = [
     { val: 1, label: 'J’aime' },
     { val: 2, label: 'Je n’aime pas' },
@@ -5835,23 +5848,12 @@ function renderQuestionsDeck() {
     { val: 7, label: 'Inconnu' }
   ];
 
-  const scalesVA = [
-    { val: 1, label: 'Peu' },
-    { val: 2, label: 'Régulièrement' },
-    { val: 3, label: 'Souvent' },
-    { val: 4, label: 'Très souvent' },
-    { val: 5, label: 'Accro' },
-    { val: 9, label: 'Jamais' }
-  ];
-
-  const scalesDP = [
-    { val: 1, label: 'Me gêne' },
-    { val: 2, label: 'Faire plaisir' },
-    { val: 3, label: 'Ne gêne pas' },
-    { val: 4, label: 'J\'en ai envie' },
-    { val: 5, label: 'Obligatoire' },
-    { val: 9, label: 'Impossible' }
-  ];
+  const axisMetaLabels = {
+    V: '(V) Le Vécu (Passé)',
+    A: '(A) Actuel (Présent)',
+    D: '(D) Découverte ou Poursuite (Futur)',
+    P: '(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)'
+  };
 
   function renderSingleQuestionCard(q, isSub = false, isContextOnly = false) {
     const isMulti = (q.type === 'M' || q.type === 'MULTI');
@@ -5882,75 +5884,41 @@ function renderQuestionsDeck() {
         </div>
       `;
     } else {
-      // Type MULTI (V, A, D, P)
-      const curV = state.answersMap[`${q.id}_V`] || 0;
-      const curA = state.answersMap[`${q.id}_A`] || 0;
-      const curD = state.answersMap[`${q.id}_D`] || 0;
-      const curP = state.answersMap[`${q.id}_P`] || 0;
-
+      // Type MULTI : affiche uniquement les axes actifs avec le profil d'échelle adapté au sujet/config
+      const enabledAxes = resolveQuestionEnabledAxes(q);
       answersUi = `
         <div class="answers-matrix">
-          <div class="axis-row">
-            <div class="axis-label-col">
-              <span class="axis-tag">V</span> (V) Le Vécu (Passé)
-            </div>
-            <div class="btn-scale-group">
-              ${scalesVA.map(s => `
-                <button class="btn-scale ${curV === s.val ? 'selected' : ''}" 
-                        onclick="recordAnswer(${q.id}, 'V', ${s.val})">
-                  ${s.label}
-                </button>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="axis-row">
-            <div class="axis-label-col">
-              <span class="axis-tag">A</span> (A) Actuel (Présent)
-            </div>
-            <div class="btn-scale-group">
-              ${scalesVA.map(s => `
-                <button class="btn-scale ${curA === s.val ? 'selected' : ''}" 
-                        onclick="recordAnswer(${q.id}, 'A', ${s.val})">
-                  ${s.label}
-                </button>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="axis-row">
-            <div class="axis-label-col">
-              <span class="axis-tag">D</span> (D) Découverte ou Poursuite (Futur)
-            </div>
-            <div class="btn-scale-group">
-              ${scalesDP.map(s => `
-                <button class="btn-scale ${curD === s.val ? 'selected' : ''}" 
-                        onclick="recordAnswer(${q.id}, 'D', ${s.val})">
-                  ${s.label}
-                </button>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="axis-row">
-            <div class="axis-label-col" style="min-width: 200px; width: auto;">
-              <span class="axis-tag">P</span> (P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)
-            </div>
-            <div class="btn-scale-group">
-              ${scalesDP.map(s => `
-                <button class="btn-scale ${curP === s.val ? 'selected' : ''}" 
-                        onclick="recordAnswer(${q.id}, 'P', ${s.val})">
-                  ${s.label}
-                </button>
-              `).join('')}
-            </div>
-          </div>
+          ${enabledAxes.map(ax => {
+            const curVal = state.answersMap[`${q.id}_${ax}`] || 0;
+            const axScales = getQuestionAxisScales(q, ax);
+            const labelColStyle = ax === 'P' ? ' style="min-width: 200px; width: auto;"' : '';
+            return `
+              <div class="axis-row">
+                <div class="axis-label-col"${labelColStyle}>
+                  <span class="axis-tag">${ax}</span> ${escapeHtml(axisMetaLabels[ax] || ax)}
+                </div>
+                <div class="btn-scale-group">
+                  ${axScales.map(s => `
+                    <button class="btn-scale ${curVal === s.val ? 'selected' : ''}" 
+                            onclick="recordAnswer(${q.id}, '${ax}', ${s.val})">
+                      ${escapeHtml(s.label)}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       `;
     }
 
+    const enabledAxesStr = isMulti ? resolveQuestionEnabledAxes(q).join('-') : '';
+    const multiProfKey = isMulti ? resolveQuestionScaleProfile(q) : '';
+    const multiProfName = isMulti && MULTI_SCALE_PROFILES && MULTI_SCALE_PROFILES[multiProfKey]
+      ? MULTI_SCALE_PROFILES[multiProfKey].label
+      : 'Multi-Axes';
     const typeBadgeHtml = isMulti
-      ? '<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (V-A-D-P)</span>'
+      ? `<span class="badge-tag type" title="Profil : ${escapeHtml(multiProfName)}&#10;Axes actifs : ${escapeHtml(enabledAxesStr)}">Multi-Axes (${escapeHtml(enabledAxesStr || 'V-A-D-P')})</span>`
       : (q.type === 'P'
           ? '<span class="badge-tag type" style="background:rgba(59,130,246,0.18); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">Sur Moi (P)</span>'
           : (q.type === 'T'
@@ -9306,17 +9274,17 @@ function renderAffinityResults(data, options = {}) {
         const v1d = Number(a1.D || 0), v2d = Number(a2.D || 0);
         const v1p = Number(a1.P || 0), v2p = Number(a2.P || 0);
         if (v1p === 9 && v2d >= 4 && v2d <= 8) {
-          reason = `${p1Pseudo} : Partage Impossible ⇄ ${p2Pseudo} : ${getAffinityScaleInfo('D', v2d).label}`;
+          reason = `${p1Pseudo} : Chez l'autre « ${getAffinityScaleInfo('P', 9, q).label} » ⇄ ${p2Pseudo} : ${getAffinityScaleInfo('D', v2d, q).label}`;
         } else if (v1p === 9 && v2a >= 3 && v2a <= 8) {
-          reason = `${p1Pseudo} : Partage Impossible ⇄ ${p2Pseudo} : Actuel « ${getAffinityScaleInfo('A', v2a).label} »`;
+          reason = `${p1Pseudo} : Chez l'autre « ${getAffinityScaleInfo('P', 9, q).label} » ⇄ ${p2Pseudo} : Actuel « ${getAffinityScaleInfo('A', v2a, q).label} »`;
         } else if (v1d === 9 && v2p >= 4 && v2p <= 8) {
-          reason = `${p1Pseudo} : Découverte Impossible ⇄ ${p2Pseudo} : Partage « ${getAffinityScaleInfo('P', v2p).label} »`;
+          reason = `${p1Pseudo} : Au futur « ${getAffinityScaleInfo('D', 9, q).label} » ⇄ ${p2Pseudo} : Chez l'autre « ${getAffinityScaleInfo('P', v2p, q).label} »`;
         } else if (v2p === 9 && v1d >= 4 && v1d <= 8) {
-          reason = `${p2Pseudo} : Partage Impossible ⇄ ${p1Pseudo} : ${getAffinityScaleInfo('D', v1d).label}`;
+          reason = `${p2Pseudo} : Chez l'autre « ${getAffinityScaleInfo('P', 9, q).label} » ⇄ ${p1Pseudo} : ${getAffinityScaleInfo('D', v1d, q).label}`;
         } else if (v2p === 9 && v1a >= 3 && v1a <= 8) {
-          reason = `${p2Pseudo} : Partage Impossible ⇄ ${p1Pseudo} : Actuel « ${getAffinityScaleInfo('A', v1a).label} »`;
+          reason = `${p2Pseudo} : Chez l'autre « ${getAffinityScaleInfo('P', 9, q).label} » ⇄ ${p1Pseudo} : Actuel « ${getAffinityScaleInfo('A', v1a, q).label} »`;
         } else if (v2d === 9 && v1p >= 4 && v1p <= 8) {
-          reason = `${p2Pseudo} : Découverte Impossible ⇄ ${p1Pseudo} : Partage « ${getAffinityScaleInfo('P', v1p).label} »`;
+          reason = `${p2Pseudo} : Au futur « ${getAffinityScaleInfo('D', 9, q).label} » ⇄ ${p1Pseudo} : Chez l'autre « ${getAffinityScaleInfo('P', v1p, q).label} »`;
         }
       }
       if (reason) {
@@ -9518,7 +9486,7 @@ function filterQuestionsDetailView() {
     return;
   }
 
-  const formatAnswerText = (val, axis = '', isMaskedPrivate = false, isUnlockedPrivate = false) => {
+  const formatAnswerText = (val, axis = '', isMaskedPrivate = false, isUnlockedPrivate = false, qObj = null) => {
     if (isMaskedPrivate) {
       return `<span class="ans-tag ans-priv">🔒 Privé</span>`;
     }
@@ -9526,12 +9494,12 @@ function filterQuestionsDetailView() {
     const num = parseFloat(val);
     const privMark = isUnlockedPrivate ? ' <span title="Réponse privée autorisée" style="font-size:11px;">🔓</span>' : '';
     if (String(axis).toUpperCase() === 'G') {
-      const decG = getAffinityScaleInfo('G', num);
+      const decG = getAffinityScaleInfo('G', num, qObj);
       const cls = (num === 1 || num === 4) ? 'ans-high' : ((num === 3 || num === 7) ? 'ans-med' : (num === 2 ? 'ans-low' : 'ans-9'));
       return `<span class="ans-tag ${cls}">${num} : ${escapeHtml(decG.label)}${privMark}</span>`;
     }
     if (axis) {
-      const decAx = getAffinityScaleInfo(axis, num);
+      const decAx = getAffinityScaleInfo(axis, num, qObj);
       const axUp = String(axis).toUpperCase();
       let cls = 'ans-med';
       if (num === 9) cls = 'ans-9';
@@ -9564,23 +9532,25 @@ function filterQuestionsDetailView() {
         <div class="q-answers-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
           <div class="q-ans-box" style="padding:8px 10px; background:rgba(255,255,255,0.03); border-radius:6px; font-size:12px;">
             <div style="font-weight:700; color:var(--accent-teal); margin-bottom:2px;">${p1Pseudo} :</div>
-            <div>${formatAnswerText(p1Val, 'G', p1Masked, p1UnlockedPriv)}</div>
+            <div>${formatAnswerText(p1Val, 'G', p1Masked, p1UnlockedPriv, q)}</div>
           </div>
           <div class="q-ans-box" style="padding:8px 10px; background:rgba(255,255,255,0.03); border-radius:6px; font-size:12px;">
             <div style="font-weight:700; color:var(--accent-cyan); margin-bottom:2px;">${p2Pseudo} :</div>
-            <div>${formatAnswerText(p2Val, 'G', p2Masked, p2UnlockedPriv)}</div>
+            <div>${formatAnswerText(p2Val, 'G', p2Masked, p2UnlockedPriv, q)}</div>
           </div>
         </div>
       `;
     } else {
-      // Axes V, A, D, P
+      // Axes actifs parmi V, A, D, P
+      const activeAxes = resolveQuestionEnabledAxes(q);
+      const axeTitles = { V: 'Au passé', A: 'Au présent', D: 'Au futur', P: 'Chez l\'autre' };
       const renderAxeRow = (label, axisKey, p1Val, p2Val, p1PrivFlag = p1Masked, p2PrivFlag = p2Masked) => `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.04); font-size:12px;">
           <span style="color:var(--text-dim); min-width:95px;">${label} :</span>
           <div style="flex:1; display:flex; justify-content:space-around;">
-            <div>${formatAnswerText(p1Val, axisKey, p1PrivFlag, p1UnlockedPriv)}</div>
+            <div>${formatAnswerText(p1Val, axisKey, p1PrivFlag, p1UnlockedPriv, q)}</div>
             <div style="color:var(--text-dim);">&harr;</div>
-            <div>${formatAnswerText(p2Val, axisKey, p2PrivFlag, p2UnlockedPriv)}</div>
+            <div>${formatAnswerText(p2Val, axisKey, p2PrivFlag, p2UnlockedPriv, q)}</div>
           </div>
         </div>
       `;
@@ -9591,10 +9561,7 @@ function filterQuestionsDetailView() {
             <span style="color:var(--accent-teal);">${p1Pseudo}</span>
             <span style="color:var(--accent-cyan);">${p2Pseudo}</span>
           </div>
-          ${renderAxeRow('Au passé', 'V', q.p1_answers?.V, q.p2_answers?.V, p1Masked, p2Masked)}
-          ${renderAxeRow('Au présent', 'A', q.p1_answers?.A, q.p2_answers?.A, p1Masked, p2Masked)}
-          ${renderAxeRow('Au futur', 'D', q.p1_answers?.D, q.p2_answers?.D, p1Masked, p2Masked)}
-          ${renderAxeRow('Chez l\'autre', 'P', q.p1_answers?.P, q.p2_answers?.P, p1Masked, p2Masked)}
+          ${activeAxes.map(ax => renderAxeRow(axeTitles[ax] || ax, ax, q.p1_answers?.[ax], q.p2_answers?.[ax], p1Masked, p2Masked)).join('')}
         </div>
       `;
     }
@@ -10596,6 +10563,7 @@ function onEditQSujetSelectChange() {
   } else {
     document.getElementById('editQSujet').value = customSujetInput ? customSujetInput.value.trim() : '';
   }
+  updateEditQMultiAxesPreview();
 }
 
 function openAddAttachedQuestionModal(parentQid) {
@@ -10662,6 +10630,12 @@ function openAddQuestionModal() {
   document.getElementById('editQTexte').value = '';
 
   // Configuration des réponses
+  const scaleProfSel = document.getElementById('editQScaleProfile');
+  if (scaleProfSel) scaleProfSel.value = 'auto';
+  ['V', 'A', 'D', 'P'].forEach(ax => {
+    const chk = document.getElementById(`chkAxis${ax}`);
+    if (chk) chk.checked = true;
+  });
   document.getElementById('modeReponseSelect').checked = true;
   document.getElementById('modeReponseNumeric').checked = false;
   document.getElementById('cfgSelectOptions').value = '';
@@ -10754,6 +10728,21 @@ function openEditQuestionModal(qid) {
     }
   }
 
+  // Hydratation du profil d'échelle et des axes actifs pour type M
+  const scaleProfSel = document.getElementById('editQScaleProfile');
+  if (scaleProfSel) {
+    scaleProfSel.value = (cfg && cfg.scale_profile) ? cfg.scale_profile : 'auto';
+  }
+  const activeAxesSet = new Set(
+    (cfg && Array.isArray(cfg.enabled_axes) && cfg.enabled_axes.length > 0)
+      ? cfg.enabled_axes.map(x => String(x).toUpperCase())
+      : ['V', 'A', 'D', 'P']
+  );
+  ['V', 'A', 'D', 'P'].forEach(ax => {
+    const chk = document.getElementById(`chkAxis${ax}`);
+    if (chk) chk.checked = activeAxesSet.has(ax);
+  });
+
   if (cfg && cfg.mode === 'numeric') {
     document.getElementById('modeReponseNumeric').checked = true;
     document.getElementById('modeReponseSelect').checked = false;
@@ -10791,6 +10780,7 @@ function toggleConfigReponsesSection() {
   const tp = document.getElementById('editQType').value;
   let cl = parseInt(document.getElementById('editQClasse').value, 10);
   const secRep = document.getElementById('sectionConfigReponses');
+  const boxMulti = document.getElementById('boxConfigMultiAxes');
   const boxIdentity = document.getElementById('boxConfigIdentityAnswers');
   const iconId = document.getElementById('configIdentityIcon');
   const titleId = document.getElementById('configIdentityTitle');
@@ -10812,9 +10802,10 @@ function toggleConfigReponsesSection() {
     cl = 1;
   }
 
-  // Seuls les types P et T affichent la section de configuration des réponses (aucun commentaire ni bloc affiché pour M ou G)
+  // Configuration adaptative selon le type : P/T (Identité), M (Multi-Axes : profil + axes actifs), G (masqué)
   if (tp === 'P') {
     if (secRep) secRep.style.display = 'block';
+    if (boxMulti) boxMulti.style.display = 'none';
     if (boxIdentity) boxIdentity.style.display = 'block';
     if (iconId) iconId.textContent = '👤';
     if (titleId) titleId.textContent = 'Gestion des Réponses Précises : Type P (+ sur moi)';
@@ -10823,19 +10814,69 @@ function toggleConfigReponsesSection() {
     if (hintT) hintT.style.display = 'none';
   } else if (tp === 'T') {
     if (secRep) secRep.style.display = 'block';
+    if (boxMulti) boxMulti.style.display = 'none';
     if (boxIdentity) boxIdentity.style.display = 'block';
     if (iconId) iconId.textContent = '👥';
     if (titleId) titleId.textContent = 'Gestion des Réponses Tolérances : Type T (+ sur l\'autre)';
     if (lblNum) lblNum.textContent = 'Plage de tolérance (Min/Max)';
     if (lblSel) lblSel.textContent = 'Options multiples à cocher';
     if (hintT) hintT.style.display = 'block';
+  } else if (tp === 'M' || tp === 'MULTI') {
+    if (secRep) secRep.style.display = 'block';
+    if (boxIdentity) boxIdentity.style.display = 'none';
+    if (boxMulti) boxMulti.style.display = 'block';
+    updateEditQMultiAxesPreview();
   } else {
-    // Type M ou G : aucun commentaire affiché, bloc replié
+    // Type G : aucun bloc affiché
     if (secRep) secRep.style.display = 'none';
+    if (boxMulti) boxMulti.style.display = 'none';
     if (boxIdentity) boxIdentity.style.display = 'none';
   }
 }
 window.toggleConfigReponsesSection = toggleConfigReponsesSection;
+
+function onEditQMultiAxesChanged(changedCheckbox = null) {
+  const checkedBoxes = ['V', 'A', 'D', 'P'].filter(ax => document.getElementById(`chkAxis${ax}`)?.checked);
+  if (checkedBoxes.length === 0 && changedCheckbox) {
+    changedCheckbox.checked = true;
+    showToast('Au moins un axe doit rester actif pour une question Multi-Axes.');
+  }
+  updateEditQMultiAxesPreview();
+}
+window.onEditQMultiAxesChanged = onEditQMultiAxesChanged;
+
+function updateEditQMultiAxesPreview() {
+  const hintEl = document.getElementById('editQScaleResolvedHint');
+  const prevEl = document.getElementById('editQScalePreview');
+  if (!hintEl && !prevEl) return;
+
+  const selProfile = document.getElementById('editQScaleProfile')?.value || 'auto';
+  const sjSel = document.getElementById('editQSujetSelect');
+  const sujetVal = (sjSel && (sjSel.style.display === 'none' || sjSel.value === '__NEW__'))
+    ? (document.getElementById('editQSujetCustom')?.value || '').trim()
+    : (sjSel ? sjSel.value : (document.getElementById('editQSujet')?.value || '').trim());
+
+  const resolvedKey = resolveQuestionScaleProfile({
+    sujet: sujetVal,
+    config_reponses: selProfile !== 'auto' ? { scale_profile: selProfile } : null
+  });
+  const prof = window.AFFINITY_MULTI_SCALE_PROFILES[resolvedKey] || window.AFFINITY_MULTI_SCALE_PROFILES.pratique;
+  const activeAxes = ['V', 'A', 'D', 'P'].filter(ax => document.getElementById(`chkAxis${ax}`)?.checked);
+
+  if (hintEl) {
+    hintEl.textContent = selProfile === 'auto'
+      ? `Auto (${sujetVal || 'sujet'}) → ${prof.label}`
+      : `Forcé → ${prof.label}`;
+  }
+  if (prevEl) {
+    const axisTitles = { V: 'Au passé (V)', A: 'Au présent (A)', D: 'Au futur (D)', P: 'Chez l\'autre (P)' };
+    prevEl.innerHTML = activeAxes.map(ax => {
+      const items = (prof[ax] || []).map(it => `<span style="opacity:0.9;">${it.val}: ${escapeHtml(it.label)}</span>`).join(' &bull; ');
+      return `<div><strong style="color:var(--accent-cyan);">${axisTitles[ax]} :</strong> ${items}</div>`;
+    }).join('');
+  }
+}
+window.updateEditQMultiAxesPreview = updateEditQMultiAxesPreview;
 
 function switchReponseMode(mode) {
   const numBox = document.getElementById('configModeNumeric');
@@ -12615,46 +12656,255 @@ window.toggleAdminAiKeyVisibility = toggleAdminAiKeyVisibility;
 window.testAdminAiConfig = testAdminAiConfig;
 
 // ==========================================================================
-// RÉFÉRENTIEL DES CODES & ÉCHELLES DE RÉPONSE D'AFFINITY
+// RÉFÉRENTIEL DES CODES, PROFILS & ÉCHELLES DE RÉPONSE D'AFFINITY
 // ==========================================================================
-function getAffinityScaleInfo(axis, val) {
+window.AFFINITY_MULTI_SCALE_PROFILES = {
+  pratique: {
+    label: 'Pratique / Activité / Plaisir',
+    V: [
+      { val: 1, label: 'Peu', meaning: 'Pratique occasionnelle ou minime' },
+      { val: 2, label: 'Régulièrement', meaning: 'Pratique périodique et habituelle' },
+      { val: 3, label: 'Souvent', meaning: 'Fait partie intégrante des habitudes régulières' },
+      { val: 4, label: 'Très souvent', meaning: 'Très ancré dans le quotidien' },
+      { val: 5, label: 'Accro', meaning: 'Passion dévorante et omniprésente' },
+      { val: 9, label: 'Jamais', meaning: 'Code d\'absence totale : Jamais expérimenté ni pratiqué' }
+    ],
+    A: [
+      { val: 1, label: 'Peu', meaning: 'Pratique occasionnelle ou minime' },
+      { val: 2, label: 'Régulièrement', meaning: 'Pratique périodique et habituelle' },
+      { val: 3, label: 'Souvent', meaning: 'Fait partie intégrante des habitudes régulières' },
+      { val: 4, label: 'Très souvent', meaning: 'Très ancré dans le quotidien' },
+      { val: 5, label: 'Accro', meaning: 'Passion dévorante et omniprésente' },
+      { val: 9, label: 'Jamais', meaning: 'Code d\'absence totale : Jamais expérimenté ni pratiqué' }
+    ],
+    D: [
+      { val: 1, label: 'Me gêne', meaning: 'Réticence ou inconfort face à ce sujet' },
+      { val: 2, label: 'Pour faire plaisir', meaning: 'Accepté par bienveillance pour faire plaisir à l\'autre' },
+      { val: 3, label: 'Ne me gêne pas', meaning: 'Tolérance totale et indifférence bienveillante' },
+      { val: 4, label: 'J\'en ai envie', meaning: 'Désir réel de découverte ou de pratique partagée' },
+      { val: 5, label: 'Indispensable', meaning: 'Condition essentielle et indispensable à l\'avenir' },
+      { val: 9, label: 'Impossible', meaning: 'Code rédhibitoire : Refus absolu et non négociable' }
+    ],
+    P: [
+      { val: 1, label: 'Me gêne', meaning: 'Réticence si l\'autre le souhaite ou le pratique' },
+      { val: 2, label: 'J\'accepte si besoin', meaning: 'Ouverture par compromis ou bienveillance' },
+      { val: 3, label: 'Indifférent', meaning: 'Aucune gêne ni attente particulière chez l\'autre' },
+      { val: 4, label: 'J\'aimerais qu\'il/elle aime', meaning: 'Souhait positif de partage avec l\'autre' },
+      { val: 5, label: 'Obligatoire', meaning: 'Condition essentielle et indispensable chez l\'autre' },
+      { val: 9, label: 'Rédhibitoire', meaning: 'Code rédhibitoire : Refus absolu chez l\'autre' }
+    ]
+  },
+  comportement: {
+    label: 'Comportement / Caractère / Quotidien',
+    V: [
+      { val: 1, label: 'Rarement', meaning: 'Comportement très occasionnel par le passé' },
+      { val: 2, label: 'Parfois', meaning: 'Comportement ponctuel selon les situations' },
+      { val: 3, label: 'Régulièrement', meaning: 'Trait présent de manière régulière' },
+      { val: 4, label: 'Souvent', meaning: 'Comportement fréquent et marqué' },
+      { val: 5, label: 'Toujours', meaning: 'Trait constant et profondément ancré' },
+      { val: 9, label: 'Jamais', meaning: 'Comportement totalement absent' }
+    ],
+    A: [
+      { val: 1, label: 'Rarement', meaning: 'Comportement très occasionnel aujourd\'hui' },
+      { val: 2, label: 'Parfois', meaning: 'Comportement ponctuel selon les situations' },
+      { val: 3, label: 'Régulièrement', meaning: 'Trait présent de manière régulière' },
+      { val: 4, label: 'Souvent', meaning: 'Comportement fréquent et marqué' },
+      { val: 5, label: 'Toujours', meaning: 'Trait constant au quotidien' },
+      { val: 9, label: 'Jamais', meaning: 'Comportement totalement absent' }
+    ],
+    D: [
+      { val: 1, label: 'Je veux l\'éviter', meaning: 'Souhaite limiter ou éviter cette attitude à l\'avenir' },
+      { val: 2, label: 'Je peux faire un effort', meaning: 'Prêt(e) à s\'adapter avec effort à l\'avenir' },
+      { val: 3, label: 'Peu importe', meaning: 'Neutralité sur l\'évolution future' },
+      { val: 4, label: 'J\'aimerais développer', meaning: 'Envie positive d\'aller vers cela' },
+      { val: 5, label: 'Prioritaire pour moi', meaning: 'Priorité personnelle importante' },
+      { val: 9, label: 'Hors de question', meaning: 'Exclusion catégorique pour l\'avenir' }
+    ],
+    P: [
+      { val: 1, label: 'Me dérange', meaning: 'Trait qui suscite une gêne chez l\'autre' },
+      { val: 2, label: 'Je peux m\'y adapter', meaning: 'Tolérable avec un effort d\'adaptation' },
+      { val: 3, label: 'Indifférent', meaning: 'Ni gênant ni requis chez le partenaire' },
+      { val: 4, label: 'C\'est un atout', meaning: 'Qualité ou habitude appréciée chez l\'autre' },
+      { val: 5, label: 'Indispensable', meaning: 'Attente forte et indispensable chez l\'autre' },
+      { val: 9, label: 'Inacceptable', meaning: 'Code rédhibitoire : incompatible avec la relation' }
+    ]
+  },
+  valeurs: {
+    label: 'Valeurs & Couple',
+    V: [
+      { val: 1, label: 'Très peu', meaning: 'Importance très faible par le passé' },
+      { val: 2, label: 'Modéré', meaning: 'Importance modérée' },
+      { val: 3, label: 'Important', meaning: 'Repère important dans votre parcours' },
+      { val: 4, label: 'Très important', meaning: 'Valeur très structurante' },
+      { val: 5, label: 'Fondamental', meaning: 'Pilier essentiel de votre fonctionnement' },
+      { val: 9, label: 'Aucune', meaning: 'Aucune importance ni attachement' }
+    ],
+    A: [
+      { val: 1, label: 'Très peu', meaning: 'Importance très faible aujourd\'hui' },
+      { val: 2, label: 'Modéré', meaning: 'Importance modérée' },
+      { val: 3, label: 'Important', meaning: 'Repère important aujourd\'hui' },
+      { val: 4, label: 'Très important', meaning: 'Valeur très structurante' },
+      { val: 5, label: 'Fondamental', meaning: 'Pilier essentiel de votre vie actuelle' },
+      { val: 9, label: 'Aucune', meaning: 'Aucune importance ni attachement' }
+    ],
+    D: [
+      { val: 1, label: 'Je m\'en éloigne', meaning: 'Souhaite prendre de la distance avec cette valeur' },
+      { val: 2, label: 'Secondaire', meaning: 'Point secondaire pour l\'avenir' },
+      { val: 3, label: 'Neutre', meaning: 'Position neutre pour la suite' },
+      { val: 4, label: 'Important pour moi', meaning: 'Valeur à cultiver dans votre avenir' },
+      { val: 5, label: 'Essentiel', meaning: 'Valeur non négociable pour votre projet de vie' },
+      { val: 9, label: 'Rejet total', meaning: 'Rejet complet pour votre avenir' }
+    ],
+    P: [
+      { val: 1, label: 'Me gêne', meaning: 'Une divergence ou ce point chez l\'autre gêne' },
+      { val: 2, label: 'J\'accepte la différence', meaning: 'Ouverture à la différence sans blocage' },
+      { val: 3, label: 'Peu importe', meaning: 'Indifférence sur ce point chez l\'autre' },
+      { val: 4, label: 'Souhaitable', meaning: 'Convergence souhaitée avec le partenaire' },
+      { val: 5, label: 'Doit me correspondre', meaning: 'Convergence indispensable chez l\'autre' },
+      { val: 9, label: 'Incompatible', meaning: 'Code rédhibitoire : divergence impossible' }
+    ]
+  },
+  partenaire: {
+    label: 'Attirance / Critères partenaire',
+    V: [
+      { val: 1, label: 'Rarement', meaning: 'Cas rare dans votre vécu passé' },
+      { val: 2, label: 'Parfois', meaning: 'Cas occasionnel dans votre parcours' },
+      { val: 3, label: 'Régulièrement', meaning: 'Fréquent dans votre parcours' },
+      { val: 4, label: 'Souvent', meaning: 'Préférence souvent vécue' },
+      { val: 5, label: 'Exclusivement', meaning: 'Uniquement ce profil par le passé' },
+      { val: 9, label: 'Jamais', meaning: 'Jamais vécu par le passé' }
+    ],
+    A: [
+      { val: 1, label: 'Rarement', meaning: 'Cas rare dans vos envies actuelles' },
+      { val: 2, label: 'Parfois', meaning: 'Possible selon la rencontre' },
+      { val: 3, label: 'Régulièrement', meaning: 'Ouverture régulière' },
+      { val: 4, label: 'Souvent', meaning: 'Préférence marquée actuellement' },
+      { val: 5, label: 'Exclusivement', meaning: 'Critère exclusif actuellement' },
+      { val: 9, label: 'Jamais', meaning: 'Jamais envisagé actuellement' }
+    ],
+    D: [
+      { val: 1, label: 'Pas attiré(e)', meaning: 'Faible attirance pour cette situation' },
+      { val: 2, label: 'Pourquoi pas', meaning: 'Ouverture selon l\'alchimie' },
+      { val: 3, label: 'Indifférent', meaning: 'Critère neutre' },
+      { val: 4, label: 'Attiré(e)', meaning: 'Véritable attirance' },
+      { val: 5, label: 'Critère requis', meaning: 'Condition indispensable recherchée' },
+      { val: 9, label: 'Exclu', meaning: 'Critère d\'exclusion formel' }
+    ],
+    P: [
+      { val: 1, label: 'Pas attiré(e)', meaning: 'Faible attirance chez le partenaire' },
+      { val: 2, label: 'Pourquoi pas', meaning: 'Accepté selon l\'affinité globale' },
+      { val: 3, label: 'Indifférent', meaning: 'Sans importance chez le partenaire' },
+      { val: 4, label: 'Attiré(e)', meaning: 'Qualité recherchée chez le partenaire' },
+      { val: 5, label: 'Critère requis', meaning: 'Condition indispensable chez le partenaire' },
+      { val: 9, label: 'Exclu', meaning: 'Critère rédhibitoire chez le partenaire' }
+    ]
+  }
+};
+
+window.AFFINITY_SUBJECT_SCALE_PROFILE_MAP = {
+  'Partenaires': 'partenaire',
+  'Vie de couple & Relations': 'valeurs',
+  'Caractère & Émotions': 'comportement',
+  'Argent & Finances': 'comportement',
+  'Tâches domestiques': 'comportement',
+  'Style de vie & Quotidien': 'comportement',
+  'Vestimentaire': 'comportement'
+};
+
+function parseQuestionConfig(cfgRaw) {
+  if (!cfgRaw) return {};
+  if (typeof cfgRaw === 'object') return cfgRaw;
+  if (typeof cfgRaw === 'string') {
+    try {
+      const p = JSON.parse(cfgRaw);
+      return (p && typeof p === 'object') ? p : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  return {};
+}
+
+function resolveQuestionScaleProfile(qOrProfile) {
+  if (!qOrProfile) return 'pratique';
+  if (typeof qOrProfile === 'string') {
+    return window.AFFINITY_MULTI_SCALE_PROFILES[qOrProfile]
+      ? qOrProfile
+      : (window.AFFINITY_SUBJECT_SCALE_PROFILE_MAP[qOrProfile.trim()] || 'pratique');
+  }
+  if (typeof qOrProfile === 'object') {
+    const cfg = parseQuestionConfig(qOrProfile.config_reponses);
+    const exp = String(cfg.scale_profile || qOrProfile.scale_profile || qOrProfile.effective_scale_profile || 'auto').trim().toLowerCase();
+    if (exp && exp !== 'auto' && window.AFFINITY_MULTI_SCALE_PROFILES[exp]) {
+      return exp;
+    }
+    const sj = String(qOrProfile.sujet || '').trim();
+    if (sj && window.AFFINITY_SUBJECT_SCALE_PROFILE_MAP[sj]) {
+      return window.AFFINITY_SUBJECT_SCALE_PROFILE_MAP[sj];
+    }
+  }
+  return 'pratique';
+}
+
+function resolveQuestionEnabledAxes(qObj) {
+  if (!qObj || typeof qObj !== 'object') return ['V', 'A', 'D', 'P'];
+  const qType = String(qObj.type || 'M').toUpperCase();
+  if (qType === 'G') return ['G'];
+  if (qType === 'P' || qType === 'T') return [];
+  const cfg = parseQuestionConfig(qObj.config_reponses);
+  const raw = Array.isArray(cfg.enabled_axes) && cfg.enabled_axes.length > 0
+    ? cfg.enabled_axes
+    : (Array.isArray(qObj.enabled_axes) && qObj.enabled_axes.length > 0 ? qObj.enabled_axes : null);
+  if (raw) {
+    const wanted = new Set(raw.map(x => String(x).toUpperCase()));
+    const valid = ['V', 'A', 'D', 'P'].filter(ax => wanted.has(ax));
+    if (valid.length > 0) return valid;
+  }
+  return ['V', 'A', 'D', 'P'];
+}
+
+function getQuestionAxisScales(qOrProfile, axis) {
+  const ax = String(axis || '').toUpperCase();
+  if (ax === 'G') {
+    return [
+      { val: 1, label: 'J’aime' },
+      { val: 2, label: 'Je n’aime pas' },
+      { val: 3, label: 'Sans plus' },
+      { val: 4, label: 'J’adore' },
+      { val: 5, label: 'Je déteste' },
+      { val: 6, label: 'Allergique' },
+      { val: 7, label: 'Inconnu' }
+    ];
+  }
+  const profKey = resolveQuestionScaleProfile(qOrProfile);
+  const prof = window.AFFINITY_MULTI_SCALE_PROFILES[profKey] || window.AFFINITY_MULTI_SCALE_PROFILES.pratique;
+  return prof[ax] || window.AFFINITY_MULTI_SCALE_PROFILES.pratique[ax] || [];
+}
+
+function getAffinityScaleInfo(axis, val, qOrProfile = null) {
   const v = parseInt(val, 10);
   if (isNaN(v)) return { label: String(val), code: val, isExclusion: false, meaning: '' };
 
   const ax = (axis || '').toUpperCase();
 
-  // 1. Axes V (Vécu) et A (Actuel / Présent) : Pratique et fréquence
-  if (ax === 'V' || ax === 'A') {
-    switch (v) {
-      case 1: return { label: 'Peu', code: 1, isExclusion: false, meaning: 'Pratique occasionnelle ou minime' };
-      case 2: return { label: 'Régulièrement', code: 2, isExclusion: false, meaning: 'Pratique périodique et habituelle' };
-      case 3: return { label: 'Souvent', code: 3, isExclusion: false, meaning: 'Fait partie intégrante des habitudes régulières' };
-      case 4: return { label: 'Très souvent', code: 4, isExclusion: false, meaning: 'Très ancré dans le quotidien' };
-      case 5: return { label: 'Accro', code: 5, isExclusion: false, meaning: 'Passion dévorante et omniprésente' };
-      case 6: return { label: 'Forte intensité', code: 6, isExclusion: false, meaning: 'Pratique très soutenue' };
-      case 7: return { label: 'Intensif', code: 7, isExclusion: false, meaning: 'Niveau d\'intensité élevé (pratique intensive)' };
-      case 8: return { label: 'Quasi-permanent', code: 8, isExclusion: false, meaning: 'Au cœur du mode de vie' };
-      case 9: return { label: 'Jamais', code: 9, isExclusion: true, meaning: 'Code d\'absence totale : Jamais expérimenté ni pratiqué' };
-      case 0: return { label: 'Non renseigné', code: 0, isExclusion: false, meaning: 'Non renseigné' };
-      default: return { label: `Niveau ${v}`, code: v, isExclusion: false, meaning: `Degré d'intensité ${v}` };
+  // Axes Multi-Axes (V, A, D, P) avec profil contextuel
+  if (ax === 'V' || ax === 'A' || ax === 'D' || ax === 'P') {
+    if (v === 0) return { label: 'Non renseigné', code: 0, isExclusion: false, meaning: 'Non renseigné' };
+    const scales = getQuestionAxisScales(qOrProfile, ax);
+    const found = scales.find(s => s.val === v);
+    if (found) {
+      return { label: found.label, code: v, isExclusion: v === 9, meaning: found.meaning || '' };
     }
-  }
-
-  // 2. Axes D (Désiré / Découverte) et P (Partage / Attendu chez l'autre) : Tolérance et désir
-  if (ax === 'D' || ax === 'P') {
-    switch (v) {
-      case 1: return { label: 'Me gêne', code: 1, isExclusion: false, meaning: 'Réticence ou inconfort face à ce sujet' };
-      case 2: return { label: 'Faire plaisir', code: 2, isExclusion: false, meaning: 'Accepté par bienveillance pour faire plaisir à l\'autre' };
-      case 3: return { label: 'Ne gêne pas', code: 3, isExclusion: false, meaning: 'Tolérance totale et indifférence bienveillante' };
-      case 4: return { label: 'J\'en ai envie', code: 4, isExclusion: false, meaning: 'Désir réel de découverte ou de pratique partagée' };
-      case 5: return { label: 'Obligatoire', code: 5, isExclusion: false, meaning: 'Condition essentielle et indispensable' };
-      case 6: return { label: 'Très souhaité', code: 6, isExclusion: false, meaning: 'Forte attente d\'épanouissement partagé' };
-      case 7: return { label: 'Prioritaire', code: 7, isExclusion: false, meaning: 'Critère majeur de compatibilité relationnelle' };
-      case 8: return { label: 'Essentiel', code: 8, isExclusion: false, meaning: 'Quasi-indispensable à la relation' };
-      case 9: return { label: 'Impossible', code: 9, isExclusion: true, meaning: 'Code rédhibitoire : Refus absolu et non négociable' };
-      case 0: return { label: 'Non renseigné', code: 0, isExclusion: false, meaning: 'Non renseigné' };
-      default: return { label: `Niveau ${v}`, code: v, isExclusion: false, meaning: `Degré de désir ${v}` };
+    if (ax === 'V' || ax === 'A') {
+      if (v === 6) return { label: 'Forte intensité', code: 6, isExclusion: false, meaning: 'Pratique très soutenue' };
+      if (v === 7) return { label: 'Intensif', code: 7, isExclusion: false, meaning: 'Niveau d\'intensité élevé' };
+      if (v === 8) return { label: 'Quasi-permanent', code: 8, isExclusion: false, meaning: 'Au cœur du mode de vie' };
+      return { label: `Niveau ${v}`, code: v, isExclusion: false, meaning: `Degré d'intensité ${v}` };
     }
+    if (v === 6) return { label: 'Très souhaité', code: 6, isExclusion: false, meaning: 'Forte attente d\'épanouissement partagé' };
+    if (v === 7) return { label: 'Prioritaire', code: 7, isExclusion: false, meaning: 'Critère majeur de compatibilité relationnelle' };
+    if (v === 8) return { label: 'Essentiel', code: 8, isExclusion: false, meaning: 'Quasi-indispensable à la relation' };
+    return { label: `Niveau ${v}`, code: v, isExclusion: false, meaning: `Degré d'orientation ${v}` };
   }
 
   // 3. Axe G (Goûts & Appétence) : Appréciation
@@ -12787,10 +13037,11 @@ function formatUahActionSummary(item) {
       ];
 
       let pills = [];
+      const qRef = (state.questions || []).find(qq => Number(qq.id) === Number(item.target_id)) || null;
       axisConfigs.forEach(ac => {
         if (axes[ac.key] !== undefined) {
           const val = axes[ac.key];
-          const info = getAffinityScaleInfo(ac.key, val);
+          const info = getAffinityScaleInfo(ac.key, val, qRef);
           const pillExtraClass = info.isExclusion ? ' pill-exclusion' : '';
 
           // Vérifier si cet axe a été modifié
@@ -12798,7 +13049,7 @@ function formatUahActionSummary(item) {
 
           if (axisChange && axisChange.old !== undefined && axisChange.old !== null && axisChange.old !== val) {
             const oldVal = axisChange.old;
-            const oldInfo = getAffinityScaleInfo(ac.key, oldVal);
+            const oldInfo = getAffinityScaleInfo(ac.key, oldVal, qRef);
             const tooltip = `${ac.name} modifié : ${oldInfo.label} (${oldVal}) ➔ ${info.label} (${val}) - ${info.meaning}`;
             pills.push(`
               <span class="uah-axis-pill ${ac.pillClass} pill-modified${pillExtraClass}" title="${escapeHtml(tooltip)}">
@@ -13244,10 +13495,11 @@ function openUahDetailsModal(itemId) {
       ];
 
       let cardsHtml = '';
+      const qRefModal = (state.questions || []).find(qq => Number(qq.id) === Number(item.target_id)) || null;
       order.forEach(cfg => {
         if (axes[cfg.key] !== undefined) {
           const val = axes[cfg.key];
-          const info = getAffinityScaleInfo(cfg.key, val);
+          const info = getAffinityScaleInfo(cfg.key, val, qRefModal);
 
           let pct = 0;
           let barFill = cfg.fill;
@@ -13272,7 +13524,7 @@ function openUahDetailsModal(itemId) {
 
           if (axisChange) {
             const oldVal = axisChange.old;
-            const oldInfo = getAffinityScaleInfo(cfg.key, oldVal);
+            const oldInfo = getAffinityScaleInfo(cfg.key, oldVal, qRefModal);
             cardsHtml += `
               <div class="uah-axis-modal-card ${cfg.class} ${badgeCardClass}">
                 <div class="uah-axis-card-top">
@@ -14050,20 +14302,15 @@ function buildClioSteps(mode) {
           scales: CLIO_SCALES_G
         });
       } else {
-        const axes = [
-          { axis: 'V', scales: CLIO_SCALES_VA },
-          { axis: 'A', scales: CLIO_SCALES_VA },
-          { axis: 'D', scales: CLIO_SCALES_DP },
-          { axis: 'P', scales: CLIO_SCALES_DP }
-        ];
-        axes.forEach(ax => {
-          const curVal = state.answersMap[`${q.id}_${ax.axis}`] || 0;
+        const enabledAxes = resolveQuestionEnabledAxes(q);
+        enabledAxes.forEach(axKey => {
+          const curVal = state.answersMap[`${q.id}_${axKey}`] || 0;
           if (clioState.unansweredOnly && curVal) return;
           steps.push({
             kind: 'questionnaire',
             question: q,
-            axis: ax.axis,
-            scales: ax.scales
+            axis: axKey,
+            scales: getQuestionAxisScales(q, axKey)
           });
         });
       }
@@ -15582,12 +15829,12 @@ function matchClioScaleFromAlternatives(alternatives, scales) {
         7: ['inconnu', 'inconnue', 'je ne connais pas', 'je connais pas', 'connais pas', 'connait pas', 'jamais goute', 'pas connu', '7', 'sept', 'cet', 'cette', 'le sept', 'la sept', 'septieme']
       }
     : {
-        1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
-        2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'regulierement', 'regulier', 'reguliere', 'pour faire plaisir', 'faire plaisir', 'plaisir', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
-        3: ['beaucoup', 'pas mal', 'souvent', 'ca ne me gene pas', 'ne me gene pas', 'ne gene pas', 'pas genant', 'gene pas', 'indifferent', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
-        4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
-        5: ['a la folie', 'folie', 'follement', 'enormement', 'accro', 'accroc', 'a cro', 'a croc', 'tout le temps', 'toujours', 'obligatoire', 'oblige', 'indispensable', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
-        9: ['pas du tout', 'pas tout', 'du tout', 'aucun', 'rien', 'jamais', 'j aimais', 'jaimais', 'aucunement', 'impossible', 'hors de question', 'impensable', 'non', 'zero', '6', 'six', 'le six', 'la six', 'sixieme', 'neuf']
+        1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', 'me derange', 'je veux l eviter', 'eviter', 'je m en eloigne', 'eloigne', 'pas attire', 'pas attiree', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
+        2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'modere', 'regulierement', 'regulier', 'reguliere', 'parfois', 'pour faire plaisir', 'faire plaisir', 'plaisir', 'j accepte si besoin', 'je peux faire un effort', 'faire un effort', 'je peux m y adapter', 'adapter', 'secondaire', 'j accepte la difference', 'pourquoi pas', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
+        3: ['beaucoup', 'pas mal', 'souvent', 'ca ne me gene pas', 'ne me gene pas', 'ne gene pas', 'pas genant', 'gene pas', 'indifferent', 'peu importe', 'neutre', 'important', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
+        4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'tres important', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', 'j aimerais qu il aime', 'j aimerais developper', 'developper', 'c est un atout', 'atout', 'important pour moi', 'souhaitable', 'attire', 'attiree', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
+        5: ['a la folie', 'folie', 'follement', 'enormement', 'accro', 'accroc', 'a cro', 'a croc', 'tout le temps', 'toujours', 'exclusivement', 'fondamental', 'obligatoire', 'oblige', 'indispensable', 'prioritaire pour moi', 'prioritaire', 'essentiel', 'doit me correspondre', 'critere requis', 'requis', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
+        9: ['pas du tout', 'pas tout', 'du tout', 'aucun', 'aucune', 'rien', 'jamais', 'j aimais', 'jaimais', 'aucunement', 'impossible', 'redhibitoire', 'hors de question', 'inacceptable', 'rejet total', 'incompatible', 'exclu', 'exclue', 'impensable', 'non', 'zero', '6', 'six', 'le six', 'la six', 'sixieme', 'neuf']
       };
 
   // Construit les candidats (libellés officiels + synonymes correspondants) triés du plus long au plus court

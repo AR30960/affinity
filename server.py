@@ -2498,56 +2498,140 @@ def init_db():
     conn.commit()
     conn.close()
         
-def format_axis_answer_label(axis, val):
-    """Traduit les codes numériques d'Affinity en libellés explicites en français."""
+MULTI_SCALE_PROFILES = {
+    "pratique": {
+        "label": "Pratique / Activité / Plaisir",
+        "V": {1: "Peu", 2: "Régulièrement", 3: "Souvent", 4: "Très souvent", 5: "Accro", 6: "Forte intensité", 7: "Intensif", 8: "Quasi-permanent", 9: "Jamais", 0: "Non renseigné"},
+        "A": {1: "Peu", 2: "Régulièrement", 3: "Souvent", 4: "Très souvent", 5: "Accro", 6: "Forte intensité", 7: "Intensif", 8: "Quasi-permanent", 9: "Jamais", 0: "Non renseigné"},
+        "D": {1: "Me gêne", 2: "Pour faire plaisir", 3: "Ne me gêne pas", 4: "J'en ai envie", 5: "Indispensable", 6: "Très souhaité", 7: "Prioritaire", 8: "Essentiel", 9: "Impossible", 0: "Non renseigné"},
+        "P": {1: "Me gêne", 2: "J'accepte si besoin", 3: "Indifférent", 4: "J'aimerais qu'il/elle aime", 5: "Obligatoire", 6: "Très souhaité", 7: "Prioritaire", 8: "Essentiel", 9: "Rédhibitoire", 0: "Non renseigné"},
+    },
+    "comportement": {
+        "label": "Comportement / Caractère / Quotidien",
+        "V": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Toujours", 9: "Jamais", 0: "Non renseigné"},
+        "A": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Toujours", 9: "Jamais", 0: "Non renseigné"},
+        "D": {1: "Je veux l'éviter", 2: "Je peux faire un effort", 3: "Peu importe", 4: "J'aimerais développer", 5: "Prioritaire pour moi", 9: "Hors de question", 0: "Non renseigné"},
+        "P": {1: "Me dérange", 2: "Je peux m'y adapter", 3: "Indifférent", 4: "C'est un atout", 5: "Indispensable", 9: "Inacceptable", 0: "Non renseigné"},
+    },
+    "valeurs": {
+        "label": "Valeurs & Couple",
+        "V": {1: "Très peu", 2: "Modéré", 3: "Important", 4: "Très important", 5: "Fondamental", 9: "Aucune", 0: "Non renseigné"},
+        "A": {1: "Très peu", 2: "Modéré", 3: "Important", 4: "Très important", 5: "Fondamental", 9: "Aucune", 0: "Non renseigné"},
+        "D": {1: "Je m'en éloigne", 2: "Secondaire", 3: "Neutre", 4: "Important pour moi", 5: "Essentiel", 9: "Rejet total", 0: "Non renseigné"},
+        "P": {1: "Me gêne", 2: "J'accepte la différence", 3: "Peu importe", 4: "Souhaitable", 5: "Doit me correspondre", 9: "Incompatible", 0: "Non renseigné"},
+    },
+    "partenaire": {
+        "label": "Attirance / Critères partenaire",
+        "V": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Exclusivement", 9: "Jamais", 0: "Non renseigné"},
+        "A": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Exclusivement", 9: "Jamais", 0: "Non renseigné"},
+        "D": {1: "Pas attiré(e)", 2: "Pourquoi pas", 3: "Indifférent", 4: "Attiré(e)", 5: "Critère requis", 9: "Exclu", 0: "Non renseigné"},
+        "P": {1: "Pas attiré(e)", 2: "Pourquoi pas", 3: "Indifférent", 4: "Attiré(e)", 5: "Critère requis", 9: "Exclu", 0: "Non renseigné"},
+    },
+}
+
+SUBJECT_SCALE_PROFILE_MAP = {
+    "Partenaires": "partenaire",
+    "Vie de couple & Relations": "valeurs",
+    "Caractère & Émotions": "comportement",
+    "Argent & Finances": "comportement",
+    "Tâches domestiques": "comportement",
+    "Style de vie & Quotidien": "comportement",
+    "Vestimentaire": "comportement",
+}
+
+def parse_question_config(cfg_raw):
+    """Parse config_reponses JSON en dictionnaire sûr."""
+    if not cfg_raw:
+        return {}
+    if isinstance(cfg_raw, dict):
+        return cfg_raw
+    if isinstance(cfg_raw, str):
+        try:
+            parsed = json.loads(cfg_raw)
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+def resolve_question_scale_profile(q_meta=None):
+    """Détermine le profil d'échelle applicable à une question multi-axes."""
+    if isinstance(q_meta, str):
+        return SUBJECT_SCALE_PROFILE_MAP.get(q_meta.strip(), "pratique")
+    if not isinstance(q_meta, dict):
+        return "pratique"
+    cfg = parse_question_config(q_meta.get("config_reponses"))
+    explicit = str(cfg.get("scale_profile") or "auto").strip().lower()
+    if explicit and explicit != "auto" and explicit in MULTI_SCALE_PROFILES:
+        return explicit
+    sujet = str(q_meta.get("sujet") or "").strip()
+    if sujet in SUBJECT_SCALE_PROFILE_MAP:
+        return SUBJECT_SCALE_PROFILE_MAP[sujet]
+    return "pratique"
+
+def resolve_question_enabled_axes(q_meta=None):
+    """Retourne les axes actifs pour une question (tout ou sous-ensemble de V, A, D, P)."""
+    if not isinstance(q_meta, dict):
+        return ["V", "A", "D", "P"]
+    q_type = str(q_meta.get("type") or "M").upper()
+    if q_type == "G":
+        return ["G"]
+    if q_type in ("P", "T"):
+        return []
+    cfg = parse_question_config(q_meta.get("config_reponses"))
+    raw_axes = cfg.get("enabled_axes")
+    if isinstance(raw_axes, list) and len(raw_axes) > 0:
+        wanted = {str(x).upper() for x in raw_axes}
+        valid = [ax for ax in ("V", "A", "D", "P") if ax in wanted]
+        if valid:
+            return valid
+    return ["V", "A", "D", "P"]
+
+def get_axis_label_raw(q_meta, axis, val):
+    """Retourne le libellé textuel seul d'une réponse pour une question et un axe donnés."""
     try:
-        v = int(val)
+        v = int(float(val))
     except (ValueError, TypeError):
         return f"{val}"
-    
     ax = (axis or "").upper()
-    if ax in ("V", "A"):
-        labels = {
-            1: "Peu",
-            2: "Régulièrement",
-            3: "Souvent",
-            4: "Très souvent",
-            5: "Accro",
-            6: "Forte intensité",
-            7: "Intensif",
-            8: "Quasi-permanent",
-            9: "Jamais",
-            0: "Non renseigné"
-        }
-        lbl = labels.get(v, f"Niveau {v}")
-        return f"{lbl} ({v})" if v != 9 else "Jamais (code 9)"
-    elif ax in ("D", "P"):
-        labels = {
-            1: "Me gêne",
-            2: "Faire plaisir",
-            3: "Ne gêne pas",
-            4: "J'en ai envie",
-            5: "Obligatoire",
-            6: "Très souhaité",
-            7: "Prioritaire",
-            8: "Essentiel",
-            9: "Impossible",
-            0: "Non renseigné"
-        }
-        lbl = labels.get(v, f"Niveau {v}")
-        return f"{lbl} ({v})" if v != 9 else "Impossible (code 9)"
+    if ax == "G":
+        g_labels = {1: "J’aime", 2: "Je n’aime pas", 3: "Sans plus", 4: "J’adore", 5: "Je déteste", 6: "Allergique", 7: "Inconnu", 0: "Non renseigné"}
+        return g_labels.get(v, f"Choix {v}")
+    if ax in ("V", "A", "D", "P"):
+        if isinstance(q_meta, dict):
+            cfg = parse_question_config(q_meta.get("config_reponses"))
+            custom = (cfg.get("custom_labels") or {}).get(ax) if isinstance(cfg.get("custom_labels"), dict) else None
+            if isinstance(custom, dict) and str(v) in custom and str(custom[str(v)]).strip():
+                return str(custom[str(v)]).strip()
+        prof_key = resolve_question_scale_profile(q_meta)
+        prof = MULTI_SCALE_PROFILES.get(prof_key, MULTI_SCALE_PROFILES["pratique"])
+        ax_map = prof.get(ax) or {}
+        if v in ax_map:
+            return ax_map[v]
+        fallback_map = MULTI_SCALE_PROFILES["pratique"].get(ax) or {}
+        return fallback_map.get(v, f"Niveau {v}")
+    return f"{v}"
+
+def enrich_question_scale_meta(q_dict):
+    """Enrichit un dictionnaire question avec effective_scale_profile et enabled_axes."""
+    if isinstance(q_dict, dict):
+        q_dict["effective_scale_profile"] = resolve_question_scale_profile(q_dict)
+        q_dict["enabled_axes"] = resolve_question_enabled_axes(q_dict)
+    return q_dict
+
+def format_axis_answer_label(axis, val, q_meta=None):
+    """Traduit les codes numériques d'Affinity en libellés explicites en français."""
+    try:
+        v = int(float(val))
+    except (ValueError, TypeError):
+        return f"{val}"
+
+    ax = (axis or "").upper()
+    lbl = get_axis_label_raw(q_meta, ax, v)
+    if ax in ("V", "A", "D", "P"):
+        if v == 0:
+            return lbl
+        return f"{lbl} ({v})" if v != 9 else f"{lbl} (code 9)"
     elif ax == "G":
-        labels = {
-            1: "J’aime",
-            2: "Je n’aime pas",
-            3: "Sans plus",
-            4: "J’adore",
-            5: "Je déteste",
-            6: "Allergique",
-            7: "Inconnu",
-            0: "Non renseigné"
-        }
-        lbl = labels.get(v, f"Choix {v}")
         return f"{lbl} ({v})" if v != 0 else "Non renseigné"
     return f"{v}"
 
@@ -3188,7 +3272,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
     # 3. Récupérer toutes les réponses des deux profils
     c.execute("""
         SELECT a.profile_id, a.question_id, a.axis, a.value, COALESCE(a.is_private, 0) as is_private,
-               q.thematique, q.sujet, q.classe, q.type, q.texte, q.pack_id, p.nom as pack_nom
+               q.thematique, q.sujet, q.classe, q.type, q.texte, q.pack_id, q.config_reponses, p.nom as pack_nom
         FROM answers a
         JOIN questions q ON a.question_id = q.id
         LEFT JOIN question_packs p ON q.pack_id = p.id
@@ -3217,6 +3301,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
             "type": r["type"],
             "texte": r["texte"],
             "pack_id": r["pack_id"],
+            "config_reponses": r["config_reponses"],
             "pack_nom": r["pack_nom"] or f"Jeu {r['pack_id'] or 1}"
         }
         if pid == profile1_id:
@@ -3352,31 +3437,34 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
                 axis_scores["G"]["count"] += 1
                 
         elif q["type"] in ("MULTI", "M"):
+            enabled_axes = resolve_question_enabled_axes(q)
             # 1. Comparaison Vécu (V)
-            v1_v = p1_answers.get((qid, "V"), 0)
-            v2_v = p2_answers.get((qid, "V"), 0)
-            sim_v = compute_axis_similarity(v1_v, v2_v)
-            if sim_v is not None:
-                q_sim_sum += sim_v * 0.7 # Vécu passé
-                q_axes_evaluated += 0.7
-                axis_scores["V"]["sum"] += sim_v
-                axis_scores["V"]["count"] += 1
+            if "V" in enabled_axes:
+                v1_v = p1_answers.get((qid, "V"), 0)
+                v2_v = p2_answers.get((qid, "V"), 0)
+                sim_v = compute_axis_similarity(v1_v, v2_v)
+                if sim_v is not None:
+                    q_sim_sum += sim_v * 0.7 # Vécu passé
+                    q_axes_evaluated += 0.7
+                    axis_scores["V"]["sum"] += sim_v
+                    axis_scores["V"]["count"] += 1
 
             # 2. Comparaison Actuel (A)
-            v1_a = p1_answers.get((qid, "A"), 0)
-            v2_a = p2_answers.get((qid, "A"), 0)
-            sim_a = compute_axis_similarity(v1_a, v2_a)
-            if sim_a is not None:
-                q_sim_sum += sim_a * 1.0 # Actuel présent
-                q_axes_evaluated += 1.0
-                axis_scores["A"]["sum"] += sim_a
-                axis_scores["A"]["count"] += 1
+            if "A" in enabled_axes:
+                v1_a = p1_answers.get((qid, "A"), 0)
+                v2_a = p2_answers.get((qid, "A"), 0)
+                sim_a = compute_axis_similarity(v1_a, v2_a)
+                if sim_a is not None:
+                    q_sim_sum += sim_a * 1.0 # Actuel présent
+                    q_axes_evaluated += 1.0
+                    axis_scores["A"]["sum"] += sim_a
+                    axis_scores["A"]["count"] += 1
 
             # 3. Synergie croisée Découverte / Partage (D & P) : Cœur de l'algorithme Affinity !
-            p1_d = p1_answers.get((qid, "D"), 0)
-            p2_p = p2_answers.get((qid, "P"), 0)
-            p2_d = p2_answers.get((qid, "D"), 0)
-            p1_p = p1_answers.get((qid, "P"), 0)
+            p1_d = p1_answers.get((qid, "D"), 0) if "D" in enabled_axes else 0
+            p2_p = p2_answers.get((qid, "P"), 0) if "P" in enabled_axes else 0
+            p2_d = p2_answers.get((qid, "D"), 0) if "D" in enabled_axes else 0
+            p1_p = p1_answers.get((qid, "P"), 0) if "P" in enabled_axes else 0
             
             def eval_dp_pair(desire, share):
                 if desire == 0 or share == 0:
@@ -3391,16 +3479,30 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
                     return 1.0
                 return max(0.0, 1.0 - abs(nd - ns) / 5.0)
 
-            syn1 = eval_dp_pair(p1_d, p2_p)
-            syn2 = eval_dp_pair(p2_d, p1_p)
-            
-            synergies = [s for s in [syn1, syn2] if s is not None]
-            if synergies:
-                avg_syn = sum(synergies) / len(synergies)
-                q_sim_sum += avg_syn * 1.2 # Bonus relationnel
-                q_axes_evaluated += 1.2
-                axis_scores["DP_synergy"]["sum"] += avg_syn
-                axis_scores["DP_synergy"]["count"] += 1
+            if "D" in enabled_axes and "P" in enabled_axes:
+                syn1 = eval_dp_pair(p1_d, p2_p)
+                syn2 = eval_dp_pair(p2_d, p1_p)
+                synergies = [s for s in [syn1, syn2] if s is not None]
+                if synergies:
+                    avg_syn = sum(synergies) / len(synergies)
+                    q_sim_sum += avg_syn * 1.2 # Bonus relationnel
+                    q_axes_evaluated += 1.2
+                    axis_scores["DP_synergy"]["sum"] += avg_syn
+                    axis_scores["DP_synergy"]["count"] += 1
+            elif "P" in enabled_axes:
+                sim_p = compute_axis_similarity(p1_p, p2_p)
+                if sim_p is not None:
+                    q_sim_sum += sim_p * 1.1
+                    q_axes_evaluated += 1.1
+                    axis_scores["DP_synergy"]["sum"] += sim_p
+                    axis_scores["DP_synergy"]["count"] += 1
+            elif "D" in enabled_axes:
+                sim_d = compute_axis_similarity(p1_d, p2_d)
+                if sim_d is not None:
+                    q_sim_sum += sim_d * 1.0
+                    q_axes_evaluated += 1.0
+                    axis_scores["DP_synergy"]["sum"] += sim_d
+                    axis_scores["DP_synergy"]["count"] += 1
 
         if q_axes_evaluated > 0:
             q_final_score = q_sim_sum / q_axes_evaluated
@@ -3420,11 +3522,12 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
             # Réponses individuelles de chaque profil pour le détail question par question
             p1_q_ans = {}
             p2_q_ans = {}
+            q_enabled_axes = resolve_question_enabled_axes(q)
             if q["type"] == "G":
                 if (qid, "G") in p1_answers: p1_q_ans["G"] = p1_answers[(qid, "G")]
                 if (qid, "G") in p2_answers: p2_q_ans["G"] = p2_answers[(qid, "G")]
             else:
-                for ax in ["V", "A", "D", "P"]:
+                for ax in q_enabled_axes:
                     if (qid, ax) in p1_answers: p1_q_ans[ax] = p1_answers[(qid, ax)]
                     if (qid, ax) in p2_answers: p2_q_ans[ax] = p2_answers[(qid, ax)]
 
@@ -3459,6 +3562,9 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
                 "type": q["type"],
                 "pack_id": q.get("pack_id", 1),
                 "pack_nom": q.get("pack_nom", "Jeu 1"),
+                "config_reponses": q.get("config_reponses"),
+                "scale_profile": resolve_question_scale_profile(q),
+                "enabled_axes": q_enabled_axes,
                 "score": round(q_final_score * 100, 1),
                 "p1_answers": p1_q_ans,
                 "p2_answers": p2_q_ans,
@@ -3498,26 +3604,28 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
                 elif v2_g in (5, 6) and v1_g in (1, 4):
                     incompat_reason = f"{p2_name} : {g_lbls[v2_g]} ⇄ {p1_name} : {g_lbls[v1_g]}"
             else:
-                v1_a = p1_answers.get((qid, "A"), 0)
-                v2_a = p2_answers.get((qid, "A"), 0)
-                v1_d = p1_answers.get((qid, "D"), 0)
-                v2_d = p2_answers.get((qid, "D"), 0)
-                v1_p = p1_answers.get((qid, "P"), 0)
-                v2_p = p2_answers.get((qid, "P"), 0)
-                dp_lbls = {1: "Me gêne", 2: "Faire plaisir", 3: "Ne gêne pas", 4: "J'en ai envie", 5: "Obligatoire", 6: "Très souhaité", 7: "Prioritaire", 8: "Essentiel", 9: "Impossible"}
-                va_lbls = {1: "Peu", 2: "Régulièrement", 3: "Souvent", 4: "Très souvent", 5: "Accro", 6: "Forte intensité", 7: "Intensif", 8: "Quasi-permanent", 9: "Jamais"}
+                v1_a = p1_answers.get((qid, "A"), 0) if "A" in q_enabled_axes else 0
+                v2_a = p2_answers.get((qid, "A"), 0) if "A" in q_enabled_axes else 0
+                v1_d = p1_answers.get((qid, "D"), 0) if "D" in q_enabled_axes else 0
+                v2_d = p2_answers.get((qid, "D"), 0) if "D" in q_enabled_axes else 0
+                v1_p = p1_answers.get((qid, "P"), 0) if "P" in q_enabled_axes else 0
+                v2_p = p2_answers.get((qid, "P"), 0) if "P" in q_enabled_axes else 0
+                p1_excl_p = get_axis_label_raw(q, "P", 9)
+                p2_excl_p = get_axis_label_raw(q, "P", 9)
+                p1_excl_d = get_axis_label_raw(q, "D", 9)
+                p2_excl_d = get_axis_label_raw(q, "D", 9)
                 if v1_p == 9 and v2_d in (4, 5, 6, 7, 8):
-                    incompat_reason = f"{p1_name} : Partage Impossible ⇄ {p2_name} : {dp_lbls.get(v2_d, 'En envie')}"
+                    incompat_reason = f"{p1_name} : Chez l'autre « {p1_excl_p} » ⇄ {p2_name} : {get_axis_label_raw(q, 'D', v2_d)}"
                 elif v1_p == 9 and v2_a in (3, 4, 5, 6, 7, 8):
-                    incompat_reason = f"{p1_name} : Partage Impossible ⇄ {p2_name} : Actuel « {va_lbls.get(v2_a, 'Pratiqué')} »"
+                    incompat_reason = f"{p1_name} : Chez l'autre « {p1_excl_p} » ⇄ {p2_name} : Actuel « {get_axis_label_raw(q, 'A', v2_a)} »"
                 elif v1_d == 9 and v2_p in (4, 5, 6, 7, 8):
-                    incompat_reason = f"{p1_name} : Découverte Impossible ⇄ {p2_name} : Partage « {dp_lbls.get(v2_p, 'Souhaité')} »"
+                    incompat_reason = f"{p1_name} : Au futur « {p1_excl_d} » ⇄ {p2_name} : Chez l'autre « {get_axis_label_raw(q, 'P', v2_p)} »"
                 elif v2_p == 9 and v1_d in (4, 5, 6, 7, 8):
-                    incompat_reason = f"{p2_name} : Partage Impossible ⇄ {p1_name} : {dp_lbls.get(v1_d, 'En envie')}"
+                    incompat_reason = f"{p2_name} : Chez l'autre « {p2_excl_p} » ⇄ {p1_name} : {get_axis_label_raw(q, 'D', v1_d)}"
                 elif v2_p == 9 and v1_a in (3, 4, 5, 6, 7, 8):
-                    incompat_reason = f"{p2_name} : Partage Impossible ⇄ {p1_name} : Actuel « {va_lbls.get(v1_a, 'Pratiqué')} »"
+                    incompat_reason = f"{p2_name} : Chez l'autre « {p2_excl_p} » ⇄ {p1_name} : Actuel « {get_axis_label_raw(q, 'A', v1_a)} »"
                 elif v2_d == 9 and v1_p in (4, 5, 6, 7, 8):
-                    incompat_reason = f"{p2_name} : Découverte Impossible ⇄ {p1_name} : Partage « {dp_lbls.get(v1_p, 'Souhaité')} »"
+                    incompat_reason = f"{p2_name} : Au futur « {p2_excl_d} » ⇄ {p1_name} : Chez l'autre « {get_axis_label_raw(q, 'P', v1_p)} »"
 
             if incompat_reason:
                 incompatibilites.append({
@@ -3903,7 +4011,7 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
     }
 
 
-def _format_answer_lines_fr(q_type: str, ans_dict: dict) -> list:
+def _format_answer_lines_fr(q_type: str, ans_dict: dict, q_meta=None) -> list:
     if not ans_dict:
         return ["Non renseigné"]
     if q_type == "G":
@@ -3913,24 +4021,25 @@ def _format_answer_lines_fr(q_type: str, ans_dict: dict) -> list:
         return [str(val)] if val is not None else ["Non renseigné"]
 
     lines = []
-    axis_names = {
-        "V": ("Vécu (passé)", _AI_VA_LABELS),
-        "A": ("Actuel (présent)", _AI_VA_LABELS),
-        "D": ("Découverte (envie)", _AI_DP_LABELS),
-        "P": ("Partage souhaité", _AI_DP_LABELS)
+    axis_titles = {
+        "V": "Au passé (Vécu)",
+        "A": "Au présent (Actuel)",
+        "D": "Au futur (Découverte)",
+        "P": "Chez l'autre (Partage)"
     }
-    for ax in ("V", "A", "D", "P"):
+    enabled_axes = resolve_question_enabled_axes(q_meta) if isinstance(q_meta, dict) else ["V", "A", "D", "P"]
+    for ax in enabled_axes:
         if ax in ans_dict and ans_dict[ax] is not None:
             v = ans_dict[ax]
-            lbl_title, scale_map = axis_names[ax]
-            lbl_val = scale_map.get(v)
+            lbl_title = axis_titles.get(ax, ax)
+            lbl_val = get_axis_label_raw(q_meta, ax, v) if isinstance(q_meta, dict) else (_AI_VA_LABELS if ax in ("V", "A") else _AI_DP_LABELS).get(v)
             val_fmt = f"{v} - {lbl_val}" if lbl_val else str(v)
             lines.append(f"{lbl_title} : {val_fmt}")
     return lines if lines else ["Non renseigné"]
 
 
-def _format_answer_summary_fr(q_type: str, ans_dict: dict) -> str:
-    return " ; ".join(_format_answer_lines_fr(q_type, ans_dict))
+def _format_answer_summary_fr(q_type: str, ans_dict: dict, q_meta=None) -> str:
+    return " ; ".join(_format_answer_lines_fr(q_type, ans_dict, q_meta))
 
 
 def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=None, private_allowed_classes=None):
@@ -3984,7 +4093,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
     ans_params = (target_id, target_sexe_num) if target_sexe_num in (1, 2) else (target_id,)
     c.execute(f"""
         SELECT a.question_id, a.axis, a.value, COALESCE(a.is_private, 0) as is_private,
-               q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie, q.cible,
+               q.classe, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie, q.cible, q.config_reponses,
                pq.texte as parent_texte
         FROM answers a
         JOIN questions q ON a.question_id = q.id
@@ -4006,6 +4115,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                 "type": r["type"] or "MULTI",
                 "texte": full_text,
                 "n_quest_lie": int(r["n_quest_lie"] or 0),
+                "config_reponses": r["config_reponses"],
                 "is_private": False,
                 "axes": {}
             }
@@ -4046,7 +4156,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
         placeholders = ",".join("?" for _ in allowed_classes_list)
         unans_params = list(allowed_classes_list) + ([target_sexe_num] if target_sexe_num in (1, 2) else [])
         c.execute(f"""
-            SELECT q.id, q.classe, q.cible, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie,
+            SELECT q.id, q.classe, q.cible, q.thematique, q.sujet, q.type, q.texte, q.n_quest_lie, q.config_reponses,
                    pq.texte as parent_texte
             FROM questions q
             LEFT JOIN questions pq ON q.n_quest_lie > 0 AND q.n_quest_lie = pq.id
@@ -4059,10 +4169,16 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             qid = r["id"]
             if qid not in grouped_answers:
                 full_text = f"{r['parent_texte']} — {r['texte']}" if r["parent_texte"] else r["texte"]
+                q_row_meta = {
+                    "type": r["type"] or "MULTI",
+                    "sujet": r["sujet"] or "Général",
+                    "thematique": r["thematique"] or "Général",
+                    "config_reponses": r["config_reponses"],
+                }
                 v_ans_lines = None
                 v_ans_text = None
                 if qid in viewer_grouped:
-                    v_ans_lines = _format_answer_lines_fr(r["type"] or "MULTI", viewer_grouped[qid])
+                    v_ans_lines = _format_answer_lines_fr(r["type"] or "MULTI", viewer_grouped[qid], q_row_meta)
                     v_ans_text = " ; ".join(v_ans_lines)
                 unanswered_items.append({
                     "id": qid,
@@ -4128,11 +4244,11 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                 qitem["reponse_lines"] = ["Privé"]
                 qitem["reponse_lisible"] = "Privé"
             else:
-                qitem["reponse_lines"] = _format_answer_lines_fr(qitem["type"], qitem["axes"])
+                qitem["reponse_lines"] = _format_answer_lines_fr(qitem["type"], qitem["axes"], qitem)
                 qitem["reponse_lisible"] = " ; ".join(qitem["reponse_lines"])
             if qid in detailed_viewer_axes:
                 qitem["viewer_axes"] = detailed_viewer_axes[qid]
-                qitem["viewer_reponse_lines"] = _format_answer_lines_fr(qitem["type"], detailed_viewer_axes[qid])
+                qitem["viewer_reponse_lines"] = _format_answer_lines_fr(qitem["type"], detailed_viewer_axes[qid], qitem)
                 qitem["viewer_reponse_lisible"] = " ; ".join(qitem["viewer_reponse_lines"])
             else:
                 qitem["viewer_axes"] = None
@@ -6836,7 +6952,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 else:
                     sql = base_select + " WHERE (q.status = 'validated' OR q.status IS NULL) ORDER BY q.thematique, q.sujet, q.id"
                     c.execute(sql)
-                questions = [dict(row) for row in c.fetchall()]
+                questions = [enrich_question_scale_meta(dict(row)) for row in c.fetchall()]
                 conn.close()
                 return self._send_json({"questions": questions})
 
@@ -6860,7 +6976,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         WHERE q.status IN ('pending', 'pending_review')
                         ORDER BY q.classe ASC, q.id ASC
                     """)
-                pending_qs = [dict(row) for row in c.fetchall()]
+                pending_qs = [enrich_question_scale_meta(dict(row)) for row in c.fetchall()]
                 
                 # Décompte par classe dynamique
                 c.execute("SELECT classe, COUNT(*) as cnt FROM questions WHERE status IN ('pending', 'pending_review') GROUP BY classe")
@@ -7627,8 +7743,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 nature = "Modification" if is_modification else "1ère saisie"
                 action_category = "modification" if is_modification else "reponse"
 
-                c.execute("SELECT texte, sujet, classe, type FROM questions WHERE id = ?", (qid,))
+                c.execute("SELECT texte, sujet, classe, type, config_reponses FROM questions WHERE id = ?", (qid,))
                 q_info = c.fetchone()
+                q_meta_dict = dict(q_info) if q_info else None
                 q_txt = q_info["texte"] if q_info else f"Question #{qid}"
                 q_suj = q_info["sujet"] if q_info else ""
                 sorted_axes = sorted(ax_vals.items(), key=lambda x: axis_order.get(x[0], 99))
@@ -7642,28 +7759,28 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             changes[k] = {
                                 "old": old_v,
                                 "new": new_v,
-                                "old_label": format_axis_answer_label(k, old_v),
-                                "new_label": format_axis_answer_label(k, new_v)
+                                "old_label": format_axis_answer_label(k, old_v, q_meta_dict),
+                                "new_label": format_axis_answer_label(k, new_v, q_meta_dict)
                             }
-                            changed_parts.append(f"{axis_labels.get(k, k)} : {format_axis_answer_label(k, old_v)} ➔ {format_axis_answer_label(k, new_v)}")
+                            changed_parts.append(f"{axis_labels.get(k, k)} : {format_axis_answer_label(k, old_v, q_meta_dict)} ➔ {format_axis_answer_label(k, new_v, q_meta_dict)}")
                         elif old_v is None:
                             changes[k] = {
                                 "old": None,
                                 "new": new_v,
                                 "old_label": None,
-                                "new_label": format_axis_answer_label(k, new_v)
+                                "new_label": format_axis_answer_label(k, new_v, q_meta_dict)
                             }
-                            changed_parts.append(f"{axis_labels.get(k, k)} : nouveau {format_axis_answer_label(k, new_v)}")
+                            changed_parts.append(f"{axis_labels.get(k, k)} : nouveau {format_axis_answer_label(k, new_v, q_meta_dict)}")
 
                     if changed_parts:
                         diff_str = " · ".join(changed_parts)
                         summ = f"Question #{qid} ({q_suj}) : {diff_str}" if q_suj else f"Question #{qid} : {diff_str}"
                     else:
-                        vals_desc = [f"{axis_labels.get(k, k)} = {format_axis_answer_label(k, v)}" for k, v in sorted_axes]
+                        vals_desc = [f"{axis_labels.get(k, k)} = {format_axis_answer_label(k, v, q_meta_dict)}" for k, v in sorted_axes]
                         vals_str = " · ".join(vals_desc)
                         summ = f"Question #{qid} ({q_suj}) : {vals_str}" if q_suj else f"Question #{qid} : {vals_str}"
                 else:
-                    vals_desc = [f"{axis_labels.get(k, k)} = {format_axis_answer_label(k, v)}" for k, v in sorted_axes]
+                    vals_desc = [f"{axis_labels.get(k, k)} = {format_axis_answer_label(k, v, q_meta_dict)}" for k, v in sorted_axes]
                     vals_str = " · ".join(vals_desc)
                     summ = f"Question #{qid} ({q_suj}) : {vals_str}" if q_suj else f"Question #{qid} : {vals_str}"
 
