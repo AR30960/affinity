@@ -8407,12 +8407,9 @@ function renderAffinityAiChat(ctxKey) {
     : getDefaultAiSuggestions(ctxKey, st.targetPseudo);
   st.suggestions = suggs;
 
-  const suggHtml = suggs.map((q, idx) => `
-    <button type="button" class="ai-qa-suggestion-item" onclick="askAffinityAiSuggestion('${ctxKey}', ${idx})" ${st.loading ? 'disabled' : ''}>
-      <span>💡 ${escapeHtml(q)}</span>
-      <span class="ai-qa-suggestion-ask">Poser ➜</span>
-    </button>
-  `).join('');
+  const suggOptionsHtml = suggs.map((q, idx) =>
+    `<option value="${idx}">${escapeHtml(q)}</option>`
+  ).join('');
 
   const msgsHtml = st.messages.length === 0
     ? `
@@ -8466,10 +8463,18 @@ function renderAffinityAiChat(ctxKey) {
     </div>
     <div class="ai-qa-suggestions-wrap">
       <div class="ai-qa-suggestions-header">
-        <span>💡 Questions proposées (${suggs.length})</span>
+        <label for="aiQaSelectSuggestion_${ctxKey}" style="margin:0; cursor:pointer;">💡 Questions proposées (${suggs.length}) :</label>
         ${ctxKey === 'admin' ? `<button type="button" class="btn btn-xs btn-outline" onclick="document.getElementById('adminAiSuggestedQuestionsCard')?.scrollIntoView({behavior:'smooth', block:'center'})">⚙️ Gérer la liste</button>` : ''}
       </div>
-      <div class="ai-qa-suggestions-list">${suggHtml}</div>
+      <div class="ai-qa-suggestions-select-row">
+        <select id="aiQaSelectSuggestion_${ctxKey}" class="custom-select ai-qa-suggestion-select" onchange="onAiSuggestionSelectChange('${ctxKey}')" ${st.loading ? 'disabled' : ''}>
+          <option value="">-- Sélectionnez une question proposée --</option>
+          ${suggOptionsHtml}
+        </select>
+        <button type="button" class="btn btn-sm btn-primary" onclick="askSelectedAffinityAiSuggestion('${ctxKey}')" ${st.loading ? 'disabled' : ''}>
+          Poser ➜
+        </button>
+      </div>
     </div>
     <div class="ai-qa-thread" id="aiQaThread_${ctxKey}">${msgsHtml}</div>
     <div class="ai-qa-input-row">
@@ -8504,6 +8509,32 @@ function askAffinityAiSuggestion(ctxKey, idx) {
   if (!st || !st.suggestions || !st.suggestions[idx]) return;
   sendAffinityAiQuestion(ctxKey, st.suggestions[idx]);
 }
+
+function onAiSuggestionSelectChange(ctxKey) {
+  const sel = document.getElementById(`aiQaSelectSuggestion_${ctxKey}`);
+  const inp = document.getElementById(`aiQaInput_${ctxKey}`);
+  const st = affinityAiState[ctxKey];
+  if (!sel || !st || !st.suggestions) return;
+  const idx = parseInt(sel.value, 10);
+  if (!isNaN(idx) && st.suggestions[idx] && inp) {
+    inp.value = st.suggestions[idx];
+  }
+}
+
+function askSelectedAffinityAiSuggestion(ctxKey) {
+  const sel = document.getElementById(`aiQaSelectSuggestion_${ctxKey}`);
+  const st = affinityAiState[ctxKey];
+  if (!sel || !st || !st.suggestions) return;
+  const idx = parseInt(sel.value, 10);
+  if (isNaN(idx) || !st.suggestions[idx]) {
+    showToast('💡 Veuillez d\'abord choisir une question dans la liste.');
+    sel.focus();
+    return;
+  }
+  sendAffinityAiQuestion(ctxKey, st.suggestions[idx]);
+}
+window.onAiSuggestionSelectChange = onAiSuggestionSelectChange;
+window.askSelectedAffinityAiSuggestion = askSelectedAffinityAiSuggestion;
 
 let editingAiSuggestedId = null;
 

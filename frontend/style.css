@@ -10158,6 +10158,23 @@ select.ckp-input option {
   color: #7dd3fc;
 }
 
+.ai-qa-suggestions-select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-qa-suggestion-select {
+  flex: 1;
+  min-width: 240px;
+  font-size: 12.5px;
+  padding: 7px 10px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
+}
+
 .ai-qa-suggestions-list {
   display: flex;
   flex-direction: column;
