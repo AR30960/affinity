@@ -2611,6 +2611,32 @@ def init_db():
         conn.commit()
 
     init_user_actions_history_table(conn, c)
+
+    # Table des questions proposées dans Mes Affinités / Simulateur IA (gérées par l'administrateur)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS ai_suggested_questions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            template TEXT NOT NULL,
+            requires_comparison INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            sort_order INTEGER DEFAULT 100,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    c.execute("SELECT COUNT(*) as cnt FROM ai_suggested_questions")
+    if c.fetchone()["cnt"] == 0:
+        default_ai_suggs = [
+            ("Quels sont nos points forts et zones de vigilance avec {membre} ?", 1, 1, 10),
+            ("Résume le profil et la personnalité de {membre}.", 0, 1, 20),
+            ("Qu'est-ce que {membre} adore ou n'aime pas dans ses goûts ?", 0, 1, 30),
+            ("Quels sont ses traits personnels (+ sur moi) et son mode de vie ?", 0, 1, 40),
+        ]
+        c.executemany("""
+            INSERT INTO ai_suggested_questions (template, requires_comparison, is_active, sort_order)
+            VALUES (?, ?, ?, ?)
+        """, default_ai_suggs)
+
     conn.commit()
     conn.close()
         
@@ -4955,20 +4981,39 @@ def _narrate_affinity_pair(pseudo: str, comparator_pseudo: str, q_item: dict, co
 def _build_ai_suggestions(ctx: dict):
     p = ctx["profile"]
     pseudo = p["pseudo"]
+    has_comp = bool(ctx.get("affinity_summary"))
+    try:
+        conn = get_db()
+        c = conn.cursor()
+        c.execute("""
+            SELECT template, requires_comparison
+            FROM ai_suggested_questions
+            WHERE is_active = 1
+            ORDER BY sort_order ASC, id ASC
+        """)
+        rows = c.fetchall()
+        conn.close()
+        suggestions = []
+        for r in rows:
+            if int(r["requires_comparison"] or 0) == 1 and not has_comp:
+                continue
+            txt = str(r["template"] or "").replace("{membre}", pseudo).replace("{pseudo}", pseudo).strip()
+            if txt:
+                suggestions.append(txt)
+        if suggestions:
+            return suggestions
+    except Exception:
+        pass
+
     suggestions = []
-    if ctx.get("affinity_summary"):
+    if has_comp:
         suggestions.append(f"Quels sont nos points forts et zones de vigilance avec {pseudo} ?")
     suggestions.append(f"Résume le profil et la personnalité de {pseudo}.")
-
     topics = list(dict.fromkeys(q["thematique"] for q in ctx["detailed_items"] if q.get("thematique")))
     if "Gouts" in topics or "Goûts" in topics:
         suggestions.append(f"Qu'est-ce que {pseudo} adore ou n'aime pas dans ses goûts ?")
-    for th in topics:
-        if th not in ("Gouts", "Goûts") and len(suggestions) < 5:
-            suggestions.append(f"Que pense {pseudo} du thème « {th} » ?")
-    if ctx["identity_self"] and len(suggestions) < 5:
-        suggestions.append(f"Quels sont les traits physiques et critères personnels de {pseudo} ?")
-    return suggestions[:5]
+    suggestions.append("Quels sont ses traits personnels (+ sur moi) et son mode de vie ?")
+    return suggestions
 
 
 def _score_question_candidates(items, raw_tokens, expanded_tokens, related_tokens, text_fn, phrase_bonuses=None, exclude_if_sexual=False):
@@ -6552,6 +6597,20 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 packs = [dict(row) for row in c.fetchall()]
                 conn.close()
                 return self._send_json({"packs": packs})
+
+            # --- Questions proposées IA (Mes Affinités & Simulateur) ---
+            elif path == "/api/ai-suggested-questions":
+                cur_u = self.get_current_user()
+                is_admin_req = bool(cur_u and cur_u.get("role") == "admin")
+                q_params = urllib.parse.parse_qs(parsed.query)
+                include_inactive = is_admin_req and (q_params.get("all", ["0"])[0] == "1")
+                if include_inactive:
+                    c.execute("SELECT * FROM ai_suggested_questions ORDER BY sort_order ASC, id ASC")
+                else:
+                    c.execute("SELECT * FROM ai_suggested_questions WHERE is_active = 1 ORDER BY sort_order ASC, id ASC")
+                rows = [dict(r) for r in c.fetchall()]
+                conn.close()
+                return self._send_json({"items": rows})
 
             # --- Configuration IA (Administrateur) ---
             elif path == "/api/admin/ai-config":
@@ -8271,6 +8330,32 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "sample_reply": txt
             })
 
+        # Gestion des questions proposées IA (Administrateur)
+        elif path == "/api/admin/ai-suggested-questions":
+            cur_u = self.get_current_user()
+            if cur_u and cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Accès réservé aux administrateurs."}, 403)
+            tpl = str(data.get("template") or "").strip()
+            if not tpl:
+                conn.close()
+                return self._send_json({"error": "Le libellé de la question proposée est obligatoire."}, 400)
+            req_comp = 1 if data.get("requires_comparison") else 0
+            is_act = 1 if data.get("is_active", True) else 0
+            c.execute("SELECT COALESCE(MAX(sort_order), 0) as max_so FROM ai_suggested_questions")
+            next_so = int(c.fetchone()["max_so"] or 0) + 10
+            sort_ord = int(data.get("sort_order") or next_so)
+            c.execute("""
+                INSERT INTO ai_suggested_questions (template, requires_comparison, is_active, sort_order)
+                VALUES (?, ?, ?, ?)
+            """, (tpl, req_comp, is_act, sort_ord))
+            new_id = c.lastrowid
+            conn.commit()
+            c.execute("SELECT * FROM ai_suggested_questions WHERE id = ?", (new_id,))
+            item = dict(c.fetchone())
+            conn.close()
+            return self._send_json({"success": True, "item": item}, 201)
+
         elif path == "/api/affinity/ai-ask":
             conn.close()
             cur_u = self.get_current_user()
@@ -8832,6 +8917,36 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     pass
                 print(f"[PURGE ERROR] {err}")
                 return self._send_json({"error": f"Erreur lors de la purge : {str(err)}"}, 500)
+
+        # Mise à jour d'une question proposée IA (Administrateur)
+        elif path.startswith("/api/admin/ai-suggested-questions/"):
+            cur_u = self.get_current_user()
+            if cur_u and cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Accès réservé aux administrateurs."}, 403)
+            sid = int(path.split("/")[4])
+            c.execute("SELECT * FROM ai_suggested_questions WHERE id = ?", (sid,))
+            existing = c.fetchone()
+            if not existing:
+                conn.close()
+                return self._send_json({"error": "Question proposée introuvable."}, 404)
+            tpl = str(data.get("template") if "template" in data else existing["template"]).strip()
+            if not tpl:
+                conn.close()
+                return self._send_json({"error": "Le libellé ne peut pas être vide."}, 400)
+            req_comp = 1 if (data.get("requires_comparison") if "requires_comparison" in data else existing["requires_comparison"]) else 0
+            is_act = 1 if (data.get("is_active") if "is_active" in data else existing["is_active"]) else 0
+            sort_ord = int(data.get("sort_order") if "sort_order" in data else existing["sort_order"])
+            c.execute("""
+                UPDATE ai_suggested_questions
+                SET template = ?, requires_comparison = ?, is_active = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (tpl, req_comp, is_act, sort_ord, sid))
+            conn.commit()
+            c.execute("SELECT * FROM ai_suggested_questions WHERE id = ?", (sid,))
+            item = dict(c.fetchone())
+            conn.close()
+            return self._send_json({"success": True, "item": item})
 
         # Enregistrement des paramètres IA (Administrateur)
         elif path == "/api/admin/ai-config":
@@ -9426,6 +9541,36 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "allow_ai": bool(allow_ai)
             })
 
+        # Mise à jour d'une question proposée IA (Administrateur)
+        elif path.startswith("/api/admin/ai-suggested-questions/"):
+            cur_u = self.get_current_user()
+            if cur_u and cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Accès réservé aux administrateurs."}, 403)
+            sid = int(path.split("/")[4])
+            c.execute("SELECT * FROM ai_suggested_questions WHERE id = ?", (sid,))
+            existing = c.fetchone()
+            if not existing:
+                conn.close()
+                return self._send_json({"error": "Question proposée introuvable."}, 404)
+            tpl = str(data.get("template") if "template" in data else existing["template"]).strip()
+            if not tpl:
+                conn.close()
+                return self._send_json({"error": "Le libellé ne peut pas être vide."}, 400)
+            req_comp = 1 if (data.get("requires_comparison") if "requires_comparison" in data else existing["requires_comparison"]) else 0
+            is_act = 1 if (data.get("is_active") if "is_active" in data else existing["is_active"]) else 0
+            sort_ord = int(data.get("sort_order") if "sort_order" in data else existing["sort_order"])
+            c.execute("""
+                UPDATE ai_suggested_questions
+                SET template = ?, requires_comparison = ?, is_active = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """, (tpl, req_comp, is_act, sort_ord, sid))
+            conn.commit()
+            c.execute("SELECT * FROM ai_suggested_questions WHERE id = ?", (sid,))
+            item = dict(c.fetchone())
+            conn.close()
+            return self._send_json({"success": True, "item": item})
+
         # Enregistrement des paramètres IA (Administrateur)
         elif path == "/api/admin/ai-config":
             cur_u = self.get_current_user()
@@ -9706,6 +9851,18 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "promoted_count": promoted_count,
                 "attached_mode": attached_mode
             })
+        elif path.startswith("/api/admin/ai-suggested-questions/"):
+            user = self.get_current_user()
+            if user and user.get("role") != "admin":
+                return self._send_json({"error": "Action réservée à l'administrateur."}, 403)
+            sid = int(path.split("/")[4])
+            conn = get_db()
+            c = conn.cursor()
+            c.execute("DELETE FROM ai_suggested_questions WHERE id = ?", (sid,))
+            deleted = c.rowcount
+            conn.commit()
+            conn.close()
+            return self._send_json({"success": True, "deleted_id": sid, "deleted": deleted})
         elif path.startswith("/api/admin/match-history/"):
             hid = int(path.split("/")[4])
             conn = get_db()

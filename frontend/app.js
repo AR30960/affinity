@@ -1792,11 +1792,13 @@ function switchTab(tabName) {
     loadMatchRequests();
     renderMatchCandidates(state.matchGenderFilter || 'opposite');
   } else if (tabName === 'my-affinities') {
+    loadAiSuggestedQuestions(false);
     loadMatchRequests().then(() => refreshSubscriberAiMatchSelector());
   } else if (tabName === 'admin-affinity') {
     populateAdminAiSelectors();
     populateAdminExchangesFilters();
     loadAdminAffinityExchanges();
+    loadAiSuggestedQuestions(true);
   } else if (tabName === 'questions-bank') {
     populateBankFilters();
     renderQuestionsTable();
@@ -3186,6 +3188,7 @@ async function loadInitialData() {
   try { await loadQuestions(); } catch (e) { console.warn(e); }
   try { await loadPendingQuestions(); } catch (e) { console.warn(e); }
   try { await loadStats(); } catch (e) { console.warn(e); }
+  try { await loadAiSuggestedQuestions(isCurrentAdmin()); } catch (e) { console.warn(e); }
 }
 
 // Profils
@@ -8363,12 +8366,26 @@ function describeAiScopeModes(classesRaw, restRaw, privateClassesRaw = null) {
 
 function getDefaultAiSuggestions(ctxKey, pseudo) {
   const p = pseudo || 'ce membre';
+  const hasComp = (ctxKey === 'subscriber' || Boolean(affinityAiState.admin.partnerId));
+  const managed = Array.isArray(state.aiSuggestedQuestions) ? state.aiSuggestedQuestions : [];
+  const active = managed.filter(item => {
+    if (Number(item.is_active ?? 1) === 0) return false;
+    if (Number(item.requires_comparison || 0) === 1 && !hasComp) return false;
+    return Boolean(item.template && String(item.template).trim());
+  });
+  if (active.length > 0) {
+    return active.map(item =>
+      String(item.template)
+        .replace(/\{membre\}/gi, p)
+        .replace(/\{pseudo\}/gi, p)
+    );
+  }
   const base = [
     `Résume le profil et la personnalité de ${p}.`,
     `Qu'est-ce que ${p} adore ou n'aime pas dans ses goûts ?`,
     `Quels sont ses traits personnels (+ sur moi) et son mode de vie ?`
   ];
-  if (ctxKey === 'subscriber' || affinityAiState.admin.partnerId) {
+  if (hasComp) {
     base.unshift(`Quels sont nos points forts et zones de vigilance avec ${p} ?`);
   }
   return base.slice(0, 4);
@@ -8391,8 +8408,9 @@ function renderAffinityAiChat(ctxKey) {
   st.suggestions = suggs;
 
   const suggHtml = suggs.map((q, idx) => `
-    <button type="button" class="ai-qa-chip" onclick="askAffinityAiSuggestion('${ctxKey}', ${idx})" ${st.loading ? 'disabled' : ''}>
-      💡 ${escapeHtml(q)}
+    <button type="button" class="ai-qa-suggestion-item" onclick="askAffinityAiSuggestion('${ctxKey}', ${idx})" ${st.loading ? 'disabled' : ''}>
+      <span>💡 ${escapeHtml(q)}</span>
+      <span class="ai-qa-suggestion-ask">Poser ➜</span>
     </button>
   `).join('');
 
@@ -8446,7 +8464,13 @@ function renderAffinityAiChat(ctxKey) {
       <span>🎯 Cible : <strong style="color:var(--text-bright);">${escapeHtml(st.targetPseudo)}</strong>${st.partnerPseudo ? ` &bull; Comparaison : <strong>${escapeHtml(st.partnerPseudo)}</strong>` : ''}</span>
       <span>📚 Périmètre : <strong>${escapeHtml(st.scopeText || 'Périmètre du match')}</strong> &bull; 🧠 IA : <strong style="color:#ddd6fe;">${escapeHtml(activeEngineLabel)}</strong></span>
     </div>
-    <div class="ai-qa-suggestions">${suggHtml}</div>
+    <div class="ai-qa-suggestions-wrap">
+      <div class="ai-qa-suggestions-header">
+        <span>💡 Questions proposées (${suggs.length})</span>
+        ${ctxKey === 'admin' ? `<button type="button" class="btn btn-xs btn-outline" onclick="document.getElementById('adminAiSuggestedQuestionsCard')?.scrollIntoView({behavior:'smooth', block:'center'})">⚙️ Gérer la liste</button>` : ''}
+      </div>
+      <div class="ai-qa-suggestions-list">${suggHtml}</div>
+    </div>
     <div class="ai-qa-thread" id="aiQaThread_${ctxKey}">${msgsHtml}</div>
     <div class="ai-qa-input-row">
       <input type="text" id="${inputId}" class="ai-qa-input"
@@ -8480,6 +8504,224 @@ function askAffinityAiSuggestion(ctxKey, idx) {
   if (!st || !st.suggestions || !st.suggestions[idx]) return;
   sendAffinityAiQuestion(ctxKey, st.suggestions[idx]);
 }
+
+let editingAiSuggestedId = null;
+
+async function loadAiSuggestedQuestions(includeAll = false) {
+  try {
+    const q = includeAll ? '?all=1' : '';
+    const res = await authFetch(`${API_BASE}/api/ai-suggested-questions${q}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    state.aiSuggestedQuestions = Array.isArray(data.items) ? data.items : [];
+    // Rafraîchir les suggestions affichées dans Mes Affinités et le Simulateur
+    if (affinityAiState.subscriber.targetId) {
+      affinityAiState.subscriber.suggestions = [];
+      renderAffinityAiChat('subscriber');
+    }
+    if (affinityAiState.admin.targetId) {
+      affinityAiState.admin.suggestions = [];
+      renderAffinityAiChat('admin');
+    }
+    if (includeAll || isCurrentAdmin()) {
+      renderAdminAiSuggestedQuestions();
+    }
+  } catch (err) {
+    console.warn('Erreur chargement questions IA proposées:', err);
+  }
+}
+window.loadAiSuggestedQuestions = loadAiSuggestedQuestions;
+
+function renderAdminAiSuggestedQuestions() {
+  const listEl = document.getElementById('adminAiSuggestedQuestionsList');
+  if (!listEl) return;
+  const items = Array.isArray(state.aiSuggestedQuestions) ? state.aiSuggestedQuestions : [];
+
+  if (items.length === 0) {
+    listEl.innerHTML = `<div class="empty-state-mini" style="padding:18px;">Aucune question proposée configurée pour le moment.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = items.map((it, idx) => {
+    const isAct = Number(it.is_active ?? 1) === 1;
+    const isComp = Number(it.requires_comparison || 0) === 1;
+    const isEditing = (editingAiSuggestedId === it.id);
+
+    if (isEditing) {
+      return `
+        <div class="ai-sugg-admin-row" id="aiSuggAdminRow_${it.id}">
+          <div style="display:flex; flex:1; min-width:240px; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="inputEditAiSugg_${it.id}" class="ai-qa-input" style="flex:1; min-width:220px;" value="${escapeHtml(it.template || '')}" onkeydown="if(event.key==='Enter'){event.preventDefault(); saveEditAiSuggestedQuestion(${it.id});}">
+            <label style="display:flex; align-items:center; gap:5px; font-size:11.5px; color:var(--text-main); margin:0; cursor:pointer;">
+              <input type="checkbox" id="chkEditAiSuggComp_${it.id}" ${isComp ? 'checked' : ''} style="accent-color:#38bdf8;">
+              <span>Match uniquement</span>
+            </label>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="btn btn-xs btn-primary" onclick="saveEditAiSuggestedQuestion(${it.id})">💾 Enregistrer</button>
+            <button type="button" class="btn btn-xs btn-outline" onclick="cancelEditAiSuggestedQuestion()">Annuler</button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="ai-sugg-admin-row ${isAct ? '' : 'is-inactive'}" id="aiSuggAdminRow_${it.id}">
+        <div style="flex:1; min-width:240px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:11px; color:var(--text-dim); font-weight:700;">#${idx + 1}</span>
+          <span style="font-size:13px; color:var(--text-bright); font-weight:600;">${escapeHtml(it.template || '')}</span>
+          <span class="badge-soft" style="font-size:10.5px; padding:2px 7px; ${isComp ? 'background:rgba(168,85,247,0.16); color:#d8b4fe; border:1px solid rgba(168,85,247,0.35);' : 'background:rgba(56,189,248,0.12); color:#7dd3fc; border:1px solid rgba(56,189,248,0.3);'}">
+            ${isComp ? '🤝 Comparaison / Match' : '🌐 Toujours visible'}
+          </span>
+          <span class="badge-soft" style="font-size:10.5px; padding:2px 7px; ${isAct ? 'background:rgba(16,185,129,0.15); color:#34d399;' : 'background:rgba(148,163,184,0.15); color:var(--text-dim);'}">
+            ${isAct ? '✅ Active' : '⏸️ Masquée'}
+          </span>
+        </div>
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-xs btn-outline" onclick="moveAdminAiSuggestedQuestion(${it.id}, -1)" ${idx === 0 ? 'disabled' : ''} title="Monter">⬆️</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="moveAdminAiSuggestedQuestion(${it.id}, 1)" ${idx === items.length - 1 ? 'disabled' : ''} title="Descendre">⬇️</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="toggleAdminAiSuggestedField(${it.id}, 'is_active', ${isAct ? 'false' : 'true'})" title="${isAct ? 'Masquer aux membres' : 'Rendre visible'}">${isAct ? '⏸️ Masquer' : '✅ Activer'}</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="startEditAiSuggestedQuestion(${it.id})" title="Modifier le libellé">✏️ Modifier</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="deleteAdminAiSuggestedQuestion(${it.id})" style="color:#f87171; border-color:rgba(239,68,68,0.35);" title="Supprimer cette question proposée">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function addAdminAiSuggestedQuestion() {
+  const inp = document.getElementById('inputNewAiSuggestedQuestion');
+  const chk = document.getElementById('chkNewAiSuggestedComp');
+  const tpl = inp ? inp.value.trim() : '';
+  if (!tpl) {
+    showToast('⚠️ Veuillez saisir le libellé de la question proposée.');
+    return;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-suggested-questions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        template: tpl,
+        requires_comparison: Boolean(chk && chk.checked),
+        is_active: true
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur lors de l\'ajout');
+    if (inp) inp.value = '';
+    if (chk) chk.checked = false;
+    showToast('💡 Question proposée ajoutée.');
+    await loadAiSuggestedQuestions(true);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+function startEditAiSuggestedQuestion(id) {
+  editingAiSuggestedId = id;
+  renderAdminAiSuggestedQuestions();
+  setTimeout(() => document.getElementById(`inputEditAiSugg_${id}`)?.focus(), 40);
+}
+
+function cancelEditAiSuggestedQuestion() {
+  editingAiSuggestedId = null;
+  renderAdminAiSuggestedQuestions();
+}
+
+async function saveEditAiSuggestedQuestion(id) {
+  const inp = document.getElementById(`inputEditAiSugg_${id}`);
+  const chk = document.getElementById(`chkEditAiSuggComp_${id}`);
+  const tpl = inp ? inp.value.trim() : '';
+  if (!tpl) {
+    showToast('⚠️ Le libellé ne peut pas être vide.');
+    return;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-suggested-questions/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        template: tpl,
+        requires_comparison: Boolean(chk && chk.checked)
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur modification');
+    editingAiSuggestedId = null;
+    showToast('✅ Question proposée mise à jour.');
+    await loadAiSuggestedQuestions(true);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function toggleAdminAiSuggestedField(id, field, val) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-suggested-questions/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ [field]: val })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur mise à jour');
+    await loadAiSuggestedQuestions(true);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function moveAdminAiSuggestedQuestion(id, delta) {
+  const items = Array.isArray(state.aiSuggestedQuestions) ? [...state.aiSuggestedQuestions] : [];
+  const idx = items.findIndex(x => x.id === id);
+  const swapIdx = idx + delta;
+  if (idx < 0 || swapIdx < 0 || swapIdx >= items.length) return;
+
+  const curItem = items[idx];
+  const otherItem = items[swapIdx];
+  const curOrder = Number(curItem.sort_order ?? (idx + 1) * 10);
+  const otherOrder = Number(otherItem.sort_order ?? (swapIdx + 1) * 10);
+  const nextCurOrder = (curOrder === otherOrder) ? otherOrder + delta : otherOrder;
+  const nextOtherOrder = curOrder;
+
+  try {
+    await Promise.all([
+      authFetch(`${API_BASE}/api/admin/ai-suggested-questions/${curItem.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sort_order: nextCurOrder })
+      }),
+      authFetch(`${API_BASE}/api/admin/ai-suggested-questions/${otherItem.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sort_order: nextOtherOrder })
+      })
+    ]);
+    await loadAiSuggestedQuestions(true);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function deleteAdminAiSuggestedQuestion(id) {
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/ai-suggested-questions/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur suppression');
+    showToast('🗑️ Question proposée supprimée.');
+    await loadAiSuggestedQuestions(true);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+window.addAdminAiSuggestedQuestion = addAdminAiSuggestedQuestion;
+window.startEditAiSuggestedQuestion = startEditAiSuggestedQuestion;
+window.cancelEditAiSuggestedQuestion = cancelEditAiSuggestedQuestion;
+window.saveEditAiSuggestedQuestion = saveEditAiSuggestedQuestion;
+window.toggleAdminAiSuggestedField = toggleAdminAiSuggestedField;
+window.moveAdminAiSuggestedQuestion = moveAdminAiSuggestedQuestion;
+window.deleteAdminAiSuggestedQuestion = deleteAdminAiSuggestedQuestion;
 
 function formatAiEngineLabel(engineCode) {
   if (!engineCode || engineCode === 'affinity-local') {
