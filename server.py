@@ -2610,6 +2610,596 @@ def init_db():
         c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('move_pack_3_questions_to_pack_1_v1')")
         conn.commit()
 
+    # Audit qualité : suppression doublons sans réponse, harmonisation des classes/regroupements, coquilles et n_thema/n_sujet
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'audit_cleanup_bank_consistency_v1'")
+    if not c.fetchone():
+        # 1. Levée du doublon exact "Pastis" (#1000564 parent vs #1000565 enfant ayant des réponses)
+        c.execute("UPDATE questions SET texte = 'Pastis de Marseille / artisanal' WHERE id = 1000565 AND LOWER(TRIM(texte)) = 'pastis'")
+
+        # 2. Suppression de deux doublons stricts sans aucune réponse utilisateur
+        for dup_id in (1001003, 1001035):
+            c.execute("SELECT COUNT(*) as cnt FROM answers WHERE question_id = ?", (dup_id,))
+            if c.fetchone()["cnt"] == 0:
+                c.execute("DELETE FROM questions WHERE id = ?", (dup_id,))
+
+        # 3. Harmonisation de classe : nudité (#1001081) -> C3, rapports hétérosexuels (#91120..#91123) -> C5
+        c.execute("UPDATE questions SET classe = 3 WHERE id = 1001081 AND classe = 2")
+        c.execute("UPDATE questions SET classe = 5 WHERE id IN (91120, 91121, 91122, 91123) AND classe = 3")
+
+        # 4. Corrections orthographiques ciblées
+        typo_fixes = [
+            (92001, "Un(e) partenaire en surpoids"),
+            (92120, "Un(e) partenaire plus âgé(e) (Diff. > 5 ans)"),
+            (91133, "Rapports homosexuels avec une personne d'origine asiatique"),
+            (92130, "Coucher avec un(e) autre"),
+            (41130, "Aller au théâtre"),
+            (42200, "Regarder des séries télévisées"),
+            (42400, "Regarder du sport à la télévision"),
+            (61111, "Vacances sur la Côte d'Azur"),
+            (61164, "Vacances en Polynésie française"),
+            (44150, "Se baigner en collectivité sans vêtement"),
+            (44160, "Se baigner en couple sans vêtement"),
+            (44170, "Se baigner sans vêtement avec une personne de même sexe"),
+            (45111, "Se faire masser en conservant ses vêtements par une personne de même sexe"),
+            (45112, "Se faire masser en sous-vêtements par une personne de même sexe"),
+            (45113, "Se faire masser sans vêtement par une personne de même sexe"),
+            (45121, "Se faire masser en conservant ses vêtements par une personne de sexe opposé"),
+            (45122, "Se faire masser en sous-vêtements par une personne de sexe opposé"),
+            (45123, "Se faire masser sans vêtement par une personne de sexe opposé"),
+            (45212, "Masser une personne de même sexe en sous-vêtements"),
+            (45213, "Masser une personne de même sexe sans vêtements"),
+            (45222, "Masser une personne de sexe opposé en sous-vêtements"),
+            (45223, "Masser une personne de sexe opposé sans vêtements"),
+        ]
+        for qid_fix, new_txt in typo_fixes:
+            c.execute("UPDATE questions SET texte = ? WHERE id = ?", (new_txt, qid_fix))
+
+        # 5. Harmonisation des identifiants canoniques (n_thema, n_sujet) par (thematique, sujet)
+        canonical_codes = [
+            ("Activités", "Tâches domestiques", 3, 1),
+            ("Activités", "Plein air & Nature", 4, 2),
+            ("Activités", "Pratique sportive", 4, 3),
+            ("Comportement", "Caractère & Émotions", 2, 1),
+            ("Comportement", "Style de vie & Quotidien", 2, 2),
+            ("Comportement", "Vestimentaire", 2, 4),
+            ("Comportement", "Argent & Finances", 2, 5),
+            ("Comportement", "Vie de couple & Relations", 2, 6),
+            ("Divertissements & Loisirs", "Événements & Sorties", 4, 1),
+            ("Divertissements & Loisirs", "Médias & Lecture", 4, 2),
+            ("Divertissements & Loisirs", "Baignade", 4, 4),
+            ("Divertissements & Loisirs", "Relaxation", 4, 5),
+            ("Divertissements & Loisirs", "Vacances & Voyages", 4, 6),
+            ("Goûts", "Boissons & Alcools", 2, 2),
+            ("Goûts", "Alimentation & Cuisine", 2, 3),
+            ("Goûts", "Culture & Médias", 2, 4),
+            ("Sexualité", "Pratiques & Sensualité", 9, 1),
+            ("Sexualité", "Partenaires", 9, 2),
+            ("Sexualité", "Fantasmes", 9, 3),
+        ]
+        for th_val, suj_val, nt_val, ns_val in canonical_codes:
+            c.execute(
+                "UPDATE questions SET n_thema = ?, n_sujet = ? WHERE thematique = ? AND sujet = ?",
+                (nt_val, ns_val, th_val, suj_val)
+            )
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('audit_cleanup_bank_consistency_v1')")
+        conn.commit()
+
+    # Propositions en Espace d'Arbitrage : complétion complète des Jeux 1 & 2 sur toutes les classes, thématiques et sujets
+    c.execute("SELECT 1 FROM app_migrations WHERE name = 'seed_arbitrage_complete_bank_j1_j2_v1'")
+    if not c.fetchone():
+        import unicodedata, re as _re_norm
+
+        def _norm_q_txt(s):
+            s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode("ascii").lower()
+            return " ".join(_re_norm.sub(r"[^a-z0-9 ]+", " ", s).split())
+
+        existing_norm_texts = {
+            _norm_q_txt(r["texte"])
+            for r in c.execute("SELECT texte FROM questions").fetchall()
+            if r["texte"]
+        }
+
+        def _insert_arbitrage_q(pack_id, cible, classe, thematique, sujet, qtype, texte, n_thema, n_sujet, n_quest_lie=0):
+            ntxt = _norm_q_txt(texte)
+            if not ntxt or ntxt in existing_norm_texts:
+                return None
+            c.execute("""
+                INSERT INTO questions (
+                    pack_id, cible, classe, thematique, sujet, type, texte,
+                    n_thema, n_sujet, status, n_quest_lie
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', ?)
+            """, (pack_id, cible, classe, thematique, sujet, qtype, texte, n_thema, n_sujet, n_quest_lie))
+            existing_norm_texts.add(ntxt)
+            return c.lastrowid
+
+        # A. Nouvelles questions attachées (Jeu 2) rattachées à des questions principales (Jeu 1) déjà validées
+        # Format : (parent_id, [(texte, cible_override_ou_None, classe_override_ou_None), ...])
+        attached_to_existing_j1 = [
+            (10107, [
+                ("Marcher en raquettes dans la neige", None, None),
+                ("Faire de l'accrobranche ou un parcours aventure", None, None),
+            ]),
+            (43100, [
+                ("Pratiquer la randonnée sportive ou le trail", None, None),
+                ("Faire de l'escalade", None, None),
+                ("Jouer au badminton", None, None),
+                ("Jouer au tennis de table (ping-pong)", None, None),
+                ("Jouer au golf", None, None),
+                ("Faire du snowboard ou du ski de fond", None, None),
+                ("Faire du roller ou du patin à glace", None, None),
+                ("Pratiquer des arts martiaux ou sports de combat", None, None),
+                ("Suivre des cours de fitness en salle", None, None),
+            ]),
+            (31100, [
+                ("Faire de la pâtisserie maison", None, None),
+                ("Préparer les repas de la semaine à l'avance (batch cooking)", None, None),
+                ("Faire des grillades ou barbecues", None, None),
+            ]),
+            (31200, [
+                ("Nettoyer la cuisine après chaque repas", None, None),
+                ("Nettoyer la salle de bain et les sanitaires", None, None),
+                ("Faire un grand ménage de saison", None, None),
+            ]),
+            (10109, [
+                ("Avoir des poissons, oiseaux ou petits rongeurs", None, None),
+                ("Laisser son animal monter sur le canapé", None, None),
+            ]),
+            (1000917, [
+                ("Se coucher tôt le soir en semaine", None, None),
+                ("Veiller tard la nuit (rythme couche-tard)", None, None),
+                ("Faire une courte sieste l'après-midi", None, None),
+            ]),
+            (10106, [
+                ("Lire des bandes dessinées ou des mangas", None, None),
+                ("Lire des magazines ou revues spécialisées", None, None),
+                ("Flâner en librairie ou en bibliothèque", None, None),
+            ]),
+            (61130, [
+                ("Vacances au Japon", None, None),
+                ("Vacances en Thaïlande / Asie du Sud-Est", None, None),
+                ("Vacances à Bali / Indonésie", None, None),
+                ("Vacances en Inde", None, None),
+            ]),
+            (61140, [
+                ("Vacances au Maroc ou en Tunisie", None, None),
+                ("Vacances en Égypte", None, None),
+                ("Faire un safari en Afrique", None, None),
+                ("Vacances à La Réunion ou à l'Île Maurice", None, None),
+            ]),
+            (61150, [
+                ("Vacances aux États-Unis", None, None),
+                ("Vacances au Canada", None, None),
+                ("Vacances au Mexique ou dans les Caraïbes", None, None),
+                ("Vacances en Amérique du Sud", None, None),
+            ]),
+            (25100, [
+                ("Dépenser en priorité pour les restaurants et sorties", None, None),
+                ("Dépenser pour des équipements high-tech ou multimédias", None, None),
+                ("Dépenser pour les vêtements et le style", None, None),
+                ("Offrir des cadeaux généreux à ses proches", None, None),
+            ]),
+            (20107, [
+                ("Boire un verre de vin ou de bière régulièrement aux repas", None, None),
+                ("Limiter ou éviter toute consommation d'alcool", None, None),
+            ]),
+            (24100, [
+                ("Porter de la lingerie en dentelle", 2, None),
+                ("Porter des ensembles de lingerie coordonnés", 2, None),
+                ("Porter un soutien-gorge push-up ou galbant", 2, None),
+            ]),
+            (30102, [
+                ("Se promener nu(e) chez soi en toute intimité", None, None),
+                ("Dormir en sous-vêtements", None, None),
+            ]),
+            (40108, [
+                ("Faire l'amour dans une chambre d'hôtel pour changer du quotidien", None, None),
+                ("Faire l'amour dans un jacuzzi ou une piscine privée", None, None),
+                ("Faire l'amour sur une plage isolée", None, None),
+            ]),
+            (90105, [
+                ("Jouer un scénario avec déguisement ou uniforme", None, None),
+                ("Jouer aux inconnus qui se séduisent dans un bar", None, None),
+            ]),
+            (90108, [
+                ("Prendre des photos intimes en couple", None, None),
+                ("Regarder ensemble des vidéos enregistrées du couple", None, None),
+            ]),
+            (90109, [
+                ("Donner une fessée érotique (pratiquer)", None, None),
+                ("Recevoir une fessée érotique", None, None),
+            ]),
+            (90104, [
+                ("Attacher ou immobiliser son partenaire (pratiquer)", None, None),
+                ("Se faire attacher ou immobiliser (recevoir)", None, None),
+            ]),
+        ]
+
+        for pid_ex, items_ex in attached_to_existing_j1:
+            c.execute("SELECT id, classe, thematique, sujet, n_thema, n_sujet, cible, type FROM questions WHERE id = ?", (pid_ex,))
+            p_row = c.fetchone()
+            if not p_row:
+                continue
+            for item_txt, cib_ovr, cls_ovr in items_ex:
+                _insert_arbitrage_q(
+                    2,
+                    cib_ovr if cib_ovr is not None else p_row["cible"],
+                    cls_ovr if cls_ovr is not None else p_row["classe"],
+                    p_row["thematique"],
+                    p_row["sujet"],
+                    p_row["type"],
+                    item_txt,
+                    p_row["n_thema"],
+                    p_row["n_sujet"],
+                    p_row["id"],
+                )
+
+        # B. Nouveaux groupes complets : Question principale (Jeu 1) + Questions attachées (Jeu 2)
+        # Format : (classe, thematique, sujet, n_thema, n_sujet, qtype, cible_parent, parent_texte, [(child_texte, child_cible_ou_None), ...])
+        new_j1_j2_groups = [
+            # --- CLASSE 1 : ACTIVITÉS ---
+            (1, "Activités", "Plein air & Nature", 4, 2, "M", 0, "Pratiquer des activités nautiques", [
+                ("Faire du canoë ou du kayak", None),
+                ("Faire du stand-up paddle", None),
+                ("Faire de la voile", None),
+                ("Faire de la plongée sous-marine ou du snorkeling", None),
+                ("Faire du surf ou du bodyboard", None),
+                ("Faire du ski nautique ou du wakeboard", None),
+            ]),
+            (1, "Activités", "Plein air & Nature", 4, 2, "M", 0, "Observer et profiter de la nature en plein air", [
+                ("Observer les étoiles et le ciel nocturne", None),
+                ("Cueillir des champignons, des baies ou des plantes", None),
+                ("Pêcher en rivière, en lac ou en mer", None),
+                ("Observer la faune et les oiseaux", None),
+                ("Faire un pique-nique en pleine nature", None),
+                ("Faire du cheval / de l'équitation en extérieur", None),
+            ]),
+            (1, "Activités", "Pratique sportive", 4, 3, "M", 0, "Assister à des événements sportifs en spectateur", [
+                ("Aller au stade voir un match en direct", None),
+                ("Assister à des tournois de tennis ou sports individuels", None),
+                ("Assister à des courses automobiles ou moto", None),
+                ("Suivre les grandes compétitions internationales (Jeux Olympiques, Coupes du monde...)", None),
+            ]),
+            (1, "Activités", "Tâches domestiques", 3, 1, "M", 0, "Faire les courses et gérer le foyer", [
+                ("Faire les courses alimentaires en magasin", None),
+                ("Faire les marchés de producteurs locaux", None),
+                ("Planifier les menus et listes de courses", None),
+                ("Faire du tri et du rangement régulièrement", None),
+                ("Sortir les poubelles et gérer le tri sélectif", None),
+            ]),
+            (1, "Activités", "Tâches domestiques", 3, 1, "M", 0, "Entretenir son véhicule (voiture, moto ou vélo)", [
+                ("Laver et nettoyer l'intérieur du véhicule", None),
+                ("S'occuper de l'entretien courant et des révisions", None),
+            ]),
+
+            # --- CLASSE 1 : COMPORTEMENT ---
+            (1, "Comportement", "Style de vie & Quotidien", 2, 2, "M", 0, "Utiliser les écrans et les réseaux sociaux", [
+                ("Consulter régulièrement les réseaux sociaux", None),
+                ("Partager des moments de sa vie sur les réseaux sociaux", None),
+                ("Poser le téléphone pendant les sorties et moments à deux", None),
+                ("Faire des journées sans écran le week-end", None),
+            ]),
+            (1, "Comportement", "Style de vie & Quotidien", 2, 2, "M", 0, "Se déplacer au quotidien (transports et mobilité)", [
+                ("Conduire une voiture au quotidien", None),
+                ("Utiliser les transports en commun", None),
+                ("Se déplacer à vélo ou à trottinette", None),
+                ("Circuler à moto ou en scooter", None),
+                ("Privilégier la marche à pied en ville", None),
+            ]),
+            (1, "Comportement", "Style de vie & Quotidien", 2, 2, "M", 0, "Adopter des gestes écologiques au quotidien", [
+                ("Composter ses déchets organiques", None),
+                ("Acheter des vêtements ou objets d'occasion (seconde main)", None),
+                ("Réduire sa consommation d'eau et d'énergie", None),
+                ("Limiter les déplacements en avion par choix écologique", None),
+            ]),
+            (1, "Comportement", "Style de vie & Quotidien", 2, 2, "M", 0, "Respecter l'ordre et la ponctualité au quotidien", [
+                ("Être toujours ponctuel(le) aux rendez-vous", None),
+                ("Maintenir un logement impeccable et bien rangé", None),
+                ("Accepter un léger désordre de vie au quotidien", None),
+                ("Anticiper et planifier ses journées", None),
+            ]),
+            (1, "Comportement", "Vestimentaire", 2, 4, "M", 0, "Soigner son style vestimentaire et son apparence", [
+                ("Suivre les tendances de la mode", None),
+                ("Privilégier le confort avant l'esthétique", None),
+                ("Porter des vêtements sobres et intemporels", None),
+                ("Porter des couleurs vives ou des tenues originales", None),
+                ("Se parfumer quotidiennement", None),
+                ("Se maquiller au quotidien", 2),
+            ]),
+            (1, "Comportement", "Vestimentaire", 2, 4, "M", 2, "Porter une robe", [
+                ("Porter une robe courte", 2),
+                ("Porter une robe longue ou fluide", 2),
+                ("Porter une robe près du corps", 2),
+            ]),
+
+            # --- CLASSE 1 : DIVERTISSEMENTS & LOISIRS ---
+            (1, "Divertissements & Loisirs", "Baignade", 4, 4, "M", 0, "Profiter de la plage et du bord de l'eau", [
+                ("Bronzer au soleil sur la plage ou au bord de la piscine", None),
+                ("Rester à l'ombre sous un parasol", None),
+                ("Lire ou écouter de la musique au bord de l'eau", None),
+                ("Jouer à des jeux de plage (raquettes, beach-volley...)", None),
+                ("Aller en centre de thalassothérapie ou parc aquatique", None),
+            ]),
+            (1, "Divertissements & Loisirs", "Médias & Lecture", 4, 2, "M", 0, "Utiliser les plateformes de streaming et contenus numériques", [
+                ("Regarder des films et séries sur les plateformes de streaming", None),
+                ("Enchaîner plusieurs épisodes d'une série d'affilée", None),
+                ("Regarder des vidéos et documentaires sur YouTube", None),
+                ("Écouter des podcasts au quotidien ou en trajet", None),
+            ]),
+            (1, "Divertissements & Loisirs", "Relaxation", 4, 5, "M", 0, "Prendre du temps pour se détendre chez soi", [
+                ("Prendre un long bain chaud relaxant", None),
+                ("Passer un dimanche tranquille à la maison (cocooning)", None),
+                ("Pratiquer des exercices de respiration ou de relaxation", None),
+            ]),
+            (1, "Divertissements & Loisirs", "Relaxation", 4, 5, "M", 0, "Pratiquer un loisir créatif ou artistique pour se détendre", [
+                ("Dessiner, peindre ou faire de la poterie", None),
+                ("Jouer d'un instrument de musique", None),
+                ("Chanter pour le plaisir", None),
+                ("Faire de la couture, du tricot ou du DIY créatif", None),
+            ]),
+            (1, "Divertissements & Loisirs", "Vacances & Voyages", 4, 6, "M", 0, "Choisir son rythme et son mode d'organisation en vacances", [
+                ("Privilégier des vacances reposantes (farniente)", None),
+                ("Privilégier des vacances sportives et actives", None),
+                ("Enchaîner les visites culturelles et musées en voyage", None),
+                ("Séjourner en hôtel tout compris (All inclusive)", None),
+                ("Louer un appartement ou une maison de vacances", None),
+                ("Planifier un programme détaillé avant de partir", None),
+                ("Voyager hors saison pour éviter l'affluence", None),
+            ]),
+            (1, "Divertissements & Loisirs", "Événements & Sorties", 4, 1, "M", 0, "Jouer à des jeux (société, cartes ou jeux vidéo)", [
+                ("Jouer aux jeux de société en couple ou en petit groupe", None),
+                ("Jouer aux jeux de cartes (belote, tarot, poker...)", None),
+                ("Faire un escape game", None),
+                ("Jouer aux jeux vidéo à deux ou en ligne", None),
+                ("Faire une partie de bowling ou de billard", None),
+                ("Chanter au karaoké en soirée", None),
+            ]),
+            (1, "Divertissements & Loisirs", "Événements & Sorties", 4, 1, "M", 0, "Fréquenter les parcs de loisirs, foires et brocantes", [
+                ("Aller dans un parc d'attractions", None),
+                ("Visiter un zoo ou un aquarium", None),
+                ("Chiner dans les brocantes et vide-greniers", None),
+                ("Participer à un festival ou une fête locale", None),
+            ]),
+            (1, "Divertissements & Loisirs", "Événements & Sorties", 4, 1, "M", 0, "Aller danser en soirée ou en cours", [
+                ("Danser en couple (salsa, rock, tango, bachata...)", None),
+                ("Prendre des cours de danse à deux", None),
+                ("Danser librement en concert ou en club", None),
+            ]),
+
+            # --- CLASSE 1 : GOÛTS (Type G) ---
+            (1, "Goûts", "Alimentation & Cuisine", 2, 3, "G", 0, "Fruits secs & Oléagineux", [
+                ("Amandes", None),
+                ("Noix", None),
+                ("Noisettes", None),
+                ("Pistaches", None),
+                ("Noix de cajou", None),
+                ("Cacahuètes", None),
+                ("Dattes", None),
+                ("Raisins secs", None),
+                ("Pruneaux", None),
+            ]),
+            (1, "Goûts", "Alimentation & Cuisine", 2, 3, "G", 0, "Plats rapides & Street-food", [
+                ("Pizza", None),
+                ("Burger", None),
+                ("Kebab", None),
+                ("Tacos / Burritos", None),
+                ("Sushis / Makis", None),
+                ("Sandwich / Panini", None),
+                ("Quiche / Tarte salée", None),
+                ("Crêpe salée / Galette", None),
+            ]),
+            (1, "Goûts", "Alimentation & Cuisine", 2, 3, "G", 0, "Champignons", [
+                ("Champignons de Paris", None),
+                ("Cèpes", None),
+                ("Girolles", None),
+                ("Morilles", None),
+                ("Truffe", None),
+                ("Pleurotes / Shiitakés", None),
+            ]),
+            (1, "Goûts", "Culture & Médias", 2, 4, "G", 0, "Arts créatifs & Artisanat", [
+                ("Peinture", None),
+                ("Dessin / Illustration", None),
+                ("Céramique / Poterie", None),
+                ("Calligraphie", None),
+                ("Gravure / Estampe", None),
+                ("Art textile / Broderie", None),
+            ]),
+
+            # --- CLASSE 2 : COMPORTEMENT ---
+            (2, "Comportement", "Argent & Finances", 2, 5, "M", 0, "Investir et anticiper l'avenir financier", [
+                ("Investir dans la pierre (achat immobilier)", None),
+                ("Placer une épargne en bourse ou assurance-vie", None),
+                ("Mettre de côté en prévision des coups durs ou de la retraite", None),
+            ]),
+            (2, "Comportement", "Argent & Finances", 2, 5, "M", 0, "Partager l'addition lors des sorties à deux ou entre amis", [
+                ("Partager systématiquement la note à parts égales", None),
+                ("Inviter et se faire inviter à tour de rôle", None),
+            ]),
+            (2, "Comportement", "Caractère & Émotions", 2, 1, "M", 0, "Faire preuve d'humour et de légèreté", [
+                ("Avoir un humour pince-sans-rire ou ironique", None),
+                ("Faire preuve d'autodérision au quotidien", None),
+                ("Taquiner gentiment son partenaire", None),
+                ("Apprécier l'humour noir ou décalé", None),
+            ]),
+            (2, "Comportement", "Caractère & Émotions", 2, 1, "M", 0, "Être sociable et ouvert(e) aux rencontres", [
+                ("Aller facilement vers les autres (extraverti)", None),
+                ("Rester réservé(e) ou discret(e) en groupe", None),
+                ("Apprécier les grandes réunions conviviales", None),
+                ("Préférer les discussions profondes en petit comité", None),
+            ]),
+            (2, "Comportement", "Caractère & Émotions", 2, 1, "M", 0, "Faire preuve de spontanéité face aux imprévus", [
+                ("Décider d'une sortie ou d'un projet à la dernière minute", None),
+                ("Avoir besoin de repères et d'anticipation", None),
+                ("Garder le sourire face aux contretemps", None),
+            ]),
+            (2, "Comportement", "Caractère & Émotions", 2, 1, "M", 0, "Gérer son stress et son tempérament au quotidien", [
+                ("Garder son calme en situation de pression", None),
+                ("Exprimer ses contrariétés à chaud", None),
+                ("Voir le côté positif des choses (optimisme)", None),
+                ("Avoir besoin d'être rassuré(e) par son partenaire", None),
+            ]),
+            (2, "Comportement", "Caractère & Émotions", 2, 1, "M", 0, "Être romantique et attentionné(e) dans la relation", [
+                ("Se tenir la main en public", None),
+                ("Échanger des gestes tendres chaque jour", None),
+                ("Faire des petites surprises ou laisser des mots doux", None),
+                ("Célébrer les dates symboliques (anniversaire de rencontre, Saint-Valentin...)", None),
+            ]),
+            (2, "Comportement", "Style de vie & Quotidien", 2, 2, "M", 0, "Prendre soin de sa santé et de son équilibre personnel", [
+                ("Maintenir une hygiène de vie saine et équilibrée", None),
+                ("Surveiller son alimentation et son poids", None),
+                ("Privilégier les médecines douces ou approches naturelles", None),
+            ]),
+            (2, "Comportement", "Style de vie & Quotidien", 2, 2, "M", 0, "Accorder une grande place à sa carrière professionnelle", [
+                ("S'investir fortement dans sa carrière et ses projets pro", None),
+                ("Travailler régulièrement en télétravail à domicile", None),
+                ("Travailler parfois le soir ou le week-end", None),
+                ("Préserver strictement son temps libre hors travail", None),
+            ]),
+            (2, "Comportement", "Style de vie & Quotidien", 2, 2, "M", 0, "Choisir son cadre de vie idéal (ville, campagne, mer, montagne)", [
+                ("Vivre au cœur d'une grande ville dynamique", None),
+                ("Vivre à la campagne au calme", None),
+                ("Vivre en bord de mer", None),
+                ("Vivre à la montagne", None),
+            ]),
+            (2, "Comportement", "Vestimentaire", 2, 4, "M", 0, "S'habiller à la maison au quotidien", [
+                ("Rester en tenue très décontractée ou pyjama chez soi", None),
+                ("Rester présentable même à la maison", None),
+                ("Marcher pieds nus chez soi", None),
+            ]),
+            (2, "Comportement", "Vie de couple & Relations", 2, 6, "M", 0, "Accorder une place importante à la famille et à la belle-famille", [
+                ("Voir ses parents et sa famille très régulièrement", None),
+                ("Entretenir des relations proches avec sa belle-famille", None),
+                ("Passer les grandes fêtes en famille élargie", None),
+                ("Préserver les décisions du couple de l'influence familiale", None),
+            ]),
+            (2, "Comportement", "Vie de couple & Relations", 2, 6, "M", 0, "Préserver un équilibre entre vie de couple et liberté personnelle", [
+                ("Partir parfois en week-end séparément avec ses amis", None),
+                ("Garder des loisirs et cercles d'amis distincts", None),
+                ("Partager un maximum d'activités ensemble à deux", None),
+                ("S'accorder des soirées en solo chacun de son côté", None),
+            ]),
+            (2, "Comportement", "Vie de couple & Relations", 2, 6, "M", 0, "Conception de la fidélité et de la transparence dans le couple", [
+                ("Construire une relation strictement exclusive et engagée", None),
+                ("Être transparent(e) sur son téléphone et ses échanges", None),
+                ("Conserver un jardin secret personnel dans le couple", None),
+                ("Garder des liens amicaux avec un(e) ex-partenaire", None),
+            ]),
+
+            # --- CLASSE 3 : INTIMES ---
+            (3, "Comportement", "Vestimentaire", 2, 4, "M", 1, "Porter un boxer", [
+                ("Porter un boxer ajusté au quotidien", 1),
+                ("Porter un boxer fantaisie ou coloré", 1),
+            ]),
+            (3, "Comportement", "Vestimentaire", 2, 4, "M", 2, "Ne pas porter de soutien-gorge (no bra)", [
+                ("Ne pas porter de soutien-gorge à la maison", 2),
+                ("Ne pas porter de soutien-gorge en sortie", 2),
+            ]),
+            (3, "Comportement", "Vie de couple & Relations", 2, 6, "M", 0, "Communiquer ouvertement sur ses désirs intimes dans le couple", [
+                ("Parler librement de ce qui procure du plaisir", None),
+                ("Exprimer avec tact ce qui déplaît dans l'intimité", None),
+                ("Évoquer ses envies et fantasmes sans tabou", None),
+            ]),
+            (3, "Comportement", "Vie de couple & Relations", 2, 6, "M", 0, "Définir les limites de la séduction extérieure en couple", [
+                ("Savoir séduire ou plaire par jeu sans aller plus loin", None),
+                ("Accepter un échange virtuel séducteur sans passage à l'acte", None),
+            ]),
+            (3, "Sexualité", "Partenaires", 9, 2, "M", 0, "Pilosité corporelle du partenaire", [
+                ("Un(e) partenaire naturellement peu poilu(e) ou glabre", None),
+                ("Un(e) partenaire avec une pilosité corporelle marquée", None),
+                ("Un(e) partenaire qui s'épile ou se rase le corps", None),
+            ]),
+            (3, "Sexualité", "Partenaires", 9, 2, "M", 0, "Passé sentimental et situation familiale du partenaire", [
+                ("Un(e) partenaire ayant déjà des enfants", None),
+                ("Un(e) partenaire divorcé(e) ou ayant eu une longue histoire", None),
+                ("Un(e) partenaire ayant une grande expérience relationnelle", None),
+            ]),
+            (3, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Gestes de sensualité et tendresse corporelle au quotidien", [
+                ("Échanger de longs baisers dans le cou", None),
+                ("Se blottir peau contre peau sous la couette", None),
+                ("Se murmurer des mots doux et séducteurs à l'oreille", None),
+            ]),
+
+            # --- CLASSE 4 : PRIVÉES (Hors rapport sexuel direct) ---
+            (4, "Sexualité", "Partenaires", 9, 2, "M", 0, "Pilosité intime du partenaire", [
+                ("Zone intime intégralement épilée ou rasée", None),
+                ("Zone intime taillée et soignée", None),
+                ("Zone intime laissée au naturel", None),
+            ]),
+            (4, "Sexualité", "Partenaires", 9, 2, "M", 0, "Tempérament du partenaire dans l'intimité", [
+                ("Un(e) partenaire qui prend volontiers l'initiative", None),
+                ("Un(e) partenaire tout en douceur et en tendresse", None),
+                ("Un(e) partenaire fougueux(se) et passionné(e)", None),
+            ]),
+            (4, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Se déshabiller lentement devant son partenaire (strip-tease)", [
+                ("Faire un strip-tease à son partenaire (pratiquer)", None),
+                ("Regarder son partenaire se déshabiller lentement (recevoir)", None),
+            ]),
+            (4, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Caresser les zones érogènes et embrasser le corps", [
+                ("Caresser le buste ou la poitrine de son partenaire (pratiquer)", None),
+                ("Se faire caresser le buste ou la poitrine (recevoir)", None),
+                ("Embrasser et mordiller le cou ou les oreilles (pratiquer)", None),
+                ("Se faire embrasser et mordiller le cou ou les oreilles (recevoir)", None),
+            ]),
+            (4, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Partager des contenus érotiques ou sensuels en couple", [
+                ("Regarder ensemble un film érotique ou sensuel", None),
+                ("Lire à deux des récits érotiques", None),
+            ]),
+
+            # --- CLASSE 5 : A CARACTÈRE SEXUEL (Rapports sexuels directs) ---
+            (5, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Plaisir oral simultané et préludes sexuels", [
+                ("Pratiquer la position du 69 (plaisir oral simultané)", None),
+                ("Prolonger la stimulation jusqu'à l'orgasme avant la pénétration", None),
+            ]),
+            (5, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Varier les positions et rythmes pendant les rapports", [
+                ("Faire l'amour lentement dans la tendresse et le regard (face à face)", None),
+                ("Avoir des rapports intenses et fougueux", None),
+                ("Pratiquer la position par derrière (levrette)", None),
+                ("Prendre le dessus pendant l'acte (chevaucher son partenaire)", None),
+                ("Se laisser chevaucher par son partenaire", None),
+            ]),
+            (5, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Spontanéité et rythme des rapports intimes", [
+                ("Avoir des rapports spontanés et rapides en journée (\"quickie\")", None),
+                ("Enchaîner plusieurs rapports au cours d'une même soirée ou nuit", None),
+                ("Avoir des rapports intimes pendant les règles", None),
+            ]),
+            (5, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Utiliser des lubrifiants ou gels stimulants pendant les rapports", [
+                ("Utiliser du lubrifiant intime pour plus de confort", None),
+                ("Utiliser des gels stimulants ou chauffants pendant l'acte", None),
+            ]),
+            (5, "Sexualité", "Pratiques & Sensualité", 9, 1, "M", 0, "Protection et prévention lors des rapports sexuels", [
+                ("Utiliser systématiquement le préservatif en début de relation", None),
+                ("Avoir des rapports sans préservatif dans un couple exclusif et dépisté", None),
+            ]),
+
+            # --- CLASSE 9 : INTERDITS / FANTASMES ---
+            (9, "Sexualité", "Fantasmes", 9, 3, "M", 0, "Explorer des fétichismes de matières ou de parties du corps", [
+                ("Porter ou toucher du cuir, du latex ou du vinyle dans l'intimité", None),
+                ("Caresser ou embrasser les pieds de son partenaire (pratiquer)", None),
+                ("Se faire caresser ou embrasser les pieds (recevoir)", None),
+            ]),
+        ]
+
+        for cl, th, suj, nt, ns, qt, cib_p, p_txt, children in new_j1_j2_groups:
+            new_pid = _insert_arbitrage_q(1, cib_p, cl, th, suj, qt, p_txt, nt, ns, 0)
+            if new_pid:
+                for ch_txt, ch_cib in children:
+                    _insert_arbitrage_q(
+                        2,
+                        ch_cib if ch_cib is not None else cib_p,
+                        cl,
+                        th,
+                        suj,
+                        qt,
+                        ch_txt,
+                        nt,
+                        ns,
+                        new_pid,
+                    )
+
+        c.execute("INSERT OR IGNORE INTO app_migrations (name) VALUES ('seed_arbitrage_complete_bank_j1_j2_v1')")
+        conn.commit()
+
     init_user_actions_history_table(conn, c)
 
     # Table des questions proposées dans Mes Affinités / Simulateur IA (gérées par l'administrateur)
