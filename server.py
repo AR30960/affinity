@@ -4056,32 +4056,30 @@ def _ai_parse_class_modes(classes_raw, restitution_raw):
 
 
 def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None):
-    """Vérifie qu'un match accepté (non discret) relie viewer_id et target_id, que target_id autorise l'IA et extrait son périmètre par classe (IA & privées)."""
+    """
+    Vérifie qu'un match accepté (non discret) relie viewer_id et target_id,
+    se réfère au dernier match (ou match_id) et agrège TOUS les périmètres et
+    autorisations (restitution, IA, réponses privées) accordés sur l'ensemble des matchs acceptés.
+    """
+    c.execute("""
+        SELECT * FROM match_requests
+        WHERE status = 'accepted'
+          AND (is_admin_discreet = 0 OR is_admin_discreet IS NULL)
+          AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
+        ORDER BY COALESCE(responded_at, created_at) DESC, id DESC
+    """, (viewer_id, target_id, target_id, viewer_id))
+    rows = c.fetchall()
+    if not rows:
+        return None
+
     if match_id:
-        c.execute("""
-            SELECT * FROM match_requests
-            WHERE id = ? AND status = 'accepted'
-              AND (is_admin_discreet = 0 OR is_admin_discreet IS NULL)
-              AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
-        """, (int(match_id), viewer_id, target_id, target_id, viewer_id))
-        row = c.fetchone()
-        if not row:
-            return None
-        rows = [row]
-    else:
-        c.execute("""
-            SELECT * FROM match_requests
-            WHERE status = 'accepted'
-              AND (is_admin_discreet = 0 OR is_admin_discreet IS NULL)
-              AND ((sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?))
-            ORDER BY COALESCE(responded_at, created_at) DESC, id DESC
-        """, (viewer_id, target_id, target_id, viewer_id))
-        rows = c.fetchall()
-        if not rows:
+        has_ref = any(int(r["id"]) == int(match_id) for r in rows)
+        if not has_ref:
             return None
 
-    def target_allows_ai(r_row):
-        if int(r_row["sender_id"]) == int(target_id):
+    def target_allows_ai_for_row(r_row):
+        is_sender_asking_receiver = (int(r_row["sender_id"]) == int(viewer_id) and int(r_row["receiver_id"]) == int(target_id))
+        if not is_sender_asking_receiver:
             val = r_row["sender_allow_ai"] if "sender_allow_ai" in r_row.keys() else 1
             return bool(1 if val is None else val)
         val = r_row["receiver_allow_ai"] if "receiver_allow_ai" in r_row.keys() else 1
@@ -4092,16 +4090,20 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
             return any(ai_map.values())
         return True
 
-    authorized_rows = [r for r in ([rows[0]] if match_id else rows) if target_allows_ai(r)]
+    authorized_rows = [r for r in rows if target_allows_ai_for_row(r)]
     if not authorized_rows:
         return {"denied_by_ai_permission": True}
 
     merged_modes = {}
     merged_private_classes = set()
-    chosen_match_id = authorized_rows[0]["id"]
-    for r in authorized_rows:
+    latest_match_id = rows[0]["id"]
+    chosen_match_id = int(match_id) if match_id else latest_match_id
+
+    for r in rows:
         modes = _ai_parse_class_modes(r["validated_classes"], r["validated_restitution"])
         is_sender_asking_receiver = (int(r["sender_id"]) == int(viewer_id) and int(r["receiver_id"]) == int(target_id))
+        row_allows_ai = target_allows_ai_for_row(r)
+
         if is_sender_asking_receiver:
             ai_map = _parse_class_bool_map(r["validated_ai_classes"] if "validated_ai_classes" in r.keys() else None)
             priv_map = _parse_class_bool_map(r["validated_private_classes"] if "validated_private_classes" in r.keys() else None)
@@ -4110,18 +4112,24 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
             priv_map = {}
 
         for cl, mode in modes.items():
+            # Fusionner les réponses privées autorisées sur l'ensemble des matchs acceptés
+            if is_sender_asking_receiver and priv_map.get(str(cl), False):
+                merged_private_classes.add(int(cl))
+            # Pour le périmètre IA, tenir compte de toutes les classes autorisées pour l'IA sur l'ensemble des matchs
+            if not row_allows_ai:
+                continue
             if ai_map and not ai_map.get(str(cl), False):
                 continue
             if cl not in merged_modes or mode == "detail":
                 merged_modes[cl] = mode
-            if is_sender_asking_receiver and priv_map.get(str(cl), False):
-                merged_private_classes.add(int(cl))
 
     if not merged_modes:
         return {"denied_by_ai_permission": True}
 
     return {
         "match_id": chosen_match_id,
+        "latest_match_id": latest_match_id,
+        "total_matches_merged": len(rows),
         "class_modes": merged_modes,
         "private_allowed_classes": sorted(merged_private_classes)
     }

@@ -2671,6 +2671,7 @@ function renderMatchCandidates(filterType = null) {
     const loginBadgeHtml = p.last_login_at
       ? `<div class="cmc-badge-login" title="Dernière connexion enregistrée : ${escapeHtml(lastLoginHtml)}${loginCountTitle}">🕒 Dernière connexion : ${escapeHtml(lastLoginHtml)}</div>`
       : `<div class="cmc-badge-login is-never" title="Aucune connexion enregistrée à ce jour">🕒 Jamais connecté</div>`;
+    const idTagHtml = isCurrentAdmin() ? `<span class="uph-id-tag">${formatAffId(p.id)}</span>` : '';
 
     return `
       <div class="candidate-match-card ${hasMatches ? 'has-history-card' : ''}" id="candidateCard_${p.id}" onclick="handleCandidateCardClick(event, ${p.id}, ${p.matches_count})">
@@ -2680,7 +2681,7 @@ function renderMatchCandidates(filterType = null) {
             <div class="cmc-info">
               <div class="cmc-pseudo-row">
                 <span class="cmc-pseudo">${p.pseudo}</span>
-                <span class="uph-id-tag">${formatAffId(p.id)}</span>
+                ${idTagHtml}
                 ${getIaBadgeHtml(p, true)}
               </div>
               <div class="cmc-sub-row">${subDetails}</div>
@@ -6810,7 +6811,10 @@ async function updateTargetProfilePreview() {
   const elBio = document.getElementById('tpcBioText');
 
   if (elPseudo) elPseudo.textContent = p2.pseudo;
-  if (elAffId) elAffId.textContent = formatAffId(p2.id);
+  if (elAffId) {
+    elAffId.textContent = formatAffId(p2.id);
+    elAffId.style.display = isCurrentAdmin() ? '' : 'none';
+  }
   if (elAvatar) elAvatar.textContent = p2.pseudo.charAt(0).toUpperCase();
   const elTpcRole = document.getElementById('tpcRoleBadge');
   if (elTpcRole) {
@@ -6819,10 +6823,10 @@ async function updateTargetProfilePreview() {
     elTpcRole.textContent = r2 === 'admin' ? '👑 Admin' : (r2 === 'subscriber' ? '⭐ Abonné' : '👤 Invité');
   }
   syncIaBadgeEl('tpcIaBadge', p2);
-  const elSub = document.getElementById('tpcSubInfo');
-  if (elSub) {
+  const elSubInfo = document.getElementById('tpcSubInfo');
+  if (elSubInfo) {
     const lastConnTxt = p2.last_login_at ? `🕒 Dernière connexion : ${formatProfileLastLoginShort(p2.last_login_at)}` : '🕒 Jamais connecté';
-    elSub.innerHTML = `${escapeHtml(p2.prenom || p2.pseudo || '')}${p2.nom ? ' ' + escapeHtml(p2.nom) : ''} &bull; ${escapeHtml(p2.statut || 'Statut non précisé')} &bull; ${escapeHtml(lastConnTxt)}`;
+    elSubInfo.innerHTML = `${escapeHtml(p2.prenom || p2.pseudo || '')}${p2.nom ? ' ' + escapeHtml(p2.nom) : ''} &bull; ${escapeHtml(p2.statut || 'Statut non précisé')} &bull; ${escapeHtml(lastConnTxt)}`;
   }
   if (elStatut) elStatut.textContent = p2.statut || 'Statut non précisé';
   if (elVille) elVille.textContent = p2.ville || 'Ville non renseignée';
@@ -7013,7 +7017,10 @@ function openNewMatchRequestModal(partnerId) {
   const elSub = document.getElementById('nmrTargetSubtitle');
 
   if (elPseudo) elPseudo.textContent = partner.pseudo;
-  if (elAffId) elAffId.textContent = formatAffId(partner.id);
+  if (elAffId) {
+    elAffId.textContent = formatAffId(partner.id);
+    elAffId.style.display = isCurrentAdmin() ? '' : 'none';
+  }
   if (elAvatar) elAvatar.textContent = partner.pseudo.charAt(0).toUpperCase();
   const partVille = partner.habite_commune || partner.ville || 'Localisation non précisée';
   const myVille = curProf.habite_commune || curProf.ville || '';
@@ -7227,7 +7234,8 @@ async function openMatchesHistoryForProfile(partnerId) {
     state.currentPartnerMatchesHistory = matches;
 
     if (subEl) {
-      subEl.textContent = `${matches.length} match${matches.length > 1 ? 's' : ''} réalisé${matches.length > 1 ? 's' : ''} d'un commun accord avec ${partner.pseudo} (${formatAffId(partner.id)})`;
+      const idSuffix = isCurrentAdmin() ? ` (${formatAffId(partner.id)})` : '';
+      subEl.textContent = `${matches.length} match${matches.length > 1 ? 's' : ''} réalisé${matches.length > 1 ? 's' : ''} d'un commun accord avec ${partner.pseudo}${idSuffix}`;
     }
 
     if (matches.length === 0) {
@@ -7646,7 +7654,7 @@ function renderMatchRequests(data) {
               <div class="mrc-user-info">
                 <div class="mrc-avatar">${req.sender_pseudo.charAt(0).toUpperCase()}</div>
                 <div class="mrc-meta">
-                  <h4>${req.sender_pseudo} <span class="tpc-aff-id">${formatAffId(req.sender_id)}</span> ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo }, true)}</h4>
+                  <h4>${req.sender_pseudo} ${isCurrentAdmin() ? `<span class="tpc-aff-id">${formatAffId(req.sender_id)}</span>` : ''} ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo }, true)}</h4>
                   <div class="mrc-subtext">${distText} &bull; Demande reçue le ${new Date(req.created_at).toLocaleDateString()}</div>
                 </div>
               </div>
@@ -7771,7 +7779,7 @@ function renderMatchRequests(data) {
               <div class="mrc-user-info">
                 <div class="mrc-avatar">${req.receiver_pseudo.charAt(0).toUpperCase()}</div>
                 <div class="mrc-meta">
-                  <h4>${req.receiver_pseudo} <span class="tpc-aff-id">${formatAffId(req.receiver_id)}</span> ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo }, true)}</h4>
+                  <h4>${req.receiver_pseudo} ${isCurrentAdmin() ? `<span class="tpc-aff-id">${formatAffId(req.receiver_id)}</span>` : ''} ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo }, true)}</h4>
                   <div class="mrc-subtext">${distText} &bull; Envoyée le ${new Date(req.created_at).toLocaleDateString()}</div>
                 </div>
               </div>
@@ -8490,18 +8498,193 @@ async function sendAffinityAiQuestion(ctxKey, forcedQuestion = null) {
 
 function getAcceptedMatchesForSubscriberAi() {
   const myId = state.activeProfileId;
-  const raw = Array.isArray(state.myAcceptedMatches) ? state.myAcceptedMatches : [];
-  return raw
-    .filter(m => m.partner_allows_ai !== false && (!Array.isArray(m.partner_ai_classes) || m.partner_ai_classes.length > 0))
-    .map(m => {
-      const amSender = Number(m.sender_id) === Number(myId);
-      const partnerId = amSender ? Number(m.receiver_id) : Number(m.sender_id);
-      const partnerPseudo = amSender ? (m.receiver_pseudo || `Membre #${partnerId}`) : (m.sender_pseudo || `Membre #${partnerId}`);
-      const score = m.score_global ?? m.affinity_result?.score_global ?? 0;
-      const aiClasses = Array.isArray(m.partner_ai_classes) && m.partner_ai_classes.length > 0 ? m.partner_ai_classes : m.validated_classes;
-      const scopeTxt = describeAiScopeModes(aiClasses, m.validated_restitution, m.partner_private_classes);
-      return { match: m, matchId: m.id, partnerId, partnerPseudo, score, scopeTxt };
+  const rawAccepted = Array.isArray(state.myAcceptedMatches) ? state.myAcceptedMatches : [];
+  const allMatchReqs = [
+    ...((state.matchRequests && Array.isArray(state.matchRequests.received)) ? state.matchRequests.received : []),
+    ...((state.matchRequests && Array.isArray(state.matchRequests.sent)) ? state.matchRequests.sent : [])
+  ];
+
+  // Regrouper par membre partenaire afin de ne proposer qu'un seul élément par membre
+  // (référence au dernier match demandé) tout en cumulant périmètres et autorisations de tous ses matchs acceptés.
+  const byPartner = new Map();
+  rawAccepted.forEach(m => {
+    const amSender = Number(m.sender_id) === Number(myId);
+    const partnerId = amSender ? Number(m.receiver_id) : Number(m.sender_id);
+    const partnerPseudo = amSender ? (m.receiver_pseudo || `Membre #${partnerId}`) : (m.sender_pseudo || `Membre #${partnerId}`);
+    if (!byPartner.has(partnerId)) {
+      byPartner.set(partnerId, {
+        partnerId,
+        partnerPseudo,
+        acceptedMatches: []
+      });
+    }
+    byPartner.get(partnerId).acceptedMatches.push(m);
+  });
+
+  const results = [];
+  byPartner.forEach(group => {
+    const accepted = group.acceptedMatches.slice().sort((a, b) => {
+      const da = String(a.created_at || a.responded_at || '');
+      const db = String(b.created_at || b.responded_at || '');
+      if (db !== da) return db.localeCompare(da);
+      return Number(b.id) - Number(a.id);
     });
+    const latestAccepted = accepted[0];
+    if (!latestAccepted) return;
+
+    // Identifier également le tout dernier match demandé avec ce partenaire (accepté, en attente ou décliné)
+    const allPartnerReqs = allMatchReqs
+      .filter(r => {
+        const pid = Number(r.sender_id) === Number(myId) ? Number(r.receiver_id) : Number(r.sender_id);
+        return pid === group.partnerId && !r.is_admin_discreet;
+      })
+      .sort((a, b) => {
+        const da = String(a.created_at || a.responded_at || '');
+        const db = String(b.created_at || b.responded_at || '');
+        if (db !== da) return db.localeCompare(da);
+        return Number(b.id) - Number(a.id);
+      });
+    const latestRequested = allPartnerReqs[0] || latestAccepted;
+
+    // Cumul des périmètres et autorisations sur l'ensemble des matchs acceptés avec ce partenaire
+    const mergedClassSet = new Set();
+    const mergedRestitution = {};
+    const mergedAiClassSet = new Set();
+    const mergedPrivateClassSet = new Set();
+
+    accepted.forEach(m => {
+      const cls = m.validated_classes === 'ALL'
+        ? [1, 2, 3, 4, 5, 9]
+        : (Array.isArray(m.validated_classes) ? m.validated_classes.map(x => parseInt(x, 10)).filter(n => !isNaN(n)) : [1, 2]);
+      const restObj = (typeof m.validated_restitution === 'object' && m.validated_restitution !== null) ? m.validated_restitution : {};
+      const defMode = (typeof m.validated_restitution === 'string' && m.validated_restitution.toLowerCase() === 'detail') ? 'detail' : 'percentage';
+
+      cls.forEach(cId => {
+        mergedClassSet.add(cId);
+        const mode = (restObj[String(cId)] || defMode).toLowerCase() === 'detail' ? 'detail' : 'percentage';
+        if (mergedRestitution[String(cId)] !== 'detail') {
+          mergedRestitution[String(cId)] = mode;
+        }
+      });
+
+      if (m.partner_allows_ai !== false) {
+        const aiCls = (Array.isArray(m.partner_ai_classes) && m.partner_ai_classes.length > 0)
+          ? m.partner_ai_classes
+          : cls;
+        aiCls.forEach(cId => mergedAiClassSet.add(parseInt(cId, 10)));
+      }
+
+      if (Array.isArray(m.partner_private_classes)) {
+        m.partner_private_classes.forEach(cId => mergedPrivateClassSet.add(parseInt(cId, 10)));
+      }
+    });
+
+    const mergedAiClasses = Array.from(mergedAiClassSet).sort((a, b) => a - b);
+    if (mergedAiClasses.length === 0) return;
+
+    const mergedAllowedClasses = Array.from(mergedClassSet).sort((a, b) => a - b);
+    const mergedPrivateClasses = Array.from(mergedPrivateClassSet).sort((a, b) => a - b);
+    const scopeTxt = describeAiScopeModes(mergedAiClasses, mergedRestitution, mergedPrivateClasses);
+    const score = latestAccepted.score_global ?? latestAccepted.affinity_result?.score_global ?? 0;
+
+    results.push({
+      match: latestAccepted,
+      matchId: latestAccepted.id,
+      latestRequestedMatch: latestRequested,
+      acceptedMatches: accepted,
+      allRequestsCount: allPartnerReqs.length || accepted.length,
+      partnerId: group.partnerId,
+      partnerPseudo: group.partnerPseudo,
+      score,
+      mergedAllowedClasses,
+      mergedRestitution,
+      mergedAiClasses,
+      mergedPrivateClasses,
+      scopeTxt
+    });
+  });
+
+  // Trier par dernier match le plus récent en haut
+  results.sort((a, b) => {
+    const da = String(a.latestRequestedMatch?.created_at || a.match?.responded_at || '');
+    const db = String(b.latestRequestedMatch?.created_at || b.match?.responded_at || '');
+    if (db !== da) return db.localeCompare(da);
+    return Number(b.matchId) - Number(a.matchId);
+  });
+
+  return results;
+}
+
+function renderSubscriberAiScopePanel(item) {
+  const panel = document.getElementById('subscriberAiScopePanel');
+  if (!panel) return;
+  if (!item) {
+    panel.style.display = 'none';
+    panel.innerHTML = '';
+    return;
+  }
+
+  const classeLabels = window.AFFINITY_CLASSE_LABELS || {
+    1: '1 - Standards',
+    2: '2 - Personnelles',
+    3: '3 - Intimes',
+    4: '4 - Privées',
+    5: '5 - A caractère sexuel',
+    9: '9 - Interdits / Fantasmes'
+  };
+  const allClassIds = [1, 2, 3, 4, 5, 9];
+  const allowedSet = new Set(item.mergedAllowedClasses || []);
+  const aiSet = new Set(item.mergedAiClasses || []);
+  const privSet = new Set(item.mergedPrivateClasses || []);
+  const restObj = item.mergedRestitution || {};
+
+  const refReq = item.latestRequestedMatch || item.match;
+  const refStatusLbl = refReq.status === 'accepted'
+    ? '✅ Accepté'
+    : (refReq.status === 'pending' ? '⏳ Dernier demandé en attente' : '❌ Dernier décliné');
+  const refDateStr = formatShortDateFr(refReq.created_at || refReq.responded_at);
+  const accCount = item.acceptedMatches.length;
+
+  const chipsHtml = allClassIds.map(cId => {
+    const isAllowed = allowedSet.has(cId);
+    const hasAi = aiSet.has(cId);
+    const hasPriv = privSet.has(cId);
+    const mode = (restObj[String(cId)] || 'percentage') === 'detail' ? 'detail' : 'percentage';
+
+    return `
+      <div class="sub-ai-scope-chip ${isAllowed ? 'is-allowed' : 'is-blocked'}">
+        <div class="sub-ai-scope-chip-top">
+          <span>${escapeHtml(classeLabels[cId] || `Classe ${cId}`)}</span>
+          <span>${isAllowed ? '✅' : '🔒'}</span>
+        </div>
+        <div class="sub-ai-scope-chip-perms">
+          ${isAllowed ? `
+            <span class="sub-ai-perm-tag ${mode === 'detail' ? 'is-detail' : 'is-pct'}">${mode === 'detail' ? '🔍 Détail' : '📊 %'}</span>
+            <span class="sub-ai-perm-tag ${hasAi ? 'is-ai' : 'is-locked'}">${hasAi ? '🤖 IA OK' : '🚫 Sans IA'}</span>
+            <span class="sub-ai-perm-tag ${hasPriv ? 'is-priv' : 'is-locked'}">${hasPriv ? '🔓 Privées OK' : '🔒 Privées masquées'}</span>
+          ` : `
+            <span class="sub-ai-perm-tag is-locked">Hors accord de match</span>
+          `}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  panel.style.display = 'block';
+  panel.innerHTML = `
+    <div class="sub-ai-scope-header">
+      <div class="sub-ai-scope-title">
+        <span>🛡️ Périmètres &amp; autorisations cumulés avec <strong>${escapeHtml(item.partnerPseudo)}</strong></span>
+        <span class="badge-soft" style="background:rgba(56,189,248,0.14); color:#7dd3fc; border:1px solid rgba(56,189,248,0.3); font-size:11px; padding:2px 8px;">
+          ${accCount} match${accCount > 1 ? 's' : ''} pris en compte
+        </span>
+      </div>
+      <div class="sub-ai-scope-meta">
+        Référence dernier match demandé : <strong>${refStatusLbl}</strong>${refDateStr ? ` (${escapeHtml(refDateStr)})` : ''} &bull; Affinité : <strong>${item.score}%</strong>
+      </div>
+    </div>
+    <div class="sub-ai-scope-grid">${chipsHtml}</div>
+  `;
 }
 
 async function toggleMatchAiPermission(matchId, allowAi) {
@@ -8553,6 +8736,7 @@ function refreshSubscriberAiMatchSelector(preferredMatchId = null) {
     activeEl.style.display = 'none';
     affinityAiState.subscriber.targetId = null;
     affinityAiState.subscriber.matchId = null;
+    renderSubscriberAiScopePanel(null);
     return;
   }
 
@@ -8560,11 +8744,18 @@ function refreshSubscriberAiMatchSelector(preferredMatchId = null) {
   activeEl.style.display = 'block';
 
   const prevVal = preferredMatchId ? String(preferredMatchId) : selEl.value;
-  selEl.innerHTML = list.map(item =>
-    `<option value="${item.matchId}" data-partner="${item.partnerId}">🤝 ${escapeHtml(item.partnerPseudo)} (${formatAffId(item.partnerId)}) • Match #${item.matchId} • ${item.score}% (${escapeHtml(item.scopeTxt)})</option>`
-  ).join('');
+  selEl.innerHTML = list.map(item => {
+    const refReq = item.latestRequestedMatch || item.match;
+    const refDate = formatShortDateFr(refReq.created_at || refReq.responded_at);
+    const idPrefix = isCurrentAdmin() ? ` (${formatAffId(item.partnerId)})` : '';
+    const cumulInfo = item.acceptedMatches.length > 1 ? ` • Cumul de ${item.acceptedMatches.length} matchs` : '';
+    return `<option value="${item.matchId}" data-partner="${item.partnerId}">🤝 ${escapeHtml(item.partnerPseudo)}${idPrefix} • Dernier match (${refDate || 'récent'}) : ${item.score}%${cumulInfo}</option>`;
+  }).join('');
 
-  const matchFound = list.find(it => String(it.matchId) === String(prevVal)) || list[0];
+  const matchFound = list.find(it =>
+    String(it.matchId) === String(prevVal) ||
+    it.acceptedMatches.some(m => String(m.id) === String(prevVal))
+  ) || list[0];
   selEl.value = String(matchFound.matchId);
   onSubscriberAiMatchChange();
 }
@@ -8574,7 +8765,10 @@ function onSubscriberAiMatchChange() {
   if (!selEl) return;
   const chosenId = parseInt(selEl.value, 10);
   const item = getAcceptedMatchesForSubscriberAi().find(x => x.matchId === chosenId);
-  if (!item) return;
+  if (!item) {
+    renderSubscriberAiScopePanel(null);
+    return;
+  }
 
   const st = affinityAiState.subscriber;
   const changed = (st.matchId !== item.matchId || st.targetId !== item.partnerId);
@@ -8586,6 +8780,7 @@ function onSubscriberAiMatchChange() {
     st.messages = [];
     st.suggestions = [];
   }
+  renderSubscriberAiScopePanel(item);
   renderAffinityAiChat('subscriber');
 }
 
