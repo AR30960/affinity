@@ -10696,6 +10696,14 @@ select.ckp-input option {
   border-left-color: #f97316;
 }
 
+.dash-pending-row.is-positive {
+  border-left-color: #10b981;
+}
+
+.dash-pending-row.is-declined {
+  border-left-color: #94a3b8;
+}
+
 .dash-pending-row-main {
   display: flex;
   flex-direction: column;
@@ -10744,6 +10752,18 @@ select.ckp-input option {
   background: rgba(56, 189, 248, 0.16);
   border: 1px solid rgba(56, 189, 248, 0.4);
   color: #7dd3fc;
+}
+
+.dash-pending-type-pill.is-positive {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+
+.dash-pending-type-pill.is-declined {
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
 }
 
 .dash-pending-row-title {

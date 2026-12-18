@@ -5117,33 +5117,34 @@ async function refreshDashboardPendingHighlights() {
 
     const accReqs = arRes?.requests || [];
     const accPending = accReqs.filter(r => r.status === 'pending');
-    const accResponded = accReqs
-      .filter(r => r.status === 'approved' || r.status === 'rejected')
-      .slice(0, 2);
+    const accResponded = accReqs.filter(r => r.status === 'approved' || r.status === 'rejected');
 
     updateNavAffinityPendingBadge(receivedPending.length);
 
-    const cards = [];
+    const rows = [];
+    const formatTargetLabel = (r) => {
+      if (r.target_type === 'classe') {
+        return (window.AFFINITY_CLASSE_LONG_LABELS && window.AFFINITY_CLASSE_LONG_LABELS[r.target_value])
+          || `Classe ${r.target_value}`;
+      }
+      return r.target_value || '';
+    };
 
-    // Demandes de match reçues en attente de validation
+    // 1. Demandes de match reçues en attente de validation
     receivedPending.forEach(req => {
       const senderProf = (state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo };
       const clsTxt = Array.isArray(req.proposed_classes) ? `Classes ${req.proposed_classes.join(', ')}` : 'Périmètre complet';
-      cards.push(`
-        <div class="dash-pending-card is-urgent">
-          <div class="dash-pending-card-top">
-            <div>
-              <div class="dash-pending-card-title">
-                <span>💌 Nouvelle demande de match reçue</span>
-                <span class="req-status-badge pending">⏳ À valider</span>
-              </div>
-              <div class="dash-pending-card-sub">
-                De <strong>${escapeHtml(req.sender_pseudo)}</strong> ${getIaBadgeHtml(senderProf, true)} &bull; ${escapeHtml(clsTxt)}
-                <br>Reçue le ${escapeHtml(formatShortDateFr(req.created_at))}
-              </div>
+      rows.push(`
+        <div class="dash-pending-row is-urgent">
+          <div class="dash-pending-row-main">
+            <div class="dash-pending-row-top">
+              <span class="dash-pending-type-pill is-access">💌 Demande reçue</span>
+              <span class="req-status-badge pending">⏳ À valider</span>
+              <span class="dash-pending-row-title">De <strong>${escapeHtml(req.sender_pseudo)}</strong> ${getIaBadgeHtml(senderProf, true)}</span>
             </div>
+            <div class="dash-pending-row-meta">${escapeHtml(clsTxt)} &bull; Reçue le ${escapeHtml(formatShortDateFr(req.created_at))}</div>
           </div>
-          <div class="dash-pending-card-actions">
+          <div class="dash-pending-row-actions">
             <button type="button" class="btn btn-xs btn-primary" onclick="openMatchRequestFromDashboard(${req.id}, 'received')">
               ✅ Répondre / Valider
             </button>
@@ -5152,27 +5153,25 @@ async function refreshDashboardPendingHighlights() {
       `);
     });
 
-    // Réponses reçues à vos demandes de match envoyées
-    sentResponded.slice(0, 3).forEach(req => {
+    // 2. Réponses reçues aux demandes de match envoyées
+    sentResponded.forEach(req => {
       const recProf = (state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo };
       const isAcc = req.status === 'accepted';
       const scoreVal = req.affinity_result?.score_global;
       const canAi = isAcc && req.partner_allows_ai !== false;
-      cards.push(`
-        <div class="dash-pending-card ${isAcc ? 'is-positive' : 'is-declined'}">
-          <div class="dash-pending-card-top">
-            <div>
-              <div class="dash-pending-card-title">
-                <span>${isAcc ? '🎉 Réponse positive reçue' : '📩 Réponse reçue'}</span>
-                <span class="req-status-badge ${isAcc ? 'approved' : 'rejected'}">${isAcc ? '✅ Match Accepté' : '❌ Déclinée'}</span>
-              </div>
-              <div class="dash-pending-card-sub">
-                <strong>${escapeHtml(req.receiver_pseudo)}</strong> ${getIaBadgeHtml(recProf, true)} a ${isAcc ? 'accepté' : 'décliné'} votre demande${isAcc && scoreVal !== undefined ? ` (Affinité <strong>${scoreVal}%</strong>)` : ''}.
-                ${req.responded_at ? `<br>Réponse le ${escapeHtml(formatShortDateFr(req.responded_at))}` : ''}
-              </div>
+      rows.push(`
+        <div class="dash-pending-row ${isAcc ? 'is-positive' : 'is-declined'}">
+          <div class="dash-pending-row-main">
+            <div class="dash-pending-row-top">
+              <span class="dash-pending-type-pill ${isAcc ? 'is-positive' : 'is-declined'}">${isAcc ? '🎉 Réponse positive' : '📩 Réponse reçue'}</span>
+              <span class="req-status-badge ${isAcc ? 'approved' : 'rejected'}">${isAcc ? '✅ Match Accepté' : '❌ Déclinée'}</span>
+              <span class="dash-pending-row-title"><strong>${escapeHtml(req.receiver_pseudo)}</strong> ${getIaBadgeHtml(recProf, true)}</span>
+            </div>
+            <div class="dash-pending-row-meta">
+              ${isAcc ? 'A accepté' : 'A décliné'} votre demande${isAcc && scoreVal !== undefined ? ` (Affinité <strong>${scoreVal}%</strong>)` : ''}${req.responded_at ? ` &bull; Réponse le ${escapeHtml(formatShortDateFr(req.responded_at))}` : ''}
             </div>
           </div>
-          <div class="dash-pending-card-actions">
+          <div class="dash-pending-row-actions">
             ${isAcc ? `
               <button type="button" class="btn btn-xs btn-primary" onclick="openSentMatchResultFromDashboard(${req.id})">
                 🔮 Voir le résultat
@@ -5192,73 +5191,67 @@ async function refreshDashboardPendingHighlights() {
       `);
     });
 
-    // Demandes d'accès (en attente ou réponses récentes de l'admin)
-    accPending.slice(0, 2).forEach(r => {
-      const targetLbl = r.target_type === 'classe' ? `Classe ${r.target_value}` : r.target_value;
-      cards.push(`
-        <div class="dash-pending-card is-info">
-          <div class="dash-pending-card-top">
-            <div>
-              <div class="dash-pending-card-title">
-                <span>🔑 Demande d'accès en attente</span>
-              </div>
-              <div class="dash-pending-card-sub">
-                En attente de validation admin pour <strong>${escapeHtml(targetLbl)}</strong> (${escapeHtml(formatShortDateFr(r.created_at))}).
-              </div>
+    // 3. Demandes d'accès en attente
+    accPending.forEach(r => {
+      const targetLbl = formatTargetLabel(r);
+      rows.push(`
+        <div class="dash-pending-row is-info">
+          <div class="dash-pending-row-main">
+            <div class="dash-pending-row-top">
+              <span class="dash-pending-type-pill is-match">🔑 Demande d'accès</span>
+              <span class="dash-pending-row-title"><strong>${escapeHtml(targetLbl)}</strong></span>
             </div>
+            <div class="dash-pending-row-meta">En attente de validation admin &bull; ${escapeHtml(formatShortDateFr(r.created_at))}</div>
           </div>
-          <div class="dash-pending-card-actions">
+          <div class="dash-pending-row-actions">
             <button type="button" class="btn btn-xs btn-outline" onclick="switchTab('profiles')">👤 Mon Profil</button>
           </div>
         </div>
       `);
     });
 
+    // 4. Réponses aux demandes d'accès
     accResponded.forEach(r => {
-      const targetLbl = r.target_type === 'classe' ? `Classe ${r.target_value}` : r.target_value;
+      const targetLbl = formatTargetLabel(r);
       const isOk = (r.status === 'approved');
-      cards.push(`
-        <div class="dash-pending-card ${isOk ? 'is-positive' : 'is-declined'}">
-          <div class="dash-pending-card-top">
-            <div>
-              <div class="dash-pending-card-title">
-                <span>${isOk ? '🔓 Réponse à votre demande d\'accès' : '🔒 Demande d\'accès refusée'}</span>
-              </div>
-              <div class="dash-pending-card-sub">
-                Accès à <strong>${escapeHtml(targetLbl)}</strong> : <strong>${isOk ? 'Accordé' : 'Refusé'}</strong>${r.responded_at ? ` le ${escapeHtml(formatShortDateFr(r.responded_at))}` : ''}.
-              </div>
+      rows.push(`
+        <div class="dash-pending-row ${isOk ? 'is-positive' : 'is-declined'}">
+          <div class="dash-pending-row-main">
+            <div class="dash-pending-row-top">
+              <span class="dash-pending-type-pill ${isOk ? 'is-positive' : 'is-declined'}">${isOk ? '🔓 Accès accordé' : '🔒 Accès refusé'}</span>
+              <span class="dash-pending-row-title"><strong>${escapeHtml(targetLbl)}</strong></span>
+            </div>
+            <div class="dash-pending-row-meta">
+              Accès <strong>${isOk ? 'Accordé' : 'Refusé'}</strong>${r.responded_at ? ` le ${escapeHtml(formatShortDateFr(r.responded_at))}` : ''}
             </div>
           </div>
-          <div class="dash-pending-card-actions">
+          <div class="dash-pending-row-actions">
             <button type="button" class="btn btn-xs btn-outline" onclick="switchTab('profiles')">👤 Voir mes accès</button>
           </div>
         </div>
       `);
     });
 
-    // Demandes de match envoyées toujours en attente de réponse
-    sentPending.slice(0, 2).forEach(req => {
+    // 5. Demandes de match envoyées toujours en attente de réponse
+    sentPending.forEach(req => {
       const recProf = (state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo };
-      cards.push(`
-        <div class="dash-pending-card is-info">
-          <div class="dash-pending-card-top">
-            <div>
-              <div class="dash-pending-card-title">
-                <span>⏳ Demande envoyée en attente de réponse</span>
-              </div>
-              <div class="dash-pending-card-sub">
-                En attente de la validation de <strong>${escapeHtml(req.receiver_pseudo)}</strong> ${getIaBadgeHtml(recProf, true)} (envoyée le ${escapeHtml(formatShortDateFr(req.created_at))}).
-              </div>
+      rows.push(`
+        <div class="dash-pending-row is-info">
+          <div class="dash-pending-row-main">
+            <div class="dash-pending-row-top">
+              <span class="dash-pending-type-pill is-match">⏳ Demande envoyée</span>
+              <span class="dash-pending-row-title">En attente de <strong>${escapeHtml(req.receiver_pseudo)}</strong> ${getIaBadgeHtml(recProf, true)}</span>
             </div>
+            <div class="dash-pending-row-meta">Envoyée le ${escapeHtml(formatShortDateFr(req.created_at))}</div>
           </div>
-          <div class="dash-pending-card-actions">
+          <div class="dash-pending-row-actions">
             <button type="button" class="btn btn-xs btn-outline" onclick="openMatchRequestFromDashboard(${req.id}, 'sent')">📤 Suivre</button>
           </div>
         </div>
       `);
     });
 
-    if (cards.length === 0) {
+    if (rows.length === 0) {
       box.style.display = 'none';
       box.innerHTML = '';
       return;
@@ -5279,9 +5272,12 @@ async function refreshDashboardPendingHighlights() {
             <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-dim);">Accédez directement à vos demandes reçues, validations et réponses.</p>
           </div>
         </div>
-        <button type="button" class="btn btn-xs btn-outline" onclick="refreshDashboardPendingHighlights()">🔄 Actualiser</button>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:11.5px; color:var(--text-dim); font-weight:600;">${rows.length} élément(s)</span>
+          <button type="button" class="btn btn-xs btn-outline" onclick="refreshDashboardPendingHighlights()">🔄 Actualiser</button>
+        </div>
       </div>
-      <div class="dash-pending-grid">${cards.join('')}</div>
+      <div class="dash-pending-list">${rows.join('')}</div>
     `;
   } catch (err) {
     console.error('Erreur dashboard membre alerts:', err);
