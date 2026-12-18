@@ -1746,6 +1746,11 @@ function switchTab(tabName) {
   if (targetPane) targetPane.classList.add('active');
   if (targetNav) targetNav.classList.add('active');
 
+  // Remettre en haut la zone centrale défilante lors d'un changement d'onglet
+  const mainContentEl = document.querySelector('.main-content');
+  if (mainContentEl) mainContentEl.scrollTop = 0;
+  window.scrollTo(0, 0);
+
   const titles = {
     'dashboard': { title: 'Tableau de bord', sub: 'Aperçu global, dynamique des profils et affinités calculées' },
     'profiles': { 
