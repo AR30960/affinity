@@ -5957,6 +5957,27 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     if prof:
                         return self._send_json(prof)
                     return self._send_json({"error": "Profil introuvable"}, 404)
+                elif len(parts) == 5 and parts[4] == "activities":
+                    curr_user = self.get_current_user()
+                    if curr_user and curr_user.get("role") != "admin" and int(curr_user.get("id") or 0) != pid:
+                        conn.close()
+                        return self._send_json({"error": "Accès non autorisé aux activités d'un autre membre."}, 403)
+                    query_params = urllib.parse.parse_qs(parsed.query)
+                    limit_val = min(100, max(1, int(query_params.get("limit", ["30"])[0])))
+                    c.execute("""
+                        SELECT id, profile_id, pseudo, action_category, action_type,
+                               COALESCE(nature, CASE WHEN action_category = 'modification' THEN 'Modification' WHEN action_category = 'connexion' THEN 'Connexion' ELSE '1ère saisie' END) as nature,
+                               target_id, target_label, summary, created_at
+                        FROM user_actions_history
+                        WHERE profile_id = ?
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT ?
+                    """, (pid, limit_val))
+                    acts = [dict(r) for r in c.fetchall()]
+                    c.execute("SELECT COUNT(*) as cnt FROM user_actions_history WHERE profile_id = ?", (pid,))
+                    tot = c.fetchone()["cnt"]
+                    conn.close()
+                    return self._send_json({"activities": acts, "total": tot})
                 elif len(parts) == 5 and parts[4] == "identity":
                     c.execute("SELECT * FROM identity_cards WHERE profile_id = ?", (pid,))
                     card = c.fetchone()

@@ -1769,6 +1769,7 @@ function switchTab(tabName) {
 
   if (tabName === 'dashboard') {
     refreshDashboardPendingHighlights();
+    if (typeof loadDashboardMemberActivities === 'function') loadDashboardMemberActivities();
   } else if (tabName === 'profiles') {
     if (!isCurrentAdmin()) {
       renderSingleUserProfile();
@@ -2267,6 +2268,12 @@ function applyRolePermissionsUi() {
   updateQuestionnaireProfileHeader();
   renderQuestionsTable();
   updateAdminCockpitRoleBar();
+  if (typeof syncDashboardBottomView === 'function') {
+    syncDashboardBottomView();
+    if (!isCurrentAdmin() && typeof loadDashboardMemberActivities === 'function') {
+      loadDashboardMemberActivities();
+    }
+  }
 }
 
 function updateQuestionnaireProfileHeader() {
@@ -3265,6 +3272,9 @@ function setActiveProfile(id) {
   }
   if (typeof refreshDashboardPendingHighlights === 'function') {
     refreshDashboardPendingHighlights();
+  }
+  if (typeof loadDashboardMemberActivities === 'function') {
+    loadDashboardMemberActivities();
   }
 }
 
@@ -5522,6 +5532,104 @@ function renderDashboardProfiles() {
     </div>
   `).join('');
 }
+
+function syncDashboardBottomView() {
+  const adminCols = document.getElementById('dashboardAdminColumns');
+  const memberCard = document.getElementById('dashboardMemberActivitiesCard');
+  if (!adminCols || !memberCard) return;
+
+  if (isCurrentAdmin()) {
+    adminCols.style.display = '';
+    memberCard.style.display = 'none';
+  } else {
+    adminCols.style.display = 'none';
+    memberCard.style.display = 'block';
+  }
+}
+window.syncDashboardBottomView = syncDashboardBottomView;
+
+async function loadDashboardMemberActivities() {
+  syncDashboardBottomView();
+  if (isCurrentAdmin()) return;
+
+  const listEl = document.getElementById('dashboardMemberActivitiesList');
+  const countEl = document.getElementById('dashMemberActivitiesCount');
+  if (!listEl) return;
+
+  const pid = state.activeProfileId;
+  if (!pid) {
+    if (countEl) countEl.textContent = '0 activité';
+    listEl.innerHTML = '<div class="empty-state-mini"><p>Connectez-vous pour consulter vos activités récentes.</p></div>';
+    return;
+  }
+
+  try {
+    const res = await authFetch(`${API_BASE}/api/profiles/${pid}/activities?limit=30`);
+    if (!res.ok) throw new Error('Erreur chargement activités');
+    const data = await res.json();
+    const acts = Array.isArray(data.activities) ? data.activities : [];
+    const total = data.total ?? acts.length;
+
+    if (countEl) {
+      countEl.textContent = `${total} activité${total > 1 ? 's' : ''}`;
+    }
+
+    if (acts.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-state-mini" style="padding: 18px 10px;">
+          <div class="empty-icon">📜</div>
+          <p>Aucune activité enregistrée pour le moment.</p>
+          <button type="button" class="btn btn-sm btn-primary" onclick="switchTab('questionnaire')">Commencer à répondre</button>
+        </div>
+      `;
+      return;
+    }
+
+    const typeMeta = {
+      USER_LOGIN: { cls: 'user-login', label: '🔐 Connexion', rowCls: 'is-connexion' },
+      QUESTION_ANSWER: { cls: 'question-answer', label: '🎯 Questionnaire', rowCls: 'is-reponse' },
+      IDENTITY_SELF: { cls: 'identity-self', label: '🧬 + sur moi', rowCls: 'is-reponse' },
+      IDENTITY_PARTNER: { cls: 'identity-partner', label: '💞 + sur l\'autre', rowCls: 'is-reponse' },
+      IDENTITY_CARD_UPDATE: { cls: 'card-update', label: '🪪 Fiche profil', rowCls: 'is-modification' },
+      ACCESS_REQUEST: { cls: 'question-answer', label: '🔑 Demande d\'accès', rowCls: 'is-info' },
+      MATCH_REQUEST: { cls: 'identity-partner', label: '💌 Demande de match', rowCls: 'is-info' },
+      PASSWORD_CHANGE: { cls: 'password', label: '🔒 Mot de passe', rowCls: 'is-modification' }
+    };
+
+    listEl.innerHTML = acts.map(act => {
+      const tm = typeMeta[act.action_type] || { cls: 'question-answer', label: act.action_type || 'Activité', rowCls: '' };
+      const isConn = (act.action_category === 'connexion' || act.action_type === 'USER_LOGIN' || act.nature === 'Connexion');
+      const isModif = !isConn && (act.nature === 'Modification' || act.action_category === 'modification');
+      const rowCls = tm.rowCls || (isConn ? 'is-connexion' : (isModif ? 'is-modification' : 'is-reponse'));
+      const naturePill = isConn
+        ? '<span class="uah-badge connexion">Connexion</span>'
+        : (isModif
+            ? '<span class="uah-badge modification">🔄 Modification</span>'
+            : '<span class="uah-badge first-entry">✨ 1ère saisie</span>');
+      const titleTxt = act.target_label ? escapeHtml(act.target_label) : escapeHtml(tm.label);
+      const summaryTxt = act.summary ? escapeHtml(act.summary) : '';
+      const dateTxt = formatShortDateFr(act.created_at) || '';
+
+      return `
+        <div class="dash-activity-row ${rowCls}">
+          <div class="dash-activity-main">
+            <div class="dash-activity-top">
+              <span class="uah-type-tag ${tm.cls}">${escapeHtml(tm.label)}</span>
+              ${!isConn ? naturePill : ''}
+              <span class="dash-activity-title">${titleTxt}</span>
+            </div>
+            ${summaryTxt ? `<div class="dash-activity-summary">${summaryTxt}</div>` : ''}
+          </div>
+          <div class="dash-activity-date">${escapeHtml(dateTxt)}</div>
+        </div>
+      `;
+    }).join('');
+  } catch (err) {
+    console.error('Erreur chargement dernières activités:', err);
+    listEl.innerHTML = '<div class="empty-state-mini"><p>Impossible de charger vos dernières activités.</p></div>';
+  }
+}
+window.loadDashboardMemberActivities = loadDashboardMemberActivities;
 
 function selectAndGoToQuestionnaire(id) {
   const prof = state.profiles ? state.profiles.find(p => p.id === id) : null;
