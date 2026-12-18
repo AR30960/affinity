@@ -9955,19 +9955,27 @@ select.ckp-input option {
   position: relative;
   max-width: 920px;
   margin: 0 auto;
-  border-radius: 16px;
-  background-color: #0b0e14;
-  background-image:
-    radial-gradient(ellipse 66% 74% at 50% 52%, rgba(11, 14, 20, 0.72) 0%, rgba(11, 14, 20, 0.42) 66%, rgba(11, 14, 20, 0.16) 100%),
-    url('assets/book-affinity-bg.jpg');
-  background-size: cover, 100% 100%;
-  background-position: center center, center center;
-  background-repeat: no-repeat;
+  background: transparent;
   color: #f1f5f9;
   border: none;
   box-shadow: none;
   padding: 0;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.old-book-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url('assets/book-affinity-bg.jpg');
+  background-size: 100% 100%;
+  background-position: center center;
+  background-repeat: no-repeat;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(ellipse 49% 49% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.55) 76%, transparent 98%);
+  mask-image: radial-gradient(ellipse 49% 49% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.55) 76%, transparent 98%);
+  pointer-events: none;
+  z-index: 0;
 }
 
 .old-book-page,
@@ -9981,8 +9989,9 @@ select.ckp-input option {
 
 .old-book-inner {
   position: relative;
+  z-index: 1;
   border: none;
-  border-radius: 10px 22px 22px 10px;
+  border-radius: 0;
   padding: 104px 120px 84px 126px;
 }
 
