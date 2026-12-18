@@ -4203,7 +4203,10 @@ async function loadProfileCatalogAccess(profileId) {
 
     if (kpiRate) kpiRate.textContent = `${accessPct}%`;
     if (kpiClasses) kpiClasses.textContent = `${allowedClassesCount} / ${totalClassesCount}`;
-    if (kpiAnswers) kpiAnswers.textContent = `${totalAnswered} / ${allowedQuestions}`;
+    const answeredPctGlobal = allowedQuestions > 0 ? Math.round((totalAnswered / allowedQuestions) * 100) : 0;
+    if (kpiAnswers) {
+      kpiAnswers.innerHTML = `${totalAnswered} / ${allowedQuestions} <span class="ckp-kpi-pct-pill">${answeredPctGlobal}%</span>`;
+    }
     if (badgeCatalog) badgeCatalog.textContent = `${accessPct}%`;
 
     const profObj = state.profiles ? state.profiles.find(p => p.id === pid) : null;
@@ -4220,11 +4223,19 @@ async function loadProfileCatalogAccess(profileId) {
     if (packsContainer && packs.length > 0) {
       packsContainer.innerHTML = packs.map(pk => {
         const safeNom = (pk.nom || `Jeu #${pk.id}`).replace(/'/g, "\\'");
-        
+        const totalCnt = Number(pk.count || 0);
+        const accessibleCnt = (typeof pk.allowed_count === 'number') ? pk.allowed_count : totalCnt;
+        const answeredCnt = Number(pk.answered_count || 0);
+        const isPartialScope = Boolean(pk.has_access && accessibleCnt < totalCnt);
+        const concernedCnt = isPartialScope ? accessibleCnt : totalCnt;
+        const completionPct = concernedCnt > 0 ? Math.round((answeredCnt / concernedCnt) * 100) : 0;
+
         let actionBtnHtml = '';
         let cardClass = pk.has_access ? 'is-allowed' : 'is-locked';
         let badgeIcon = pk.has_access ? '<div class="ckp-badge-check" title="Accès validé">✓</div>' : '<div class="ckp-badge-lock" title="Jeu verrouillé">🔒</div>';
-        let statusSub = pk.has_access ? `${pk.count} questions &bull; Débloqué` : `${pk.count} questions &bull; Bloqué`;
+        let statusTag = pk.has_access
+          ? '<span class="ckp-status-chip is-open">Débloqué</span>'
+          : '<span class="ckp-status-chip is-closed">Bloqué</span>';
 
         if (pk.has_pending) {
           actionBtnHtml = `
@@ -4232,7 +4243,7 @@ async function loadProfileCatalogAccess(profileId) {
               ⏳ En cours
             </button>
           `;
-          statusSub = `${pk.count} questions &bull; <span style="color:#FBBF24;">Demande en cours</span>`;
+          statusTag = '<span class="ckp-status-chip is-pending">⏳ Demande en cours</span>';
         } else if (pk.has_access) {
           actionBtnHtml = `
             <button type="button" class="btn-ckp-revoke" onclick="event.stopPropagation(); togglePackAccessPrompt(${pid}, ${pk.id}, '${safeNom}', true)" title="Demander le retrait de l'accès">
@@ -4247,14 +4258,29 @@ async function loadProfileCatalogAccess(profileId) {
           `;
         }
 
+        const pctStateCls = completionPct >= 100 && concernedCnt > 0 ? 'is-done' : (answeredCnt > 0 ? 'is-progress' : 'is-zero');
+        const concernedHtml = isPartialScope
+          ? `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) accessibles dans vos classes autorisées sur ${totalCnt} au total dans ce jeu">❓ <strong>${concernedCnt}</strong> <span class="ckp-metric-sub">/ ${totalCnt}</span> concernée${concernedCnt > 1 ? 's' : ''}</span>`
+          : `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) concernée(s) dans ce jeu">❓ <strong>${concernedCnt}</strong> question${concernedCnt > 1 ? 's' : ''}</span>`;
+        const answeredHtml = `<span class="ckp-metric-pill is-answered ${pctStateCls}" title="${answeredCnt} question(s) répondue(s) sur ${concernedCnt} (${completionPct}%)">✍️ <strong>${answeredCnt}</strong> rép. <span class="ckp-metric-pct">${completionPct}%</span></span>`;
+
         return `
-          <div class="ckp-pack-card ${cardClass}" title="Jeu : ${pk.nom}">
-            ${badgeIcon}
-            <div class="ckp-class-info">
-              <div class="ckp-class-title">${pk.nom} (${pk.code || 'PACK'})</div>
-              <div class="ckp-class-sub">${statusSub}</div>
+          <div class="ckp-pack-card ${cardClass}" title="Jeu : ${escapeHtml(pk.nom)} — ${concernedCnt} question(s) concernée(s), ${answeredCnt} répondue(s) (${completionPct}%)">
+            <div class="ckp-card-top">
+              ${badgeIcon}
+              <div class="ckp-class-info">
+                <div class="ckp-class-title">${escapeHtml(pk.nom)} <span class="ckp-code-muted">(${escapeHtml(pk.code || 'PACK')})</span></div>
+                <div class="ckp-class-sub">${statusTag}</div>
+              </div>
+              ${actionBtnHtml}
             </div>
-            ${actionBtnHtml}
+            <div class="ckp-card-metrics">
+              ${concernedHtml}
+              ${answeredHtml}
+            </div>
+            <div class="ckp-card-progress-track" title="${completionPct}% répondues">
+              <div class="ckp-card-progress-fill ${pctStateCls}" style="width: ${completionPct}%;"></div>
+            </div>
           </div>
         `;
       }).join('');
@@ -4267,18 +4293,16 @@ async function loadProfileCatalogAccess(profileId) {
     if (classesContainer && displayClasses.length > 0) {
       classesContainer.innerHTML = displayClasses.map(cl => {
         const safeLabel = (cl.nom || cl.label || `Classe ${cl.classe}`).replace(/'/g, "\\'");
-        const answeredCnt = cl.answered_count || 0;
-        const totalCnt = cl.count || 0;
+        const answeredCnt = Number(cl.answered_count || 0);
+        const totalCnt = Number(cl.count || 0);
         const accessibleCnt = (typeof cl.allowed_count === 'number') ? cl.allowed_count : totalCnt;
-        const denomCnt = (cl.has_access && accessibleCnt < totalCnt) ? accessibleCnt : totalCnt;
-        const completionPct = denomCnt > 0 ? Math.round((answeredCnt / denomCnt) * 100) : 0;
+        const isPartialScope = Boolean(cl.has_access && accessibleCnt < totalCnt);
+        const concernedCnt = isPartialScope ? accessibleCnt : totalCnt;
+        const completionPct = concernedCnt > 0 ? Math.round((answeredCnt / concernedCnt) * 100) : 0;
 
         let actionBtnHtml = '';
         let cardClass = cl.has_access ? 'is-allowed' : 'is-locked';
         let badgeIcon = cl.has_access ? '<div class="ckp-badge-check" title="Accès validé">✓</div>' : '<div class="ckp-badge-lock" title="Classe verrouillée">🔒</div>';
-        let statusSub = (cl.has_access && accessibleCnt < totalCnt)
-          ? `${answeredCnt}/${accessibleCnt} accessibles (${completionPct}%)`
-          : `${answeredCnt}/${totalCnt} répondues (${completionPct}%)`;
 
         // Règle spécifique : Classe 1 - Standards est grisée car on ne peut la retirer et est toujours accordée
         if (cl.classe === 1) {
@@ -4312,14 +4336,29 @@ async function loadProfileCatalogAccess(profileId) {
           ? 'Classe 1 - Standards (toujours accordée) : cliquez pour afficher les thématiques'
           : 'Cliquez pour afficher les thématiques et les questions répondues pour cette classe';
 
+        const pctStateCls = completionPct >= 100 && concernedCnt > 0 ? 'is-done' : (answeredCnt > 0 ? 'is-progress' : 'is-zero');
+        const concernedHtml = isPartialScope
+          ? `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) accessibles via vos jeux autorisés sur ${totalCnt} au total dans cette classe">❓ <strong>${concernedCnt}</strong> <span class="ckp-metric-sub">/ ${totalCnt}</span> concernée${concernedCnt > 1 ? 's' : ''}</span>`
+          : `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) concernée(s) dans cette classe">❓ <strong>${concernedCnt}</strong> question${concernedCnt > 1 ? 's' : ''}</span>`;
+        const answeredHtml = `<span class="ckp-metric-pill is-answered ${pctStateCls}" title="${answeredCnt} question(s) répondue(s) sur ${concernedCnt} (${completionPct}%)">✍️ <strong>${answeredCnt}</strong> rép. <span class="ckp-metric-pct">${completionPct}%</span></span>`;
+
         return `
           <div class="ckp-class-card ${cardClass}" onclick="openClasseDetailModal(${cl.classe})" title="${cardTitle}">
-            ${badgeIcon}
-            <div class="ckp-class-info">
-              <div class="ckp-class-title">${cl.nom || cl.label}</div>
-              <div class="ckp-class-sub">${statusSub} &bull; <span style="text-decoration:underline; opacity:0.85;">Voir thématiques</span></div>
+            <div class="ckp-card-top">
+              ${badgeIcon}
+              <div class="ckp-class-info">
+                <div class="ckp-class-title">${escapeHtml(cl.nom || cl.label)}</div>
+                <div class="ckp-class-sub"><span class="ckp-link-hint">Voir thématiques &rarr;</span></div>
+              </div>
+              ${actionBtnHtml}
             </div>
-            ${actionBtnHtml}
+            <div class="ckp-card-metrics">
+              ${concernedHtml}
+              ${answeredHtml}
+            </div>
+            <div class="ckp-card-progress-track" title="${completionPct}% répondues">
+              <div class="ckp-card-progress-fill ${pctStateCls}" style="width: ${completionPct}%;"></div>
+            </div>
           </div>
         `;
       }).join('');

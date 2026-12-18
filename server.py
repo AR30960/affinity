@@ -6695,8 +6695,18 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     packs_res = []
                     for pk in all_packs:
                         has_pk = (allowed_packs == "ALL") or (pk["id"] in allowed_packs)
-                        c.execute(f"SELECT COUNT(*) as cnt FROM questions WHERE pack_id = ? AND classe != 8 AND status = 'validated' {cible_clause}", (pk["id"],))
-                        cnt = c.fetchone()["cnt"]
+                        c.execute(f"SELECT id, classe FROM questions WHERE pack_id = ? AND classe != 8 AND status = 'validated' {cible_clause}", (pk["id"],))
+                        pk_rows = [dict(r) for r in c.fetchall()]
+                        cnt = len(pk_rows)
+                        pk_allowed_rows = [
+                            q for q in pk_rows
+                            if has_pk and (allowed_classes == "ALL" or q["classe"] in allowed_classes)
+                        ]
+                        pk_allowed_cnt = len(pk_allowed_rows)
+                        pk_answered_cnt = sum(
+                            1 for q in (pk_allowed_rows if (has_pk and pk_allowed_cnt < cnt) else pk_rows)
+                            if q["id"] in answered_qids
+                        )
 
                         # Vérifier s'il y a une demande en attente
                         pk_pending = next((r for r in pending_reqs if r["target_type"] == "pack" and str(r["target_value"]) == str(pk["id"])), None)
@@ -6707,6 +6717,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             "nom": pk["nom"],
                             "description": pk.get("description", ""),
                             "count": cnt,
+                            "allowed_count": pk_allowed_cnt,
+                            "answered_count": pk_answered_cnt,
                             "has_access": has_pk,
                             "has_pending": pk_pending is not None,
                             "pending_action": pk_pending["action_type"] if pk_pending else None
@@ -6730,10 +6742,14 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         c.execute(f"SELECT id, thematique, sujet, pack_id FROM questions WHERE classe = ? AND status = 'validated' {cible_clause} ORDER BY thematique ASC", (cl,))
                         q_rows = [dict(r) for r in c.fetchall()]
                         cnt = len(q_rows)
-                        answered_in_class = sum(1 for q in q_rows if q["id"] in answered_qids)
-                        allowed_in_class = sum(
-                            1 for q in q_rows
+                        cl_allowed_rows = [
+                            q for q in q_rows
                             if has_cl and (allowed_packs == "ALL" or q["pack_id"] in allowed_packs)
+                        ]
+                        allowed_in_class = len(cl_allowed_rows)
+                        answered_in_class = sum(
+                            1 for q in (cl_allowed_rows if (has_cl and allowed_in_class < cnt) else q_rows)
+                            if q["id"] in answered_qids
                         )
 
                         # Grouper les thématiques de cette classe
