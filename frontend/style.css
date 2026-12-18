@@ -9955,7 +9955,7 @@ select.ckp-input option {
   position: relative;
   max-width: 920px;
   margin: 0 auto;
-  border-radius: 10px 22px 22px 10px;
+  border-radius: 16px;
   background-color: #0b0e14;
   background-image:
     radial-gradient(ellipse 66% 74% at 50% 52%, rgba(11, 14, 20, 0.72) 0%, rgba(11, 14, 20, 0.42) 66%, rgba(11, 14, 20, 0.16) 100%),
@@ -9964,17 +9964,8 @@ select.ckp-input option {
   background-position: center center, center center;
   background-repeat: no-repeat;
   color: #f1f5f9;
-  border: 1px solid rgba(255, 138, 178, 0.22);
-  /* Tranche sombre assortie aux tons du site + halo doux affinités */
-  box-shadow:
-    inset 18px 0 34px rgba(6, 8, 14, 0.55),
-    inset 0 0 42px rgba(255, 51, 102, 0.08),
-    4px 4px 0 -1px #151b28,
-    5px 5px 0 -1px rgba(255, 138, 178, 0.16),
-    9px 9px 0 -2px #101521,
-    10px 10px 0 -2px rgba(139, 92, 246, 0.16),
-    0 24px 56px rgba(0, 0, 0, 0.65),
-    0 0 48px rgba(255, 51, 102, 0.12);
+  border: none;
+  box-shadow: none;
   padding: 0;
   overflow: hidden;
 }
@@ -9985,19 +9976,7 @@ select.ckp-input option {
 }
 
 .old-book-spine {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 24px;
-  background: linear-gradient(
-    90deg,
-    rgba(6, 8, 13, 0.68) 0%,
-    rgba(139, 92, 246, 0.14) 55%,
-    transparent 100%
-  );
-  border-radius: 10px 0 0 10px;
-  pointer-events: none;
+  display: none;
 }
 
 .old-book-inner {
