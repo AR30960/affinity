@@ -5665,6 +5665,28 @@ select.ckp-input option {
   color: var(--text-dim);
 }
 
+.filter-selection-count-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  padding: 6px 12px !important;
+  white-space: nowrap;
+  border-radius: 999px !important;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: var(--text-bright);
+  transition: all 0.2s ease;
+}
+
+.filter-selection-count-badge.is-filtered {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.12);
+}
+
 .bank-filter-item {
   flex-shrink: 0;
 }

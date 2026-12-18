@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=47">
+  <link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
   <div class="app-container">
@@ -1048,7 +1048,7 @@
 
           <!-- Compteur à droite (identique à Banque Active) -->
           <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
-            <span id="qQuestionsCountBadge" class="badge-soft" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">0 question</span>
+            <span id="qQuestionsCountBadge" class="badge-soft filter-selection-count-badge">🎯 0 question</span>
           </div>
         </div>
 
@@ -1769,7 +1769,7 @@
 
             <!-- Compteur & Bouton Ajouter Question -->
             <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
-              <span id="bankQuestionsCountBadge" class="badge-soft" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">256 questions</span>
+              <span id="bankQuestionsCountBadge" class="badge-soft filter-selection-count-badge">🎯 0 question</span>
               <button class="btn btn-primary btn-sm admin-only" id="btnOpenAddQuestion" onclick="openAddQuestionModal()" style="white-space: nowrap; display: none;">
                 <span>+</span> Ajouter une Question
               </button>
@@ -4821,6 +4821,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=71"></script>
+  <script src="app.js?v=72"></script>
 </body>
 </html>

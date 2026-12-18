@@ -5885,7 +5885,7 @@ function getQuestionnaireFilterSpecs() {
       allLabel: cnt => `Tous les jeux (${cnt})`,
       getValue: q => String(q.pack_id || 1),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: (k, items) => (items[0] && items[0].pack_nom) || (state.packs.find(p => String(p.id) === String(k))?.nom) || `Jeu ${k}`
+      getLabel: (k, items) => `${(items[0] && items[0].pack_nom) || (state.packs.find(p => String(p.id) === String(k))?.nom) || `Jeu ${k}`} (${items.length})`
     },
     {
       key: 'classe',
@@ -5893,7 +5893,7 @@ function getQuestionnaireFilterSpecs() {
       allLabel: cnt => `Toutes les classes (${cnt})`,
       getValue: q => String(q.classe),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: k => window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`
+      getLabel: (k, items) => `${window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`} (${items.length})`
     },
     {
       key: 'type',
@@ -5904,7 +5904,7 @@ function getQuestionnaireFilterSpecs() {
         const order = { M: 0, G: 1, P: 2, T: 3 };
         return keys.sort((a, b) => (order[a] ?? 9) - (order[b] ?? 9));
       },
-      getLabel: k => window.AFFINITY_TYPE_LABELS[k] || k
+      getLabel: (k, items) => `${window.AFFINITY_TYPE_LABELS[k] || k} (${items.length})`
     },
     {
       key: 'thematique',
@@ -5912,7 +5912,7 @@ function getQuestionnaireFilterSpecs() {
       allLabel: cnt => `Toutes les thématiques (${cnt})`,
       getValue: q => normalizeThematique(q.thematique),
       sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
-      getLabel: k => k
+      getLabel: (k, items) => `${k} (${items.length})`
     },
     {
       key: 'sujet',
@@ -5920,7 +5920,7 @@ function getQuestionnaireFilterSpecs() {
       allLabel: cnt => `Tous les sujets (${cnt})`,
       getValue: q => String(q.sujet || '').trim(),
       sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
-      getLabel: k => k
+      getLabel: (k, items) => `${k} (${items.length})`
     },
     {
       key: 'cible',
@@ -5928,7 +5928,7 @@ function getQuestionnaireFilterSpecs() {
       allLabel: cnt => `Toutes les cibles (${cnt})`,
       getValue: q => String(q.cible ?? 0),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: k => window.AFFINITY_CIBLE_LABELS[k] || `Cible ${k}`
+      getLabel: (k, items) => `${window.AFFINITY_CIBLE_LABELS[k] || `Cible ${k}`} (${items.length})`
     },
     {
       key: 'status',
@@ -5980,6 +5980,21 @@ function onQThematiqueChange() {
   onQuestionnaireFilterChanged('thematique');
 }
 window.onQThematiqueChange = onQThematiqueChange;
+
+function updateFilterSelectionCountBadge(badgeId, filteredCount, totalCount, isFiltered) {
+  const badge = document.getElementById(badgeId);
+  if (!badge) return;
+  const f = Number(filteredCount || 0);
+  const t = Number(totalCount || 0);
+  badge.classList.toggle('is-filtered', Boolean(isFiltered));
+  if (isFiltered) {
+    badge.textContent = `🎯 ${f} / ${t} question${f > 1 ? 's' : ''} concernée${f > 1 ? 's' : ''}`;
+    badge.title = `${f} question(s) concernée(s) par les filtres sélectionnés sur ${t} disponible(s)`;
+  } else {
+    badge.textContent = `🎯 ${t} question${t > 1 ? 's' : ''}`;
+    badge.title = `${t} question(s) affichée(s) au total`;
+  }
+}
 
 function getQuestionSearchMeta(scope) {
   if (scope === 'bank') {
@@ -6108,6 +6123,7 @@ function renderQuestionsDeck() {
   // Ne PAS appeler updateQuestionnaireFilters() ici pour ne pas écraser les sélecteurs pendant le filtrage utilisateur
   const eligible = getActiveProfileEligibleQuestions();
   if (eligible.length === 0) {
+    updateFilterSelectionCountBadge('qQuestionsCountBadge', 0, 0, false);
     deck.innerHTML = adminBannerHtml + `
       <div class="empty-state">
         <p>🔒 <strong>Périmètre restreint :</strong> Aucune question n'est autorisée pour ce profil selon la configuration définie par l'administrateur.</p>
@@ -6145,10 +6161,12 @@ function renderQuestionsDeck() {
     return true;
   });
 
-  const countBadge = document.getElementById('qQuestionsCountBadge');
-  if (countBadge) {
-    countBadge.textContent = `${filtered.length} question${filtered.length > 1 ? 's' : ''}`;
-  }
+  const hasQSelectionFilter = (
+    packFilter !== 'ALL' || classeFilter !== 'ALL' || typeFilter !== 'ALL' ||
+    themaFilter !== 'ALL' || sujetFilter !== 'ALL' || cibleFilter !== 'ALL' ||
+    statusFilter !== 'ALL' || hierarchieFilter !== 'ALL' || Boolean(qSearchQuery.trim())
+  );
+  updateFilterSelectionCountBadge('qQuestionsCountBadge', filtered.length, eligible.length, hasQSelectionFilter);
 
   if (filtered.length === 0) {
     if (statusFilter === 'UNANSWERED') {
@@ -10543,7 +10561,7 @@ function getBankFilterSpecs() {
       allLabel: cnt => `Jeux (${cnt})`,
       getValue: q => String(q.pack_id || 1),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: (k, items) => (items[0] && items[0].pack_nom) || (state.packs.find(p => String(p.id) === String(k))?.nom) || `Jeu ${k}`
+      getLabel: (k, items) => `${(items[0] && items[0].pack_nom) || (state.packs.find(p => String(p.id) === String(k))?.nom) || `Jeu ${k}`} (${items.length})`
     },
     {
       key: 'classe',
@@ -10551,7 +10569,7 @@ function getBankFilterSpecs() {
       allLabel: cnt => `Classes (${cnt})`,
       getValue: q => String(q.classe),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: k => window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`
+      getLabel: (k, items) => `${window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`} (${items.length})`
     },
     {
       key: 'type',
@@ -10562,7 +10580,7 @@ function getBankFilterSpecs() {
         const order = { M: 0, G: 1, P: 2, T: 3 };
         return keys.sort((a, b) => (order[a] ?? 9) - (order[b] ?? 9));
       },
-      getLabel: k => window.AFFINITY_TYPE_LABELS[k] || k
+      getLabel: (k, items) => `${window.AFFINITY_TYPE_LABELS[k] || k} (${items.length})`
     },
     {
       key: 'thematique',
@@ -10570,7 +10588,7 @@ function getBankFilterSpecs() {
       allLabel: cnt => `Thématiques (${cnt})`,
       getValue: q => normalizeThematique(q.thematique),
       sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
-      getLabel: k => k
+      getLabel: (k, items) => `${k} (${items.length})`
     },
     {
       key: 'sujet',
@@ -10578,7 +10596,7 @@ function getBankFilterSpecs() {
       allLabel: cnt => `Sujets (${cnt})`,
       getValue: q => String(q.sujet || '').trim(),
       sortKeys: keys => keys.sort((a, b) => a.localeCompare(b, 'fr')),
-      getLabel: k => k
+      getLabel: (k, items) => `${k} (${items.length})`
     },
     {
       key: 'cible',
@@ -10586,7 +10604,7 @@ function getBankFilterSpecs() {
       allLabel: cnt => `Cibles (${cnt})`,
       getValue: q => String(q.cible ?? 0),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: k => window.AFFINITY_CIBLE_LABELS[k] || `Cible ${k}`
+      getLabel: (k, items) => `${window.AFFINITY_CIBLE_LABELS[k] || `Cible ${k}`} (${items.length})`
     },
     {
       key: 'hierarchie',
@@ -10764,10 +10782,12 @@ function renderBankDeck() {
       return true;
     });
 
-    const countBadge = document.getElementById('bankQuestionsCountBadge');
-    if (countBadge) {
-      countBadge.textContent = `${filtered.length} question${filtered.length > 1 ? 's' : ''}`;
-    }
+    const hasBankSelectionFilter = (
+      filterPack !== 'ALL' || filterThema !== 'ALL' || filterClasse !== 'ALL' ||
+      filterSujet !== 'ALL' || filterCible !== 'ALL' || filterType !== 'ALL' ||
+      filterHier !== 'ALL' || Boolean(bankSearchQuery.trim())
+    );
+    updateFilterSelectionCountBadge('bankQuestionsCountBadge', filtered.length, questionsList.length, hasBankSelectionFilter);
 
     if (filtered.length === 0) {
       deck.innerHTML = `
