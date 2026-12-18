@@ -3162,7 +3162,7 @@
         </div>
 
         <div class="form-row">
-          <div class="form-group col">
+          <div class="form-group col" style="flex: 2;">
             <label for="editQType">Type de question *</label>
             <select id="editQType" class="form-control" onchange="toggleConfigReponsesSection()">
               <option value="M">M - (V) Le Vécu (Passé), (A) Actuel (Présent), (D) Découverte ou Poursuite (Futur), (P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)</option>
@@ -3171,6 +3171,17 @@
               <option value="T">T - Tolérance (Identité : + sur l'autre)</option>
             </select>
           </div>
+          <div class="form-group col" style="flex: 1;">
+            <label for="editQPack">Jeu *</label>
+            <select id="editQPack" class="form-control">
+              <option value="1">Jeu 1</option>
+              <option value="2">Jeu 2</option>
+              <option value="3">Jeu 3</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
           <div class="form-group col">
             <label for="editQClasse">Classe *</label>
             <select id="editQClasse" class="form-control" onchange="toggleConfigReponsesSection()">
@@ -4821,6 +4832,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=75"></script>
+  <script src="app.js?v=76"></script>
 </body>
 </html>

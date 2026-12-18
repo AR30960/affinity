@@ -9141,6 +9141,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if n_quest_lie == qid:
                 conn.close()
                 return self._send_json({"error": "Une question ne peut pas être rattachée à elle-même."}, 400)
+            raw_pack = data.get("pack_id")
+            explicit_pack = int(raw_pack) if raw_pack not in (None, "") else None
+            classe_edit_val = int(data.get("classe", 1))
             if n_quest_lie > 0:
                 c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ?", (qid, qid))
                 if c.fetchone()[0] > 0:
@@ -9154,9 +9157,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                forced_pack_id = 2
+                forced_pack_id = explicit_pack if explicit_pack is not None else (1 if classe_edit_val == 8 else 2)
             else:
-                forced_pack_id = data.get("pack_id")
+                forced_pack_id = explicit_pack
 
             if forced_pack_id is not None:
                 c.execute("""
@@ -9242,7 +9245,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if type_val == "MULTI":
                 type_val = "M"
             n_quest_lie = int(data.get("n_quest_lie", 0))
-            pack_id_val = data.get("pack_id", 1)
+            raw_pack = data.get("pack_id")
+            pack_id_val = int(raw_pack) if raw_pack not in (None, "") else None
             if n_quest_lie > 0:
                 c.execute("SELECT id, n_quest_lie, pack_id FROM questions WHERE id = ?", (n_quest_lie,))
                 pq = c.fetchone()
@@ -9252,7 +9256,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                pack_id_val = 2
+                if pack_id_val is None:
+                    pack_id_val = 1 if classe_val == 8 else 2
+            if pack_id_val is None:
+                pack_id_val = 1
 
             thematique_val = data.get("thematique", "Identité" if classe_val == 8 else "").strip()
             sujet_val = data.get("sujet", "Identité" if classe_val == 8 else "").strip()
@@ -9995,6 +10002,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if n_quest_lie == qid:
                 conn.close()
                 return self._send_json({"error": "Une question ne peut pas être rattachée à elle-même."}, 400)
+            raw_put_pack = data.get("pack_id")
+            explicit_put_pack = int(raw_put_pack) if raw_put_pack not in (None, "") else None
             if n_quest_lie > 0:
                 c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ?", (qid, qid))
                 if c.fetchone()[0] > 0:
@@ -10008,9 +10017,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                forced_put_pack = 2
-            elif data.get("pack_id") is not None:
-                forced_put_pack = int(data.get("pack_id"))
+                forced_put_pack = explicit_put_pack if explicit_put_pack is not None else (1 if classe_val == 8 else 2)
+            elif explicit_put_pack is not None:
+                forced_put_pack = explicit_put_pack
 
             thematique_val = data.get("thematique", "Identité" if classe_val == 8 else "").strip()
             sujet_val = data.get("sujet", "Identité" if classe_val == 8 else "").strip()

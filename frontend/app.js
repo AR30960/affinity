@@ -1569,6 +1569,9 @@ function initEventListeners() {
 
     const nQuestLieVal = parseInt(document.getElementById('editQNQuestLie')?.value || 0, 10);
     const parentQObj = nQuestLieVal > 0 ? (state.questions || []).find(pq => Number(pq.id) === Number(nQuestLieVal)) : null;
+    const rawPackVal = document.getElementById('editQPack')?.value;
+    const parsedPackVal = rawPackVal ? parseInt(rawPackVal, 10) : NaN;
+    const packIdVal = Number.isFinite(parsedPackVal) ? parsedPackVal : ((nQuestLieVal > 0 && classeVal !== 8) ? 2 : 1);
 
     const qData = {
       thematique: thVal || (classeVal === 8 ? 'Identité' : 'Divers'),
@@ -1578,7 +1581,7 @@ function initEventListeners() {
       cible: parseInt(document.getElementById('editQCible').value, 10),
       texte: document.getElementById('editQTexte').value.trim(),
       n_quest_lie: nQuestLieVal,
-      pack_id: (nQuestLieVal > 0 && classeVal !== 8) ? 2 : undefined,
+      pack_id: packIdVal,
       config_reponses: configReponses
     };
 
@@ -11448,6 +11451,11 @@ function selectEditQParentCandidate(parentId) {
   const curIdRaw = document.getElementById('editQId')?.value;
   const curId = curIdRaw ? parseInt(curIdRaw, 10) : null;
   if (hiddenLie) hiddenLie.value = String(parentId);
+  const packSel = document.getElementById('editQPack');
+  const classeVal = parseInt(document.getElementById('editQClasse')?.value || '1', 10);
+  if (packSel && parentId > 0 && classeVal !== 8 && Array.from(packSel.options).some(o => o.value === '2')) {
+    packSel.value = '2';
+  }
   if (searchInp) searchInp.value = '';
   if (resultsEl) resultsEl.style.display = 'none';
   updateEditQParentUi(curId, false);
@@ -11459,9 +11467,32 @@ function detachEditQParent() {
   const curIdRaw = document.getElementById('editQId')?.value;
   const curId = curIdRaw ? parseInt(curIdRaw, 10) : null;
   if (hiddenLie) hiddenLie.value = '0';
+  const packSel = document.getElementById('editQPack');
+  if (packSel && !curIdRaw && packSel.value === '2') {
+    packSel.value = '1';
+  }
   updateEditQParentUi(curId, false);
 }
 window.detachEditQParent = detachEditQParent;
+
+function populateModalPacks(selectedPackId = 1) {
+  const packSel = document.getElementById('editQPack');
+  if (!packSel) return;
+  const packsList = (Array.isArray(state.packs) && state.packs.length > 0)
+    ? state.packs
+    : [
+        { id: 1, nom: 'Jeu 1' },
+        { id: 2, nom: 'Jeu 2' },
+        { id: 3, nom: 'Jeu 3' }
+      ];
+  packSel.innerHTML = packsList
+    .map(pk => `<option value="${pk.id}">${escapeHtml(pk.nom || ('Jeu ' + pk.id))}</option>`)
+    .join('');
+  const targetVal = String(selectedPackId || 1);
+  packSel.value = Array.from(packSel.options).some(o => o.value === targetVal)
+    ? targetVal
+    : (packsList[0] ? String(packsList[0].id) : '1');
+}
 
 function populateModalThematiques(selectedThema = 'Identité', selectedSujet = 'Identité') {
   const themaSel = document.getElementById('editQThematiqueSelect');
@@ -11605,6 +11636,7 @@ function openAddAttachedQuestionModal(parentQid) {
   if (parent.type) {
     document.getElementById('editQType').value = (parent.type === 'MULTI' ? 'M' : parent.type);
   }
+  populateModalPacks(Number(parent.classe) === 8 ? (parent.pack_id || 1) : 2);
   toggleConfigReponsesSection();
 
   const inputTexte = document.getElementById('editQTexte');
@@ -11633,6 +11665,7 @@ function openAddQuestionModal() {
   if (boxAttached) boxAttached.style.display = 'none';
 
   // Initialisation par défaut
+  populateModalPacks(1);
   populateModalThematiques('Identité', 'Identité');
   document.getElementById('editQClasse').value = '8';
   document.getElementById('editQType').value = 'P';
@@ -11721,6 +11754,7 @@ function openEditQuestionModal(qid) {
     }
   }
 
+  populateModalPacks(q.pack_id || 1);
   populateModalThematiques(q.thematique, q.sujet);
 
   document.getElementById('editQClasse').value = q.classe ?? 1;
