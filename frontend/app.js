@@ -1183,7 +1183,11 @@ let state = {
   partnerCompletionPct: 0,
   stats: {},
   lastAffinityResult: null,
-  questionnaireStatsOpen: false
+  questionnaireStatsOpen: false,
+  activeTab: 'dashboard',
+  aproposPage: 'pourquoi',
+  bankView: 'active',
+  adminSubTab: 'users'
 };
 
 // État et variables de l'historique d'audit des utilisateurs (Administration)
@@ -1207,6 +1211,7 @@ window.uahState = uahState;
 
 // Initialisation au chargement du DOM
 document.addEventListener('DOMContentLoaded', () => {
+  initBrowserHistoryNavigation();
   initEventListeners();
   applyEnvironmentBanner();
   loadInitialData();
@@ -1655,9 +1660,10 @@ function toggleAProposAssistantReading() {
   openClioAssistant('apropos-pourquoi');
 }
 
-function switchAProposPage(pageKey) {
+function switchAProposPage(pageKey, options = {}) {
   const validPages = ['pourquoi', 'comment', 'questions', 'faq'];
   const targetKey = validPages.includes(pageKey) ? pageKey : 'pourquoi';
+  state.aproposPage = targetKey;
 
   if (targetKey !== 'pourquoi') {
     stopAProposAssistantReading(true);
@@ -1672,6 +1678,10 @@ function switchAProposPage(pageKey) {
     pane.classList.toggle('active', isTarget);
     pane.style.display = isTarget ? 'block' : 'none';
   });
+
+  if (!options.skipHistory) {
+    syncBrowserHistory('roles-guide', targetKey, options.replaceHistory ? 'replace' : 'push');
+  }
 
   const activePane = document.getElementById(`apropos-page-${targetKey}`);
   if (activePane) {
@@ -1700,8 +1710,161 @@ window.toggleAProposAssistantReading = toggleAProposAssistantReading;
 window.stopAProposAssistantReading = stopAProposAssistantReading;
 window.scrollToAProposSection = scrollToAProposSection;
 
+// ==========================================================================
+// GESTION DE L'HISTORIQUE NAVIGATEUR (PRÉCÉDENT / SUIVANT / LIEN DIRECT)
+// ==========================================================================
+const VALID_MAIN_TABS = new Set([
+  'dashboard',
+  'profiles',
+  'questionnaire',
+  'affinity',
+  'my-affinities',
+  'admin-affinity',
+  'questions-bank',
+  'roles-guide',
+  'devices-preview',
+  'admin'
+]);
+
+let isRestoringFromPopstate = false;
+
+function getDefaultSubViewForTab(tabName) {
+  if (tabName === 'roles-guide') return state.aproposPage || 'pourquoi';
+  if (tabName === 'questions-bank') return state.bankView || 'active';
+  if (tabName === 'admin') return state.adminSubTab || 'users';
+  if (tabName === 'questionnaire') return state.questionnaireStatsOpen ? 'stats' : 'list';
+  return null;
+}
+
+function buildNavHash(tabName, subView = null) {
+  const safeTab = VALID_MAIN_TABS.has(tabName) ? tabName : 'dashboard';
+  return subView ? `#${safeTab}/${subView}` : `#${safeTab}`;
+}
+
+function parseNavRouteFromLocation(rawState = null) {
+  if (rawState && rawState.affNav && VALID_MAIN_TABS.has(rawState.tab)) {
+    return { tab: rawState.tab, subView: rawState.subView || null };
+  }
+  const rawHash = (window.location.hash || '').replace(/^#/, '').trim();
+  if (!rawHash) return null;
+  const parts = rawHash.split('/').filter(Boolean);
+  const tab = parts[0];
+  if (!VALID_MAIN_TABS.has(tab)) return null;
+  const subView = parts[1] || null;
+  return { tab, subView };
+}
+
+function canAccessMainTab(tabName) {
+  if (!VALID_MAIN_TABS.has(tabName)) return false;
+  if (tabName === 'questionnaire' && isCurrentAdmin()) return false;
+  if (tabName === 'my-affinities' && getActiveRole() !== 'subscriber') return false;
+  if ((tabName === 'admin-affinity' || tabName === 'questions-bank' || tabName === 'devices-preview' || tabName === 'admin') && !isCurrentAdmin()) {
+    return false;
+  }
+  return true;
+}
+
+function syncBrowserHistory(tabName, subView = null, mode = 'push') {
+  if (isRestoringFromPopstate || typeof window.history === 'undefined') return;
+  const safeTab = VALID_MAIN_TABS.has(tabName) ? tabName : 'dashboard';
+  const normalizedSub = subView || getDefaultSubViewForTab(safeTab);
+  const targetHash = buildNavHash(safeTab, normalizedSub);
+  const currentState = window.history.state;
+  const sameState = currentState && currentState.affNav && currentState.tab === safeTab && (currentState.subView || null) === (normalizedSub || null);
+  const sameHash = window.location.hash === targetHash;
+
+  if (mode === 'push' && sameState && sameHash) {
+    return;
+  }
+
+  const nextState = { affNav: true, tab: safeTab, subView: normalizedSub || null };
+  try {
+    if (mode === 'replace') {
+      window.history.replaceState(nextState, '', targetHash);
+    } else {
+      window.history.pushState(nextState, '', targetHash);
+    }
+  } catch (err) {
+    console.warn('Historique navigateur indisponible:', err);
+  }
+}
+
+async function applyNavRoute(route, options = {}) {
+  const requestedTab = route && VALID_MAIN_TABS.has(route.tab) ? route.tab : 'dashboard';
+  if (!canAccessMainTab(requestedTab)) {
+    switchTab('dashboard', { skipHistory: true });
+    syncBrowserHistory('dashboard', null, 'replace');
+    return;
+  }
+
+  const requestedSub = route ? route.subView : null;
+  switchTab(requestedTab, { skipHistory: true });
+
+  if (requestedTab === 'roles-guide') {
+    const validPages = ['pourquoi', 'comment', 'questions', 'faq'];
+    const targetPage = validPages.includes(requestedSub) ? requestedSub : (state.aproposPage || 'pourquoi');
+    switchAProposPage(targetPage, { skipHistory: true });
+  } else if (requestedTab === 'questions-bank') {
+    const validViews = ['active', 'arbitrage', 'stats'];
+    const targetView = validViews.includes(requestedSub) ? requestedSub : (state.bankView || 'active');
+    if (typeof switchBankView === 'function') {
+      await switchBankView(targetView, { skipHistory: true });
+    }
+  } else if (requestedTab === 'admin') {
+    const validSubTabs = ['users', 'requests', 'history', 'backups', 'ai', 'roles'];
+    const targetSub = validSubTabs.includes(requestedSub) ? requestedSub : (state.adminSubTab || 'users');
+    if (typeof switchAdminSubTab === 'function') {
+      switchAdminSubTab(targetSub, { skipHistory: true });
+    }
+  } else if (requestedTab === 'questionnaire') {
+    const targetQView = requestedSub === 'stats' ? 'stats' : 'list';
+    if (typeof switchQuestionnaireView === 'function') {
+      switchQuestionnaireView(targetQView, { skipHistory: true });
+    }
+  }
+
+  if (options.replaceHistory) {
+    syncBrowserHistory(requestedTab, getDefaultSubViewForTab(requestedTab), 'replace');
+  }
+}
+
+function initBrowserHistoryNavigation() {
+  if (window.__affinityHistoryBound) return;
+  window.__affinityHistoryBound = true;
+
+  const initialRoute = parseNavRouteFromLocation(window.history.state);
+  if (!initialRoute) {
+    syncBrowserHistory('dashboard', null, 'replace');
+  } else {
+    window.history.replaceState(
+      { affNav: true, tab: initialRoute.tab, subView: initialRoute.subView || getDefaultSubViewForTab(initialRoute.tab) },
+      '',
+      buildNavHash(initialRoute.tab, initialRoute.subView || getDefaultSubViewForTab(initialRoute.tab))
+    );
+  }
+
+  window.addEventListener('popstate', async (event) => {
+    // Fermer le tiroir mobile s'il est ouvert
+    const sidebar = document.getElementById('appSidebar') || document.querySelector('.sidebar');
+    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+    if (sidebar?.classList.contains('open')) {
+      sidebar.classList.remove('open');
+      sidebarBackdrop?.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+
+    const route = parseNavRouteFromLocation(event.state) || { tab: 'dashboard', subView: null };
+    isRestoringFromPopstate = true;
+    try {
+      await applyNavRoute(route);
+    } finally {
+      isRestoringFromPopstate = false;
+    }
+  });
+}
+
 // Bascule d'onglets
-function switchTab(tabName) {
+function switchTab(tabName, options = {}) {
   // Sécurité d'accès : Questionnaires membres non accessibles directement en rôle Administrateur
   if (tabName === 'questionnaire' && isCurrentAdmin()) {
     showToast('⚠️ Les questionnaires ne sont pas utilisés par le rôle Administrateur.');
@@ -1745,6 +1908,11 @@ function switchTab(tabName) {
 
   if (targetPane) targetPane.classList.add('active');
   if (targetNav) targetNav.classList.add('active');
+  state.activeTab = tabName;
+
+  if (!options.skipHistory) {
+    syncBrowserHistory(tabName, getDefaultSubViewForTab(tabName), options.replaceHistory ? 'replace' : 'push');
+  }
 
   // Remettre en haut la zone centrale défilante lors d'un changement d'onglet
   const mainContentEl = document.querySelector('.main-content');
@@ -1812,8 +1980,10 @@ function switchTab(tabName) {
   } else if (tabName === 'devices-preview') {
     updateDevicesPreview();
   } else if (tabName === 'admin') {
-    switchAdminSubTab(state.adminSubTab || 'users');
+    switchAdminSubTab(state.adminSubTab || 'users', { skipHistory: true });
     loadAdminAccessRequests(); // Met à jour le badge des demandes d'accès en attente
+  } else if (tabName === 'roles-guide') {
+    switchAProposPage(state.aproposPage || 'pourquoi', { skipHistory: true });
   }
 }
 
@@ -3194,6 +3364,14 @@ async function loadInitialData() {
   try { await loadPendingQuestions(); } catch (e) { console.warn(e); }
   try { await loadStats(); } catch (e) { console.warn(e); }
   try { await loadAiSuggestedQuestions(isCurrentAdmin()); } catch (e) { console.warn(e); }
+
+  // Restaurer la vue demandée dans l'URL (#onglet/sous-vue) après chargement complet
+  const initialRoute = parseNavRouteFromLocation(window.history.state);
+  if (initialRoute && (initialRoute.tab !== 'dashboard' || initialRoute.subView)) {
+    await applyNavRoute(initialRoute, { replaceHistory: true });
+  } else {
+    syncBrowserHistory('dashboard', null, 'replace');
+  }
 }
 
 // Profils
@@ -6411,9 +6589,12 @@ function renderQuestionsDeck() {
 // STATISTIQUES DES TAUX DE RÉPONSE PAR REGROUPEMENT (SECTION QUESTIONNAIRE)
 // ==========================================================================
 
-function switchQuestionnaireView(view) {
+function switchQuestionnaireView(view, options = {}) {
   const nextOpen = (view === 'stats');
   state.questionnaireStatsOpen = nextOpen;
+  if (!options.skipHistory) {
+    syncBrowserHistory('questionnaire', nextOpen ? 'stats' : 'list', options.replaceHistory ? 'replace' : 'push');
+  }
 
   const qContainer = document.getElementById('questionnaireQuestionsContainer');
   const statsView = document.getElementById('questionnaireStatsView');
@@ -11791,7 +11972,11 @@ function showToast(message) {
 // GESTION DE L'ESPACE D'ARBITRAGE DU JEU 3 (PROPOSITIONS EN ATTENTE)
 // ============================================================================
 
-async function switchBankView(view) {
+async function switchBankView(view, options = {}) {
+  state.bankView = view || 'active';
+  if (!options.skipHistory) {
+    syncBrowserHistory('questions-bank', state.bankView, options.replaceHistory ? 'replace' : 'push');
+  }
   const activeContainer = document.getElementById('bankViewActiveContainer');
   const arbitrageContainer = document.getElementById('bankViewArbitrageContainer');
   const statsContainer = document.getElementById('bankViewStatsContainer');
@@ -13220,8 +13405,11 @@ function populateUahPseudoDropdown(users) {
 // ==========================================================================
 // NAVIGATION PAR SOUS-ONGLETS DE LA CONSOLE D'ADMINISTRATION
 // ==========================================================================
-function switchAdminSubTab(subTabName) {
+function switchAdminSubTab(subTabName, options = {}) {
   state.adminSubTab = subTabName;
+  if (!options.skipHistory) {
+    syncBrowserHistory('admin', subTabName, options.replaceHistory ? 'replace' : 'push');
+  }
 
   // Activer le bouton de navigation sélectionné
   document.querySelectorAll('.admin-subnav-btn').forEach(btn => {
