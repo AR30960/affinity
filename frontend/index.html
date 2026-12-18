@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="style.css?v=42">
 </head>
 <body>
   <div class="app-container">
@@ -205,19 +205,21 @@
 
       <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard" class="tab-pane active">
-        <!-- Hero Banner -->
-        <div class="hero-banner">
+        <!-- Hero Banner compact -->
+        <div class="hero-banner hero-banner-compact">
           <div class="hero-text">
             <h2>Bienvenue dans l'univers <span>Affinity</span></h2>
-            <p id="heroBannerSubtitle">Complétez votre profil, répondez aux axes <strong>Vécu (V), Actuel (A), Découverte (D) et Partage (P)</strong>, et révélez la proximité élective entre profils.</p>
             <div class="hero-buttons">
-              <button class="btn btn-primary" id="btnHeroAction" onclick="switchTab('questionnaire')">Commencer à répondre</button>
-              <button class="btn btn-outline" onclick="switchTab('affinity')">Simuler un calcul d'affinité</button>
+              <button class="btn btn-sm btn-primary" id="btnHeroAction" onclick="switchTab('questionnaire')">Commencer à répondre</button>
+              <button class="btn btn-sm btn-outline" onclick="switchTab('affinity')">Simuler un calcul d'affinité</button>
             </div>
           </div>
-          <div class="hero-stats-badge">
-            <div class="badge-number" id="heroMatchRate">--%</div>
-            <div class="badge-label">Dernière affinité calculée</div>
+          <div class="hero-last-login-badge" id="heroLastLoginBadge">
+            <span class="hll-icon">🕒</span>
+            <div class="hll-content">
+              <div class="hll-label">Dernière connexion</div>
+              <div class="hll-value" id="heroLastLoginValue">Non enregistrée</div>
+            </div>
           </div>
         </div>
 
@@ -1168,6 +1170,7 @@
                     <option value="matches_and_distance" selected>🤝 Matchs réalisés &amp; 🚗 Distance</option>
                     <option value="distance_only">🚗 Distance la plus proche</option>
                     <option value="matches_only">🤝 Nombre de matchs seuls</option>
+                    <option value="last_login">🕒 Dernière connexion récente</option>
                     <option value="pseudo">🔤 Ordre alphabétique</option>
                   </select>
                 </div>
@@ -2181,6 +2184,9 @@
                 <button type="button" id="btnUahResponsesOnly" class="btn btn-sm btn-outline uah-btn-responses" onclick="filterUahResponsesOnly()" title="Afficher uniquement l'historique horodaté des réponses (Quiz et Profil)" style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;">
                   <span>📝</span> Réponses uniquement
                 </button>
+                <button type="button" id="btnUahConnectionsOnly" class="btn btn-sm btn-outline uah-btn-connections" onclick="filterUahConnectionsOnly()" title="Afficher uniquement l'historique horodaté des connexions des membres" style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;">
+                  <span>🔐</span> Connexions
+                </button>
                 <button type="button" class="btn btn-sm btn-danger-outline" onclick="document.getElementById('modalPurgeUah').style.display='flex'; openUahPurgeModal();" title="Purger l'historique d'audit selon vos critères avec sauvegarde préalable de sécurité" style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;">
                   <span>🗑️</span> Purger l'historique
                 </button>
@@ -2240,6 +2246,7 @@
                 <option value="all">Toutes les natures</option>
                 <option value="reponse">✨ 1ères saisies de réponses</option>
                 <option value="modification">🔄 Modifications de valeurs</option>
+                <option value="connexion">🔐 Connexions</option>
               </select>
             </div>
 
@@ -2259,6 +2266,7 @@
                 <option value="QUESTION_BANK_VALIDATE">✅ Validation / Arbitrage</option>
                 <option value="QUESTION_BANK_DELETE">🗑️ Suppression de question</option>
                 <option value="QUESTION_BANK_RESTORE">↩️ Restauration de question</option>
+                <option value="USER_LOGIN">🔐 Connexions des membres</option>
               </select>
             </div>
 
@@ -4749,6 +4757,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=65"></script>
+  <script src="app.js?v=66"></script>
 </body>
 </html>

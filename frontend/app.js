@@ -2615,6 +2615,8 @@ function renderMatchCandidates(filterType = null) {
     });
   } else if (sortChoice === 'matches_only') {
     filtered.sort((a, b) => b.matches_count - a.matches_count);
+  } else if (sortChoice === 'last_login') {
+    filtered.sort((a, b) => String(b.last_login_at || '').localeCompare(String(a.last_login_at || '')));
   } else if (sortChoice === 'pseudo') {
     filtered.sort((a, b) => a.pseudo.localeCompare(b.pseudo));
   }
@@ -2660,10 +2662,15 @@ function renderMatchCandidates(filterType = null) {
       ? '📍 Même commune &bull; 0 km' 
       : (p.distance_km !== null ? `🚗 ${p.distance_km} km` : '📍 Distance non calculée');
 
+    const lastLoginHtml = formatProfileLastLoginShort(p.last_login_at);
     const hasMatches = (p.matches_count > 0);
     const matchesBadgeHtml = hasMatches 
       ? `<div class="cmc-badge-matches active" title="Vous avez déjà réalisé ${p.matches_count} match(s) avec ce membre">🤝 ${p.matches_count} match${p.matches_count > 1 ? 's' : ''} déjà réalisé${p.matches_count > 1 ? 's' : ''}</div>`
       : `<div class="cmc-badge-matches zero">✨ Aucun match pour l'instant</div>`;
+    const loginCountTitle = p.login_count ? ` (${p.login_count} connexion${p.login_count > 1 ? 's' : ''} enregistrée${p.login_count > 1 ? 's' : ''})` : '';
+    const loginBadgeHtml = p.last_login_at
+      ? `<div class="cmc-badge-login" title="Dernière connexion enregistrée : ${escapeHtml(lastLoginHtml)}${loginCountTitle}">🕒 Dernière connexion : ${escapeHtml(lastLoginHtml)}</div>`
+      : `<div class="cmc-badge-login is-never" title="Aucune connexion enregistrée à ce jour">🕒 Jamais connecté</div>`;
 
     return `
       <div class="candidate-match-card ${hasMatches ? 'has-history-card' : ''}" id="candidateCard_${p.id}" onclick="handleCandidateCardClick(event, ${p.id}, ${p.matches_count})">
@@ -2680,6 +2687,7 @@ function renderMatchCandidates(filterType = null) {
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:5px;">
                 <div class="cmc-badge-dist">${distStr}</div>
                 ${matchesBadgeHtml}
+                ${loginBadgeHtml}
               </div>
             </div>
           </div>
@@ -3191,6 +3199,7 @@ async function loadProfiles() {
     renderProfilesGrid();
     renderDashboardProfiles();
     updateProfileDropdowns();
+    updateHeroLastLoginBadge(getActiveProfile() || state.currentUser || null);
     if (document.getElementById('tab-admin')?.classList.contains('active')) {
       renderAdminUsersTable();
     }
@@ -3240,6 +3249,9 @@ function setActiveProfile(id) {
     }
 
     applyRolePermissionsUi();
+    updateHeroLastLoginBadge(prof);
+  } else {
+    updateHeroLastLoginBadge(state.currentUser || null);
   }
 
   const qSelect = document.getElementById('qSelectProfile');
@@ -4623,7 +4635,12 @@ function renderAdminUsersTable() {
         <td>
           <div style="display:flex; align-items:center; gap:8px;">
             <div class="ap-avatar" style="width:28px; height:28px; font-size:11px;">${p.pseudo.charAt(0).toUpperCase()}</div>
-            <strong>${p.pseudo}</strong>
+            <div>
+              <strong>${p.pseudo}</strong>
+              <div style="font-size:10.5px; color:var(--text-dim); margin-top:1px;">
+                ${p.last_login_at ? `🕒 ${escapeHtml(formatProfileLastLoginShort(p.last_login_at))}` : '🕒 Jamais connecté'}
+              </div>
+            </div>
           </div>
         </td>
         <td>${role === 'admin' ? '<span style="color:var(--accent-cyan); font-weight:600;">👑 Non requise (Admin)</span>' : (p.has_identity ? '<span style="color:var(--accent-teal);">✓ Complété</span>' : '<span style="color:var(--text-dim)">À compléter</span>')}</td>
@@ -4848,7 +4865,11 @@ window.batchApproveAdminAccessRequests = batchApproveAdminAccessRequests;
 function formatShortDateFr(rawTs) {
   if (!rawTs) return '';
   try {
-    const d = new Date(String(rawTs).replace(' ', 'T'));
+    const txt = String(rawTs).trim();
+    const isoCandidate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(txt)
+      ? txt.replace(' ', 'T') + 'Z'
+      : txt;
+    const d = new Date(isoCandidate);
     if (!isNaN(d.getTime())) {
       return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
         + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -4856,6 +4877,23 @@ function formatShortDateFr(rawTs) {
   } catch {}
   return String(rawTs).slice(0, 16);
 }
+
+function formatProfileLastLoginShort(rawTs) {
+  return formatShortDateFr(rawTs);
+}
+
+function updateHeroLastLoginBadge(prof = null) {
+  const valEl = document.getElementById('heroLastLoginValue');
+  if (!valEl) return;
+  const target = prof || getActiveProfile() || state.currentUser || null;
+  const ts = target?.last_login_at || state.currentUser?.last_login_at || null;
+  if (ts) {
+    valEl.textContent = formatShortDateFr(ts);
+  } else {
+    valEl.textContent = 'Aucune connexion enregistrée';
+  }
+}
+window.updateHeroLastLoginBadge = updateHeroLastLoginBadge;
 
 function updateNavAffinityPendingBadge(count) {
   const b = document.getElementById('navAffinityPendingBadge');
@@ -5117,7 +5155,11 @@ async function refreshDashboardPendingHighlights() {
 
     const accReqs = arRes?.requests || [];
     const accPending = accReqs.filter(r => r.status === 'pending');
-    const accResponded = accReqs.filter(r => r.status === 'approved' || r.status === 'rejected');
+    const accResponded = accReqs
+      .filter(r => r.status === 'approved' || r.status === 'rejected')
+      .sort((a, b) => String(b.responded_at || b.created_at || '').localeCompare(String(a.responded_at || a.created_at || '')));
+    receivedPending.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    sentPending.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
 
     updateNavAffinityPendingBadge(receivedPending.length);
 
@@ -5277,7 +5319,7 @@ async function refreshDashboardPendingHighlights() {
           <button type="button" class="btn btn-xs btn-outline" onclick="refreshDashboardPendingHighlights()">🔄 Actualiser</button>
         </div>
       </div>
-      <div class="dash-pending-list">${rows.join('')}</div>
+      <div class="dash-pending-list is-compact">${rows.join('')}</div>
     `;
   } catch (err) {
     console.error('Erreur dashboard membre alerts:', err);
@@ -6777,6 +6819,11 @@ async function updateTargetProfilePreview() {
     elTpcRole.textContent = r2 === 'admin' ? '👑 Admin' : (r2 === 'subscriber' ? '⭐ Abonné' : '👤 Invité');
   }
   syncIaBadgeEl('tpcIaBadge', p2);
+  const elSub = document.getElementById('tpcSubInfo');
+  if (elSub) {
+    const lastConnTxt = p2.last_login_at ? `🕒 Dernière connexion : ${formatProfileLastLoginShort(p2.last_login_at)}` : '🕒 Jamais connecté';
+    elSub.innerHTML = `${escapeHtml(p2.prenom || p2.pseudo || '')}${p2.nom ? ' ' + escapeHtml(p2.nom) : ''} &bull; ${escapeHtml(p2.statut || 'Statut non précisé')} &bull; ${escapeHtml(lastConnTxt)}`;
+  }
   if (elStatut) elStatut.textContent = p2.statut || 'Statut non précisé';
   if (elVille) elVille.textContent = p2.ville || 'Ville non renseignée';
   if (elBio) elBio.textContent = p2.bio ? `"${p2.bio}"` : 'Aucune présentation fournie pour le moment.';
@@ -9234,7 +9281,8 @@ async function computeAffinityAction() {
     // Mettre à jour le Hero et la Smartwatch
     const p1Pseudo = data.profile1?.pseudo || 'Profil 1';
     const p2Pseudo = data.profile2?.pseudo || 'Profil 2';
-    document.getElementById('heroMatchRate').textContent = `${data.score_global ?? 0}%`;
+    const heroRateEl = document.getElementById('heroMatchRate');
+    if (heroRateEl) heroRateEl.textContent = `${data.score_global ?? 0}%`;
     document.getElementById('watchScore').textContent = `${data.score_global ?? 0}%`;
     const watchMatchDesc = document.getElementById('watchMatchDesc');
     if (watchMatchDesc) watchMatchDesc.textContent = `Match ${p1Pseudo} & ${p2Pseudo}`;
@@ -13272,16 +13320,22 @@ function renderAdminActivityHistory(items, offset) {
     const initial = (pseudo.charAt(0) || 'U').toUpperCase();
     const roleBadge = getRoleBadgesHtml(item, { compact: true });
 
-    // Nature de l'action : 1ère saisie ou Modification
-    const isFirstEntry = (item.nature === '1ère saisie' || (!item.nature && item.action_category === 'reponse'));
-    const natureBadge = isFirstEntry
-      ? '<span class="uah-badge first-entry" title="Première saisie de cette réponse">✨ 1ère saisie</span>'
-      : '<span class="uah-badge modification" title="Modification d\'une valeur préexistante">🔄 Modification</span>';
+    // Nature de l'action : Connexion, 1ère saisie ou Modification
+    const isConnection = (item.action_category === 'connexion' || item.action_type === 'USER_LOGIN' || item.nature === 'Connexion');
+    const isFirstEntry = !isConnection && (item.nature === '1ère saisie' || (!item.nature && item.action_category === 'reponse'));
+    const natureBadge = isConnection
+      ? '<span class="uah-badge connexion" title="Connexion au compte membre">🔐 Connexion</span>'
+      : (isFirstEntry
+          ? '<span class="uah-badge first-entry" title="Première saisie de cette réponse">✨ 1ère saisie</span>'
+          : '<span class="uah-badge modification" title="Modification d\'une valeur préexistante">🔄 Modification</span>');
 
     // Type d'action
     let typeClass = 'uah-type-tag';
     let typeLabel = item.action_type || 'AUTRE';
-    if (item.action_type === 'QUESTION_ANSWER') {
+    if (item.action_type === 'USER_LOGIN') {
+      typeClass += ' user-login';
+      typeLabel = 'Connexion';
+    } else if (item.action_type === 'QUESTION_ANSWER') {
       typeClass += ' question-answer';
       typeLabel = 'Quiz standard';
     } else if (item.action_type === 'IDENTITY_SELF') {
@@ -13425,6 +13479,10 @@ function updateUahResponsesQuickBtn() {
   if (btn) {
     btn.classList.toggle('active', uahState.actionType === 'ALL_ANSWERS');
   }
+  const btnConn = document.getElementById('btnUahConnectionsOnly');
+  if (btnConn) {
+    btnConn.classList.toggle('active', uahState.actionType === 'USER_LOGIN');
+  }
 }
 
 function filterUahResponsesOnly() {
@@ -13436,6 +13494,22 @@ function filterUahResponsesOnly() {
   uahState.page = 1;
   loadAdminActivityHistory();
 }
+
+function filterUahConnectionsOnly() {
+  const typeSelect = document.getElementById('uahFilterActionType');
+  const catSelect = document.getElementById('uahFilterCategory');
+  const nextVal = uahState.actionType === 'USER_LOGIN' ? 'all' : 'USER_LOGIN';
+  uahState.actionType = nextVal;
+  if (nextVal === 'USER_LOGIN') {
+    uahState.category = 'all';
+    if (catSelect) catSelect.value = 'all';
+  }
+  if (typeSelect) typeSelect.value = nextVal;
+  updateUahResponsesQuickBtn();
+  uahState.page = 1;
+  loadAdminActivityHistory();
+}
+window.filterUahConnectionsOnly = filterUahConnectionsOnly;
 
 function openMemberAnswersHistory(pseudo) {
   if (!pseudo) return;

@@ -473,6 +473,55 @@ body {
   gap: 14px;
 }
 
+.hero-banner.hero-banner-compact {
+  padding: 14px 22px;
+  margin-bottom: 18px;
+  gap: 16px;
+}
+
+.hero-banner.hero-banner-compact .hero-text h2 {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.hero-banner.hero-banner-compact .hero-buttons {
+  gap: 10px;
+}
+
+.hero-last-login-badge {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(11, 14, 20, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: var(--radius-md);
+  padding: 10px 15px;
+  backdrop-filter: blur(10px);
+  flex-shrink: 0;
+}
+
+.hero-last-login-badge .hll-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.hero-last-login-badge .hll-label {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  font-weight: 600;
+}
+
+.hero-last-login-badge .hll-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
 .hero-stats-badge {
   z-index: 1;
   background: rgba(11, 14, 20, 0.7);
@@ -6581,6 +6630,25 @@ select.ckp-input option {
   color: #38BDF8;
 }
 
+.cmc-badge-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  color: #c4b5fd;
+}
+
+.cmc-badge-login.is-never {
+  background: rgba(148, 163, 184, 0.08);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: var(--text-dim);
+}
+
 /* Sélecteur de tri candidat */
 .candidate-sort-select {
   background: rgba(15, 23, 42, 0.7);
@@ -7428,6 +7496,12 @@ select.ckp-input option {
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
+.uah-badge.connexion {
+  background: rgba(139, 92, 246, 0.16);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.38);
+}
+
 .uah-type-tag {
   display: inline-block;
   padding: 2px 7px;
@@ -7486,6 +7560,12 @@ select.ckp-input option {
   background: rgba(34, 197, 94, 0.16);
   color: #4ADE80;
   border-color: rgba(34, 197, 94, 0.4);
+}
+
+.uah-type-tag.user-login {
+  background: rgba(139, 92, 246, 0.16);
+  color: #c4b5fd;
+  border-color: rgba(139, 92, 246, 0.4);
 }
 
 .btn-undo-uah {
@@ -9288,6 +9368,12 @@ select.ckp-input option {
   color: #e0f2fe;
 }
 
+.uah-btn-connections.active {
+  background: rgba(139, 92, 246, 0.24);
+  border-color: rgba(139, 92, 246, 0.65);
+  color: #ede9fe;
+}
+
 /* ==========================================
    BOUTON & VUE STATISTIQUES DANS QUESTIONNAIRE
    ========================================== */
@@ -10498,9 +10584,9 @@ select.ckp-input option {
    DASHBOARD : DEMANDES & RÉPONSES EN ATTENTE
    ========================================== */
 .dash-pending-highlights {
-  margin-bottom: 22px;
-  padding: 18px 20px;
-  border-radius: 14px;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(236, 72, 153, 0.08) 55%, rgba(15, 23, 42, 0.92) 100%);
   border: 1px solid rgba(245, 158, 11, 0.45);
   box-shadow: 0 8px 28px rgba(245, 158, 11, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -10510,9 +10596,9 @@ select.ckp-input option {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 9px;
 }
 
 .dash-pending-title-wrap {
@@ -10652,10 +10738,35 @@ select.ckp-input option {
 .dash-pending-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 360px;
+  gap: 6px;
+  max-height: 280px;
   overflow-y: auto;
   padding-right: 6px;
+}
+
+/* Vue compacte Abonné : affiche les 3 dernières lignes et rend les suivantes accessibles par défilement */
+.dash-pending-list.is-compact {
+  max-height: 152px;
+  gap: 5px;
+}
+
+.dash-pending-list.is-compact .dash-pending-row {
+  padding: 5px 10px;
+  gap: 10px;
+  border-radius: 8px;
+}
+
+.dash-pending-list.is-compact .dash-pending-row-main {
+  gap: 1px;
+}
+
+.dash-pending-list.is-compact .dash-pending-row-title {
+  font-size: 12px;
+}
+
+.dash-pending-list.is-compact .dash-pending-row-meta {
+  font-size: 11px;
+  line-height: 1.25;
 }
 
 .dash-pending-list::-webkit-scrollbar {

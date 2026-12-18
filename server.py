@@ -487,6 +487,61 @@ def create_session(profile_id: int) -> str:
     conn.close()
     return token
 
+def record_user_login(profile_id: int, method: str = "password", handler=None):
+    """Met à jour last_login_at sur le profil et enregistre l'événement dans connection_history + user_actions_history."""
+    try:
+        now_utc_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        conn = get_db()
+        c = conn.cursor()
+        c.execute("SELECT pseudo, role FROM profiles WHERE id = ?", (profile_id,))
+        row = c.fetchone()
+        if not row:
+            conn.close()
+            return None
+        pseudo = row["pseudo"] or f"Profil #{profile_id}"
+        role = row["role"] or "guest"
+
+        ip_addr = None
+        user_agent = None
+        if handler is not None:
+            try:
+                xff = handler.headers.get("X-Forwarded-For")
+                ip_addr = xff.split(",")[0].strip() if xff else (handler.client_address[0] if handler.client_address else None)
+                user_agent = (handler.headers.get("User-Agent") or "")[:240] or None
+            except Exception:
+                pass
+
+        c.execute("UPDATE profiles SET last_login_at = ? WHERE id = ?", (now_utc_iso, profile_id))
+        c.execute("""
+            INSERT INTO connection_history (profile_id, pseudo, role, login_method, ip_address, user_agent, connected_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (profile_id, pseudo, role, method, ip_addr, user_agent, now_utc_iso))
+
+        method_lbl = {
+            "password": "Identifiant & mot de passe",
+            "register": "Inscription initiale",
+            "session": "Session active",
+        }.get(method, method)
+        log_user_action(
+            c,
+            profile_id=profile_id,
+            pseudo=pseudo,
+            action_category="connexion",
+            action_type="USER_LOGIN",
+            nature="Connexion",
+            target_id=profile_id,
+            target_label=f"Connexion • {pseudo}",
+            summary=f"Connexion au compte ({method_lbl})",
+            details={"method": method, "ip": ip_addr, "connected_at": now_utc_iso},
+            created_at=now_utc_iso
+        )
+        conn.commit()
+        conn.close()
+        return now_utc_iso
+    except Exception as ex:
+        print(f"[LOGIN TRACKING WARNING] {ex}")
+        return None
+
 def parse_access_list(raw_val):
     """Normalise allowed_packs / allowed_classes en 'ALL' ou liste d'entiers."""
     if raw_val is None or raw_val == "" or raw_val == "ALL":
@@ -608,8 +663,9 @@ def apply_approved_access_request(c, req):
 
 def get_full_profile_data(c, profile_id):
     c.execute("""
-        SELECT p.id, p.pseudo, p.code_profil, p.avatar, p.role, p.email, p.created_at,
+        SELECT p.id, p.pseudo, p.code_profil, p.avatar, p.role, p.email, p.created_at, p.last_login_at,
                COALESCE(p.is_ai, 0) as is_ai,
+               (SELECT COUNT(*) FROM connection_history WHERE profile_id = p.id) as login_count,
                i.prenom, i.nom, i.sexe, i.date_naissance, i.ville, i.statut, i.bio,
                i.situation_famille, i.recherche_de,
                i.pays_naissance, i.habite_pays, i.habite_region_dept, i.habite_commune,
@@ -676,6 +732,11 @@ def get_session_profile(token: str):
         return None
     prof_data = get_full_profile_data(c, row["profile_id"])
     conn.close()
+    if prof_data and not prof_data.get("last_login_at"):
+        recorded_ts = record_user_login(row["profile_id"], method="session")
+        if recorded_ts:
+            prof_data["last_login_at"] = recorded_ts
+            prof_data["login_count"] = max(1, prof_data.get("login_count") or 0)
     return prof_data
 
 def delete_session(token: str):
@@ -746,6 +807,27 @@ def init_db():
     if "is_ai" not in existing_cols:
         c.execute("ALTER TABLE profiles ADD COLUMN is_ai INTEGER DEFAULT 0")
         conn.commit()
+    if "last_login_at" not in existing_cols:
+        c.execute("ALTER TABLE profiles ADD COLUMN last_login_at TEXT")
+        conn.commit()
+
+    # Table d'historique détaillé des connexions
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS connection_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id INTEGER NOT NULL,
+            pseudo TEXT,
+            role TEXT,
+            login_method TEXT DEFAULT 'password',
+            ip_address TEXT,
+            user_agent TEXT,
+            connected_at TEXT NOT NULL,
+            FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+        )
+    ''')
+    c.execute("CREATE INDEX IF NOT EXISTS idx_ch_profile_id ON connection_history(profile_id)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_ch_connected_at ON connection_history(connected_at)")
+    conn.commit()
 
     # Marquer automatiquement les profils IA et retirer l'ancien suffixe texte redondant [IA]
     c.execute("""
@@ -5793,8 +5875,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             # --- Profils ---
             elif path == "/api/profiles":
                 c.execute("""
-                    SELECT p.id, p.pseudo, p.code_profil, p.avatar, p.role, p.email, p.created_at,
+                    SELECT p.id, p.pseudo, p.code_profil, p.avatar, p.role, p.email, p.created_at, p.last_login_at,
                            COALESCE(p.is_ai, 0) as is_ai,
+                           (SELECT COUNT(*) FROM connection_history WHERE profile_id = p.id) as login_count,
                            i.prenom, i.nom, i.sexe, i.date_naissance, i.ville, i.statut, i.bio,
                            i.situation_famille, i.recherche_de,
                            i.pays_naissance, i.habite_pays, i.habite_region_dept, i.habite_commune,
@@ -6748,10 +6831,14 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         filter_nature = "Modification"
 
                 if filter_nature and filter_nature.strip() and filter_nature.strip().lower() not in ("all", "toutes", "tout"):
-                    n_val = "1ère saisie" if ("1" in filter_nature.lower() or "rep" in filter_nature.lower()) else "Modification"
-                    c_val = "reponse" if n_val == "1ère saisie" else "modification"
-                    conditions.append("(h.nature = ? OR (h.nature IS NULL AND h.action_category = ?))")
-                    params.extend([n_val, c_val])
+                    fn_low = filter_nature.strip().lower()
+                    if "connex" in fn_low or "login" in fn_low:
+                        conditions.append("(h.action_category = 'connexion' OR h.action_type = 'USER_LOGIN')")
+                    else:
+                        n_val = "1ère saisie" if ("1" in fn_low or "rep" in fn_low) else "Modification"
+                        c_val = "reponse" if n_val == "1ère saisie" else "modification"
+                        conditions.append("(h.nature = ? OR (h.nature IS NULL AND h.action_category = ?))")
+                        params.extend([n_val, c_val])
                 elif filter_category and filter_category.strip() and filter_category.strip().lower() not in ("all", "toutes"):
                     conditions.append("h.action_category = ?")
                     params.append(filter_category.strip().lower())
@@ -6804,6 +6891,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 total_rep = c.fetchone()["nb_rep"]
                 c.execute("SELECT COUNT(*) as nb_mod FROM user_actions_history WHERE nature = 'Modification' OR (nature IS NULL AND action_category = 'modification')")
                 total_mod = c.fetchone()["nb_mod"]
+                c.execute("SELECT COUNT(*) as nb_conn FROM connection_history")
+                total_conn = c.fetchone()["nb_conn"]
                 c.execute("SELECT COUNT(DISTINCT profile_id) as nb_u FROM user_actions_history")
                 total_users = c.fetchone()["nb_u"]
 
@@ -6828,10 +6917,38 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         "total_actions": total_all,
                         "total_reponses": total_rep,
                         "total_modifications": total_mod,
+                        "total_connexions": total_conn,
                         "active_users_count": total_users
                     },
                     "users": users_list
                 })
+
+            # --- Historique dédié des connexions (Admin) ---
+            elif path == "/api/admin/connection-history":
+                curr_user = self.get_current_user()
+                if curr_user and curr_user.get("role") != "admin":
+                    conn.close()
+                    return self._send_json({"error": "Accès réservé aux administrateurs."}, 403)
+                query_params = urllib.parse.parse_qs(parsed.query)
+                pid_q = query_params.get("profile_id", [None])[0]
+                limit_val = min(200, max(1, int(query_params.get("limit", ["50"])[0])))
+                offset_val = max(0, int(query_params.get("offset", ["0"])[0]))
+                cond = "WHERE ch.profile_id = ?" if (pid_q and str(pid_q).isdigit()) else ""
+                p_args = (int(pid_q),) if cond else ()
+                c.execute(f"""
+                    SELECT ch.id, ch.profile_id, ch.pseudo, ch.role, ch.login_method, ch.ip_address, ch.user_agent, ch.connected_at,
+                           p.code_profil, COALESCE(p.is_ai, 0) as is_ai, p.last_login_at
+                    FROM connection_history ch
+                    LEFT JOIN profiles p ON ch.profile_id = p.id
+                    {cond}
+                    ORDER BY ch.connected_at DESC, ch.id DESC
+                    LIMIT ? OFFSET ?
+                """, p_args + (limit_val, offset_val))
+                rows_ch = [dict(r) for r in c.fetchall()]
+                c.execute(f"SELECT COUNT(*) as cnt FROM connection_history ch {cond}", p_args)
+                total_ch = c.fetchone()["cnt"]
+                conn.close()
+                return self._send_json({"items": rows_ch, "total": total_ch})
 
             # --- Export CSV de l'historique filtré ---
             elif path == "/api/admin/user-actions-history/export":
@@ -7097,9 +7214,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self._send_json({"error": "Identifiant ou mot de passe incorrect."}, 401)
             
-            token = create_session(prof["id"])
-            prof_dict = get_full_profile_data(c, prof["id"])
+            prof_id_ok = prof["id"]
             conn.close()
+            token = create_session(prof_id_ok)
+            record_user_login(prof_id_ok, method="password", handler=self)
+            conn_fresh = get_db()
+            prof_dict = get_full_profile_data(conn_fresh.cursor(), prof_id_ok)
+            conn_fresh.close()
             return self._send_json({"success": True, "token": token, "profile": prof_dict})
 
         elif path == "/api/auth/register":
@@ -7124,9 +7245,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 c.execute("INSERT INTO identity_cards (profile_id) VALUES (?)", (pid,))
                 c.execute("INSERT OR REPLACE INTO profile_question_access (profile_id, allowed_packs, allowed_classes, allowed_types) VALUES (?, 'ALL', '[1]', 'ALL')", (pid,))
                 conn.commit()
-                token = create_session(pid)
-                prof_dict = get_full_profile_data(c, pid)
                 conn.close()
+                token = create_session(pid)
+                record_user_login(pid, method="register", handler=self)
+                conn_fresh = get_db()
+                prof_dict = get_full_profile_data(conn_fresh.cursor(), pid)
+                conn_fresh.close()
                 return self._send_json({"success": True, "token": token, "profile": prof_dict}, 201)
             except sqlite3.IntegrityError:
                 conn.close()
