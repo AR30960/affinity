@@ -9972,8 +9972,7 @@ select.ckp-input option {
   background-position: center center;
   background-repeat: no-repeat;
   mix-blend-mode: screen;
-  -webkit-mask-image: radial-gradient(ellipse 49% 49% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.55) 76%, transparent 98%);
-  mask-image: radial-gradient(ellipse 49% 49% at 50% 50%, #000 54%, rgba(0, 0, 0, 0.55) 76%, transparent 98%);
+  filter: brightness(0.84) contrast(1.36) saturate(1.12);
   pointer-events: none;
   z-index: 0;
 }
