@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=46">
+  <link rel="stylesheet" href="style.css?v=47">
 </head>
 <body>
   <div class="app-container">
@@ -1041,10 +1041,23 @@
             🔄 Effacer
           </button>
 
+          <!-- Recherche par mot ou texte (Loupe) -->
+          <button type="button" id="btnToggleQSearch" class="btn btn-outline btn-sm btn-search-loupe" onclick="toggleQuestionSearchBar('q')" title="Rechercher par un mot ou un texte dans les questions">
+            🔍
+          </button>
+
           <!-- Compteur à droite (identique à Banque Active) -->
           <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
             <span id="qQuestionsCountBadge" class="badge-soft" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">0 question</span>
           </div>
+        </div>
+
+        <!-- Barre de recherche textuelle Questionnaire (ouverte via la Loupe) -->
+        <div id="qSearchBarWrap" class="question-text-search-bar" style="display: none;">
+          <span class="qts-icon">🔍</span>
+          <input type="text" id="qFilterSearchInput" class="qts-input" placeholder="Rechercher un mot ou un texte faisant partie de la question..." oninput="onQuestionSearchInput('q')" onkeydown="if(event.key==='Escape'){clearQuestionSearchBar('q', true);}">
+          <button type="button" class="btn btn-xs btn-outline" onclick="clearQuestionSearchBar('q', false)" title="Effacer la saisie">🧹 Effacer</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="clearQuestionSearchBar('q', true)" title="Fermer la recherche">✖</button>
         </div>
 
         <!-- Notification de profil manquant -->
@@ -1749,6 +1762,11 @@
               🔄 Effacer
             </button>
 
+            <!-- Recherche par mot ou texte (Loupe) -->
+            <button type="button" id="btnToggleBankSearch" class="btn btn-outline btn-sm btn-search-loupe" onclick="toggleQuestionSearchBar('bank')" title="Rechercher par un mot ou un texte dans les questions">
+              🔍
+            </button>
+
             <!-- Compteur & Bouton Ajouter Question -->
             <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
               <span id="bankQuestionsCountBadge" class="badge-soft" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">256 questions</span>
@@ -1756,6 +1774,14 @@
                 <span>+</span> Ajouter une Question
               </button>
             </div>
+          </div>
+
+          <!-- Barre de recherche textuelle Banque de questions (ouverte via la Loupe) -->
+          <div id="bankSearchBarWrap" class="question-text-search-bar" style="display: none;">
+            <span class="qts-icon">🔍</span>
+            <input type="text" id="bankFilterSearchInput" class="qts-input" placeholder="Rechercher un mot ou un texte faisant partie de la question..." oninput="onQuestionSearchInput('bank')" onkeydown="if(event.key==='Escape'){clearQuestionSearchBar('bank', true);}">
+            <button type="button" class="btn btn-xs btn-outline" onclick="clearQuestionSearchBar('bank', false)" title="Effacer la saisie">🧹 Effacer</button>
+            <button type="button" class="btn btn-xs btn-outline" onclick="clearQuestionSearchBar('bank', true)" title="Fermer la recherche">✖</button>
           </div>
 
           <!-- PRÉSENTATION EN CARTES (IDENTIQUE AU QUESTIONNAIRE) -->
@@ -4795,6 +4821,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=70"></script>
+  <script src="app.js?v=71"></script>
 </body>
 </html>

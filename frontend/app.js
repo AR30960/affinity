@@ -5981,11 +5981,94 @@ function onQThematiqueChange() {
 }
 window.onQThematiqueChange = onQThematiqueChange;
 
+function getQuestionSearchMeta(scope) {
+  if (scope === 'bank') {
+    return {
+      wrapId: 'bankSearchBarWrap',
+      inputId: 'bankFilterSearchInput',
+      btnId: 'btnToggleBankSearch',
+      render: () => renderBankDeck()
+    };
+  }
+  return {
+    wrapId: 'qSearchBarWrap',
+    inputId: 'qFilterSearchInput',
+    btnId: 'btnToggleQSearch',
+    render: () => renderQuestionsDeck()
+  };
+}
+
+function updateQuestionSearchBtnState(scope) {
+  const meta = getQuestionSearchMeta(scope);
+  const wrap = document.getElementById(meta.wrapId);
+  const inp = document.getElementById(meta.inputId);
+  const btn = document.getElementById(meta.btnId);
+  if (!btn) return;
+  const isOpen = wrap && wrap.style.display !== 'none';
+  const hasVal = inp && inp.value.trim().length > 0;
+  btn.classList.toggle('is-active', Boolean(isOpen || hasVal));
+}
+
+function toggleQuestionSearchBar(scope) {
+  const meta = getQuestionSearchMeta(scope);
+  const wrap = document.getElementById(meta.wrapId);
+  const inp = document.getElementById(meta.inputId);
+  if (!wrap) return;
+  const isHidden = (wrap.style.display === 'none' || !wrap.style.display);
+  if (isHidden) {
+    wrap.style.display = 'flex';
+    updateQuestionSearchBtnState(scope);
+    if (inp) setTimeout(() => inp.focus(), 30);
+  } else {
+    if (inp && inp.value.trim()) {
+      inp.value = '';
+      meta.render();
+    }
+    wrap.style.display = 'none';
+    updateQuestionSearchBtnState(scope);
+  }
+}
+
+function onQuestionSearchInput(scope) {
+  const meta = getQuestionSearchMeta(scope);
+  updateQuestionSearchBtnState(scope);
+  meta.render();
+}
+
+function clearQuestionSearchBar(scope, closeAfter = false) {
+  const meta = getQuestionSearchMeta(scope);
+  const wrap = document.getElementById(meta.wrapId);
+  const inp = document.getElementById(meta.inputId);
+  const hadText = Boolean(inp && inp.value.trim());
+  if (inp) inp.value = '';
+  if (closeAfter && wrap) wrap.style.display = 'none';
+  else if (inp) inp.focus();
+  updateQuestionSearchBtnState(scope);
+  if (hadText) meta.render();
+}
+
+function matchesQuestionTextQuery(q, rawQuery) {
+  const normQuery = normalizeQuestionSearchStr(rawQuery);
+  if (!normQuery) return true;
+  const cleanId = normQuery.replace(/^#/, '');
+  if (/^#\d+$/.test(normQuery) && String(q.id) === cleanId) return true;
+  return normalizeQuestionSearchStr(q.texte || '').includes(normQuery);
+}
+
+window.toggleQuestionSearchBar = toggleQuestionSearchBar;
+window.onQuestionSearchInput = onQuestionSearchInput;
+window.clearQuestionSearchBar = clearQuestionSearchBar;
+
 function resetQuestionnaireFilters() {
   ['qFilterPack', 'qFilterClasse', 'qFilterType', 'qFilterThematique', 'qFilterSujet', 'qFilterCible', 'qFilterStatus', 'qFilterHierarchie'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = 'ALL';
   });
+  const qSearchInp = document.getElementById('qFilterSearchInput');
+  if (qSearchInp) qSearchInp.value = '';
+  const qSearchWrap = document.getElementById('qSearchBarWrap');
+  if (qSearchWrap) qSearchWrap.style.display = 'none';
+  updateQuestionSearchBtnState('q');
   updateQuestionnaireFilters(null);
   renderQuestionsDeck();
 }
@@ -6040,8 +6123,10 @@ function renderQuestionsDeck() {
   const cibleFilter = document.getElementById('qFilterCible')?.value || 'ALL';
   const statusFilter = document.getElementById('qFilterStatus')?.value || 'ALL';
   const hierarchieFilter = document.getElementById('qFilterHierarchie')?.value || 'ALL';
+  const qSearchQuery = document.getElementById('qFilterSearchInput')?.value || '';
 
   const filtered = eligible.filter(q => {
+    if (qSearchQuery.trim() && !matchesQuestionTextQuery(q, qSearchQuery)) return false;
     if (packFilter !== 'ALL' && String(q.pack_id) !== String(packFilter)) return false;
     if (classeFilter !== 'ALL' && String(q.classe) !== String(classeFilter)) return false;
     if (typeFilter !== 'ALL' && normalizeQuestionTypeCode(q.type) !== typeFilter) return false;
@@ -10653,10 +10738,12 @@ function renderBankDeck() {
     const filterCible = document.getElementById('bankFilterCible')?.value || 'ALL';
     const filterType = document.getElementById('bankFilterType')?.value || 'ALL';
     const filterHier = document.getElementById('bankFilterHierarchie')?.value || 'ALL';
+    const bankSearchQuery = document.getElementById('bankFilterSearchInput')?.value || '';
 
     const questionsList = Array.isArray(state.questions) ? state.questions : [];
 
     const filtered = questionsList.filter(q => {
+      if (bankSearchQuery.trim() && !matchesQuestionTextQuery(q, bankSearchQuery)) return false;
       // 0. Jeu / Pack
       if (filterPack !== 'ALL' && String(q.pack_id) !== String(filterPack)) return false;
       // 1. Thématique
@@ -10719,7 +10806,8 @@ function renderBankDeck() {
 
     const noAttrFilter = (
       filterPack === 'ALL' && filterThema === 'ALL' && filterClasse === 'ALL' &&
-      filterSujet === 'ALL' && filterCible === 'ALL' && filterType === 'ALL'
+      filterSujet === 'ALL' && filterCible === 'ALL' && filterType === 'ALL' &&
+      !bankSearchQuery.trim()
     );
 
     treeMains.forEach(mainQ => {
@@ -10860,6 +10948,11 @@ function resetBankFilters() {
     const el = document.getElementById(id);
     if (el) el.value = 'ALL';
   });
+  const bSearchInp = document.getElementById('bankFilterSearchInput');
+  if (bSearchInp) bSearchInp.value = '';
+  const bSearchWrap = document.getElementById('bankSearchBarWrap');
+  if (bSearchWrap) bSearchWrap.style.display = 'none';
+  updateQuestionSearchBtnState('bank');
   populateBankFilters(null);
   renderBankDeck();
 }
