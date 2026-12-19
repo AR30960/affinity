@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=53">
+  <link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
   <div class="app-container">
@@ -258,45 +258,19 @@
           </div>
         </div>
 
-        <!-- Quick Launch Panels (Vue Administrateur) -->
-        <div class="dashboard-columns" id="dashboardAdminColumns">
-          <div class="panel-card">
-            <div class="panel-header">
-              <h3>Profils récents</h3>
-              <button class="btn-text" onclick="switchTab('profiles')">Voir tous &rarr;</button>
-            </div>
-            <div class="profiles-compact-list" id="dashboardProfilesList">
-              <div class="loading-spinner">Chargement des profils...</div>
-            </div>
-          </div>
-
-          <div class="panel-card">
-            <div class="panel-header">
-              <h3>Dernière synergie mesurée</h3>
-              <span class="badge-soft">Algorithme d'Affinité</span>
-            </div>
-            <div class="recent-match-preview" id="dashboardRecentMatch">
-              <div class="empty-state-mini">
-                <div class="empty-icon">🔮</div>
-                <p>Aucun calcul d'affinité exécuté récemment.</p>
-                <button class="btn btn-sm btn-primary" onclick="switchTab('affinity')">Comparer 2 profils maintenant</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Liste des dernières activités du membre (Rôles Invité et Abonné) -->
+        <!-- Liste des dernières activités (Admin : activité plateforme ; Invité & Abonné : activités du membre) -->
         <div class="panel-card dash-member-activities-card" id="dashboardMemberActivitiesCard" style="display: none;">
           <div class="panel-header" style="margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 10px;">
               <span style="font-size: 18px;">📜</span>
               <div>
-                <h3 style="margin: 0;">Mes dernières activités</h3>
-                <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-dim);">Historique chronologique de vos connexions, réponses et mises à jour.</p>
+                <h3 id="dashActivitiesTitle" style="margin: 0;">Mes dernières activités</h3>
+                <p id="dashActivitiesSubtitle" style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-dim);">Historique chronologique de vos connexions, réponses et mises à jour.</p>
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <span class="badge-soft" id="dashMemberActivitiesCount">0 activité</span>
+              <button type="button" id="btnDashAdminFullHistory" class="btn btn-xs btn-outline" style="display: none;" onclick="switchTab('admin'); switchAdminSubTab('history');">Historique complet &rarr;</button>
               <button type="button" class="btn btn-xs btn-outline" onclick="loadDashboardMemberActivities()">🔄 Actualiser</button>
             </div>
           </div>
@@ -2721,7 +2695,7 @@
                 <ul class="apropos-mini-list">
                   <li>Valeur</li>
                   <li>Liste de choix</li>
-                  <li>Coche Indifférent (Toutes options ou toutes valeurs tolérées)</li>
+                  <li>Coche « Ouvert(e) à tout » (Toutes options ou toutes valeurs tolérées)</li>
                 </ul>
               </div>
             </div>
@@ -2775,7 +2749,7 @@
                   <ul>
                     <li>1- Me gêne</li>
                     <li>2- J’accepte si besoin</li>
-                    <li>3- Indifférent</li>
+                    <li>3- Peu m'importe</li>
                     <li>4- J’aimerais qu’il/elle aime</li>
                     <li>5- Obligatoire</li>
                     <li>9- Rédhibitoire</li>
@@ -2790,9 +2764,9 @@
                 </p>
                 <ul class="apropos-mini-list" style="margin-bottom: 0;">
                   <li><strong>Pratique / Activité / Plaisir</strong> (par défaut) : loisirs, sorties, voyages, gastronomie, sensualité.</li>
-                  <li><strong>Comportement / Caractère / Quotidien</strong> : caractère, émotions, finances, style de vie, tâches domestiques (ex. Futur : <em>Je veux l’éviter … Prioritaire pour moi / Hors de question</em> ; Chez l’autre : <em>Me dérange / Je peux m’y adapter / Indifférent / C’est un atout / Indispensable / Inacceptable</em>).</li>
+                  <li><strong>Comportement / Caractère / Quotidien</strong> : caractère, émotions, finances, style de vie, tâches domestiques (ex. Futur : <em>Je veux l’éviter … Prioritaire pour moi / Hors de question</em> ; Chez l’autre : <em>Me dérange / Je peux m’y adapter / Ça ne me dérange pas / C’est un atout / Indispensable / Inacceptable</em>).</li>
                   <li><strong>Valeurs &amp; Couple</strong> : convictions, opinions politiques, croyances (ex. V/A : <em>Très peu … Fondamental</em> ; Futur : <em>Je m’en éloigne … Essentiel</em> ; Chez l’autre : <em>J’accepte la différence / Souhaitable / Doit me correspondre / Incompatible</em>).</li>
-                  <li><strong>Attirance / Critères partenaire</strong> : préférences sur le partenaire (<em>Pas attiré(e) / Pourquoi pas / Indifférent / Attiré(e) / Critère requis / Exclu</em>).</li>
+                  <li><strong>Attirance / Critères partenaire</strong> : préférences sur le partenaire (<em>Pas attiré(e) / Pourquoi pas / Sans importance / Attiré(e) / Critère requis / Exclu</em>).</li>
                   <li><strong>Axes actifs</strong> : une question peut masquer un ou plusieurs axes non pertinents (les axes masqués ne sont ni posés ni pénalisants).</li>
                 </ul>
               </div>
@@ -3309,7 +3283,7 @@
               </label>
               <textarea id="cfgSelectOptions" class="form-control" rows="4" placeholder="Option 1&#10;Option 2&#10;Option 3&#10;Option 4..."></textarea>
               <div id="hintModeSelectT" style="display:none; font-size:11.5px; color:#a855f7; margin-top:4px;">
-                💡 Pour le Type T, l'utilisateur pourra cocher plusieurs options et disposera automatiquement d'une case « Indifférent ».
+                💡 Pour le Type T, l'utilisateur pourra cocher plusieurs options et disposera automatiquement d'une case « Ouvert(e) à tout ».
               </div>
             </div>
           </div>
@@ -4832,6 +4806,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=77"></script>
+  <script src="app.js?v=78"></script>
 </body>
 </html>

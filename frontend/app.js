@@ -777,7 +777,7 @@ function switchIdentityDeckTab(mode) {
     if (bannerEl) bannerEl.innerHTML = `<span>👤</span> Renseignez votre valeur exacte ou sélectionnez l'option qui vous correspond le mieux pour chaque caractéristique.`;
   } else {
     if (titleEl) titleEl.innerHTML = `💎 Critères & Tolérances chez l'Autre &bull; <em>+ sur l'autre</em>`;
-    if (bannerEl) bannerEl.innerHTML = `<span>👥</span> Définissez vos tolérances chez l'autre (plage Min/Max ou options cochées). Cochez <strong>« Indifférent »</strong> si ce critère n'a pas d'importance pour vous.`;
+    if (bannerEl) bannerEl.innerHTML = `<span>👥</span> Définissez vos tolérances chez l'autre (plage Min/Max ou options cochées). Cochez <strong>« Ouvert(e) à tout »</strong> si ce critère n'a pas d'importance pour vous.`;
   }
 
   renderIdentityDeckQuestions();
@@ -937,7 +937,7 @@ function renderIdentityDeckQuestions() {
               <span class="badge-tag badge-pack" style="font-size:10px; padding:2px 6px;">🎮 ${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}</span>
             </div>
             <span class="id-card-status-badge ${hasAnswer ? 'answered' : 'empty'}">
-              ${hasAnswer ? (isIndifferent ? '✓ Indifférent' : '✓ Tolérances définies') : 'Non défini'}
+              ${hasAnswer ? (isIndifferent ? '✓ Ouvert(e) à tout' : '✓ Tolérances définies') : 'Non défini'}
             </span>
           </div>
           <div class="id-card-question-text">${q.texte}</div>
@@ -945,7 +945,7 @@ function renderIdentityDeckQuestions() {
             <div class="id-indifferent-row">
               <input type="checkbox" id="indiff_${qid}" ${isIndifferent ? 'checked' : ''} 
                      onchange="handlePartnerIndifferentToggle(${qid})">
-              <label for="indiff_${qid}" class="id-indifferent-label">Indifférent (Toutes options / valeurs tolérées)</label>
+              <label for="indiff_${qid}" class="id-indifferent-label">Ouvert(e) à tout (Toutes options / valeurs tolérées)</label>
             </div>
             ${contentHtml}
           </div>
@@ -1096,7 +1096,7 @@ async function savePartnerAnswer(qid, minVal, maxVal, options, indifferent, sour
         const badge = card.querySelector('.id-card-status-badge');
         if (badge) {
           badge.className = `id-card-status-badge ${hasAnswer ? 'answered' : 'empty'}`;
-          badge.textContent = hasAnswer ? (indifferent ? '✓ Indifférent' : '✓ Tolérances définies') : 'Non défini';
+          badge.textContent = hasAnswer ? (indifferent ? '✓ Ouvert(e) à tout' : '✓ Tolérances définies') : 'Non défini';
         }
       }
       const summaryEl = document.getElementById('deckIntroBanner');
@@ -2450,7 +2450,7 @@ function applyRolePermissionsUi() {
   updateAdminCockpitRoleBar();
   if (typeof syncDashboardBottomView === 'function') {
     syncDashboardBottomView();
-    if (!isCurrentAdmin() && typeof loadDashboardMemberActivities === 'function') {
+    if (typeof loadDashboardMemberActivities === 'function') {
       loadDashboardMemberActivities();
     }
   }
@@ -5739,50 +5739,120 @@ async function saveProfileQuestionAccess() {
 }
 
 function renderDashboardProfiles() {
-  const list = document.getElementById('dashboardProfilesList');
-  if (!list) return;
-  if (state.profiles.length === 0) {
-    list.innerHTML = '<div class="empty-state-mini"><p>Aucun profil créé.</p></div>';
-    return;
-  }
-  list.innerHTML = state.profiles.slice(0, 4).map(p => `
-    <div class="profile-compact-item" style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
-      <div style="display:flex; align-items:center; gap:10px;">
-        <div class="ap-avatar" style="width:30px; height:30px; font-size:12px;">${p.pseudo.charAt(0).toUpperCase()}</div>
-        <div>
-          <div style="font-size:13.5px; font-weight:600;">${p.pseudo}</div>
-          <div style="font-size:11px; color:var(--text-dim);">${p.ville || 'France'}</div>
-        </div>
-      </div>
-      <div>
-        <button class="btn btn-sm btn-outline" onclick="selectAndGoToQuestionnaire(${p.id})">Saisir</button>
-      </div>
-    </div>
-  `).join('');
+  // Remplacé par la liste des dernières activités sur le tableau de bord administrateur
 }
 
 function syncDashboardBottomView() {
-  const adminCols = document.getElementById('dashboardAdminColumns');
   const memberCard = document.getElementById('dashboardMemberActivitiesCard');
-  if (!adminCols || !memberCard) return;
+  const titleEl = document.getElementById('dashActivitiesTitle');
+  const subEl = document.getElementById('dashActivitiesSubtitle');
+  const btnFullHist = document.getElementById('btnDashAdminFullHistory');
+  const listEl = document.getElementById('dashboardMemberActivitiesList');
+  if (!memberCard) return;
 
-  if (isCurrentAdmin()) {
-    adminCols.style.display = '';
-    memberCard.style.display = 'none';
-  } else {
-    adminCols.style.display = 'none';
-    memberCard.style.display = 'block';
+  const isAdm = isCurrentAdmin();
+  memberCard.style.display = 'block';
+  if (titleEl) {
+    titleEl.textContent = isAdm ? 'Dernières activités' : 'Mes dernières activités';
+  }
+  if (subEl) {
+    subEl.textContent = isAdm
+      ? 'Historique chronologique des dernières connexions, réponses et actions sur la plateforme.'
+      : 'Historique chronologique de vos connexions, réponses et mises à jour.';
+  }
+  if (btnFullHist) {
+    btnFullHist.style.display = isAdm ? 'inline-flex' : 'none';
+  }
+  if (listEl) {
+    listEl.classList.toggle('is-admin-five', isAdm);
   }
 }
 window.syncDashboardBottomView = syncDashboardBottomView;
 
 async function loadDashboardMemberActivities() {
   syncDashboardBottomView();
-  if (isCurrentAdmin()) return;
 
   const listEl = document.getElementById('dashboardMemberActivitiesList');
   const countEl = document.getElementById('dashMemberActivitiesCount');
   if (!listEl) return;
+
+  const isAdm = isCurrentAdmin();
+  const typeMeta = {
+    USER_LOGIN: { cls: 'user-login', label: '🔐 Connexion', rowCls: 'is-connexion' },
+    QUESTION_ANSWER: { cls: 'question-answer', label: '🎯 Questionnaire', rowCls: 'is-reponse' },
+    IDENTITY_SELF: { cls: 'identity-self', label: '🧬 + sur moi', rowCls: 'is-reponse' },
+    IDENTITY_PARTNER: { cls: 'identity-partner', label: '💞 + sur l\'autre', rowCls: 'is-reponse' },
+    IDENTITY_CARD_UPDATE: { cls: 'card-update', label: '🪪 Fiche profil', rowCls: 'is-modification' },
+    ACCESS_REQUEST: { cls: 'question-answer', label: '🔑 Demande d\'accès', rowCls: 'is-info' },
+    MATCH_REQUEST: { cls: 'identity-partner', label: '💌 Demande de match', rowCls: 'is-info' },
+    PASSWORD_CHANGE: { cls: 'password', label: '🔒 Mot de passe', rowCls: 'is-modification' },
+    QUESTION_BANK_CREATE: { cls: 'question-answer', label: '➕ Création question', rowCls: 'is-reponse' },
+    QUESTION_BANK_UPDATE: { cls: 'card-update', label: '✏️ Modif. question', rowCls: 'is-modification' },
+    QUESTION_BANK_DELETE: { cls: 'password', label: '🗑️ Suppr. question', rowCls: 'is-modification' },
+    QUESTION_BANK_ATTACH: { cls: 'card-update', label: '🔗 Rattachement', rowCls: 'is-modification' },
+    QUESTION_BANK_VALIDATE: { cls: 'question-answer', label: '✅ Validation arbitrage', rowCls: 'is-reponse' },
+    QUESTION_BANK_RESTORE: { cls: 'question-answer', label: '↩️ Restauration', rowCls: 'is-reponse' }
+  };
+
+  if (isAdm) {
+    try {
+      const res = await authFetch(`${API_BASE}/api/admin/user-actions-history?limit=40&offset=0`);
+      if (!res.ok) throw new Error('Erreur chargement activités plateforme');
+      const data = await res.json();
+      const acts = Array.isArray(data.items) ? data.items : [];
+      const total = data.filtered_count ?? data.total_count ?? acts.length;
+
+      if (countEl) {
+        countEl.textContent = `${total} activité${total > 1 ? 's' : ''}`;
+      }
+
+      if (acts.length === 0) {
+        listEl.innerHTML = `
+          <div class="empty-state-mini" style="padding: 18px 10px;">
+            <div class="empty-icon">📜</div>
+            <p>Aucune activité enregistrée pour le moment.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = acts.map(act => {
+        const tm = typeMeta[act.action_type] || { cls: 'question-answer', label: act.action_type || 'Activité', rowCls: '' };
+        const isConn = (act.action_category === 'connexion' || act.action_type === 'USER_LOGIN' || act.nature === 'Connexion');
+        const isModif = !isConn && (act.nature === 'Modification' || act.action_category === 'modification');
+        const rowCls = tm.rowCls || (isConn ? 'is-connexion' : (isModif ? 'is-modification' : 'is-reponse'));
+        const naturePill = isConn
+          ? '<span class="uah-badge connexion">Connexion</span>'
+          : (isModif
+              ? '<span class="uah-badge modification">🔄 Modification</span>'
+              : '<span class="uah-badge first-entry">✨ 1ère saisie</span>');
+        const actorPseudo = act.pseudo || `Profil #${act.profile_id || '?'}`;
+        const iaBadge = getIaBadgeHtml(act, true);
+        const targetTxt = act.target_label ? escapeHtml(act.target_label) : escapeHtml(tm.label);
+        const summaryTxt = act.summary ? escapeHtml(act.summary) : '';
+        const dateTxt = formatShortDateFr(act.created_at) || '';
+
+        return `
+          <div class="dash-activity-row is-compact-row ${rowCls}">
+            <div class="dash-activity-main">
+              <div class="dash-activity-top">
+                <span class="uah-type-tag ${tm.cls}">${escapeHtml(tm.label)}</span>
+                ${!isConn ? naturePill : ''}
+                <span class="dash-activity-actor"><strong>${escapeHtml(actorPseudo)}</strong> ${iaBadge}</span>
+                <span class="dash-activity-title">${targetTxt}</span>
+              </div>
+              ${summaryTxt ? `<div class="dash-activity-summary">${summaryTxt}</div>` : ''}
+            </div>
+            <div class="dash-activity-date">${escapeHtml(dateTxt)}</div>
+          </div>
+        `;
+      }).join('');
+    } catch (err) {
+      console.error('Erreur chargement dernières activités admin:', err);
+      listEl.innerHTML = '<div class="empty-state-mini"><p>Impossible de charger les dernières activités.</p></div>';
+    }
+    return;
+  }
 
   const pid = state.activeProfileId;
   if (!pid) {
@@ -5812,17 +5882,6 @@ async function loadDashboardMemberActivities() {
       `;
       return;
     }
-
-    const typeMeta = {
-      USER_LOGIN: { cls: 'user-login', label: '🔐 Connexion', rowCls: 'is-connexion' },
-      QUESTION_ANSWER: { cls: 'question-answer', label: '🎯 Questionnaire', rowCls: 'is-reponse' },
-      IDENTITY_SELF: { cls: 'identity-self', label: '🧬 + sur moi', rowCls: 'is-reponse' },
-      IDENTITY_PARTNER: { cls: 'identity-partner', label: '💞 + sur l\'autre', rowCls: 'is-reponse' },
-      IDENTITY_CARD_UPDATE: { cls: 'card-update', label: '🪪 Fiche profil', rowCls: 'is-modification' },
-      ACCESS_REQUEST: { cls: 'question-answer', label: '🔑 Demande d\'accès', rowCls: 'is-info' },
-      MATCH_REQUEST: { cls: 'identity-partner', label: '💌 Demande de match', rowCls: 'is-info' },
-      PASSWORD_CHANGE: { cls: 'password', label: '🔒 Mot de passe', rowCls: 'is-modification' }
-    };
 
     listEl.innerHTML = acts.map(act => {
       const tm = typeMeta[act.action_type] || { cls: 'question-answer', label: act.action_type || 'Activité', rowCls: '' };
@@ -13803,7 +13862,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
     P: [
       { val: 1, label: 'Me gêne', meaning: 'Réticence si l\'autre le souhaite ou le pratique' },
       { val: 2, label: 'J\'accepte si besoin', meaning: 'Ouverture par compromis ou bienveillance' },
-      { val: 3, label: 'Indifférent', meaning: 'Aucune gêne ni attente particulière chez l\'autre' },
+      { val: 3, label: 'Peu m\'importe', meaning: 'Aucune gêne ni attente particulière chez l\'autre' },
       { val: 4, label: 'J\'aimerais qu\'il/elle aime', meaning: 'Souhait positif de partage avec l\'autre' },
       { val: 5, label: 'Obligatoire', meaning: 'Condition essentielle et indispensable chez l\'autre' },
       { val: 9, label: 'Rédhibitoire', meaning: 'Code rédhibitoire : Refus absolu chez l\'autre' }
@@ -13838,7 +13897,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
     P: [
       { val: 1, label: 'Me dérange', meaning: 'Trait qui suscite une gêne chez l\'autre' },
       { val: 2, label: 'Je peux m\'y adapter', meaning: 'Tolérable avec un effort d\'adaptation' },
-      { val: 3, label: 'Indifférent', meaning: 'Ni gênant ni requis chez le partenaire' },
+      { val: 3, label: 'Ça ne me dérange pas', meaning: 'Ni gênant ni requis chez le partenaire' },
       { val: 4, label: 'C\'est un atout', meaning: 'Qualité ou habitude appréciée chez l\'autre' },
       { val: 5, label: 'Indispensable', meaning: 'Attente forte et indispensable chez l\'autre' },
       { val: 9, label: 'Inacceptable', meaning: 'Code rédhibitoire : incompatible avec la relation' }
@@ -13900,7 +13959,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
     D: [
       { val: 1, label: 'Pas attiré(e)', meaning: 'Faible attirance pour cette situation' },
       { val: 2, label: 'Pourquoi pas', meaning: 'Ouverture selon l\'alchimie' },
-      { val: 3, label: 'Indifférent', meaning: 'Critère neutre' },
+      { val: 3, label: 'Sans importance', meaning: 'Critère neutre' },
       { val: 4, label: 'Attiré(e)', meaning: 'Véritable attirance' },
       { val: 5, label: 'Critère requis', meaning: 'Condition indispensable recherchée' },
       { val: 9, label: 'Exclu', meaning: 'Critère d\'exclusion formel' }
@@ -13908,7 +13967,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
     P: [
       { val: 1, label: 'Pas attiré(e)', meaning: 'Faible attirance chez le partenaire' },
       { val: 2, label: 'Pourquoi pas', meaning: 'Accepté selon l\'affinité globale' },
-      { val: 3, label: 'Indifférent', meaning: 'Sans importance chez le partenaire' },
+      { val: 3, label: 'Sans importance', meaning: 'Sans importance chez le partenaire' },
       { val: 4, label: 'Attiré(e)', meaning: 'Qualité recherchée chez le partenaire' },
       { val: 5, label: 'Critère requis', meaning: 'Condition indispensable chez le partenaire' },
       { val: 9, label: 'Exclu', meaning: 'Critère rédhibitoire chez le partenaire' }
@@ -15913,7 +15972,7 @@ function renderClioCurrentStep(shouldSpeak = true) {
     if (greetEl) greetEl.textContent = `${pseudo}, quels sont vos critères chez l'autre ?`;
     qTextEl.textContent = q.texte || '';
     if (hintEl) {
-      hintEl.textContent = 'Choisissez « Indifférent » ou vos tolérances.';
+      hintEl.textContent = 'Choisissez « Ouvert(e) à tout » ou vos tolérances.';
       hintEl.style.display = 'block';
     }
 
@@ -15934,7 +15993,7 @@ function renderClioCurrentStep(shouldSpeak = true) {
           </div>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-xs btn-primary" style="flex:1;" onclick="clioSubmitIdentityPartnerNumeric(${q.id}, false)">Enregistrer plage</button>
-            <button type="button" class="btn btn-xs btn-outline" onclick="clioSubmitIdentityPartnerNumeric(${q.id}, true)">Indifférent</button>
+            <button type="button" class="btn btn-xs btn-outline" onclick="clioSubmitIdentityPartnerNumeric(${q.id}, true)">Ouvert(e) à tout</button>
           </div>
         </div>
       `;
@@ -15953,7 +16012,7 @@ function renderClioCurrentStep(shouldSpeak = true) {
           </div>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-xs btn-primary" style="flex:1;" onclick="clioSubmitIdentityPartnerOptions(${q.id}, false)">Enregistrer sélection</button>
-            <button type="button" class="btn btn-xs btn-outline" onclick="clioSubmitIdentityPartnerOptions(${q.id}, true)">Indifférent</button>
+            <button type="button" class="btn btn-xs btn-outline" onclick="clioSubmitIdentityPartnerOptions(${q.id}, true)">Ouvert(e) à tout</button>
           </div>
         </div>
       `;
@@ -16094,7 +16153,7 @@ async function clioSubmitIdentityPartnerNumeric(qid, indifferent) {
   await savePartnerAnswer(qid, minV, maxV, [], !!indifferent, 'voix');
   renderIdentityDeckQuestions();
   clioState.answeredInSession += 1;
-  clioNotifySaved(indifferent ? '✅ Réponse enregistrée (Indifférent)' : `✅ Réponse enregistrée (${minV}–${maxV})`, 'Réponse enregistrée.');
+  clioNotifySaved(indifferent ? '✅ Réponse enregistrée (Ouvert(e) à tout)' : `✅ Réponse enregistrée (${minV}–${maxV})`, 'Réponse enregistrée.');
 }
 
 async function clioSubmitIdentityPartnerOptions(qid, indifferent) {
@@ -16103,14 +16162,14 @@ async function clioSubmitIdentityPartnerOptions(qid, indifferent) {
     const boxes = document.querySelectorAll('#clioPartnerOptsWrap input[type="checkbox"]:checked');
     options = Array.from(boxes).map(b => b.value);
     if (options.length === 0) {
-      showToast('⚠️ Cochez au moins une option ou cliquez sur Indifférent.');
+      showToast('⚠️ Cochez au moins une option ou cliquez sur Ouvert(e) à tout.');
       return;
     }
   }
   await savePartnerAnswer(qid, null, null, options, !!indifferent, 'voix');
   renderIdentityDeckQuestions();
   clioState.answeredInSession += 1;
-  clioNotifySaved(indifferent ? '✅ Réponse enregistrée (Indifférent)' : `✅ Réponse enregistrée (${options.length} option(s))`, 'Réponse enregistrée.');
+  clioNotifySaved(indifferent ? '✅ Réponse enregistrée (Ouvert(e) à tout)' : `✅ Réponse enregistrée (${options.length} option(s))`, 'Réponse enregistrée.');
 }
 
 function clioNotifySaved(message, spokenConfirmation = '', chosenSummary = '') {
@@ -16631,7 +16690,7 @@ function buildVoiceChoicesForCurrentStep() {
     return Array.from(new Set([...opts, ...baseNums]));
   }
   if (step.kind === 'identity-partner') {
-    return Array.from(new Set(['indifférent', 'peu importe', ...baseNums]));
+    return Array.from(new Set(['ouvert à tout', 'ouverte à tout', 'indifférent', 'peu importe', ...baseNums]));
   }
   return baseNums;
 }
@@ -17118,8 +17177,8 @@ function handleClioVoiceInput(rawInput) {
       }
     }
   } else if (step.kind === 'identity-partner') {
-    if (norms.some(n => n.includes('indifferent') || n.includes('peu importe'))) {
-      setClioListeningIndicator('state-received', '✅ Réponse bien reçue : « Indifférent »', { transcript: `« ${primaryRaw} »` });
+    if (norms.some(n => n.includes('ouvert a tout') || n.includes('ouverte a tout') || n.includes('indifferent') || n.includes('peu importe'))) {
+      setClioListeningIndicator('state-received', '✅ Réponse bien reçue : « Ouvert(e) à tout »', { transcript: `« ${primaryRaw} »` });
       if (step.question.kind === 'numeric') {
         clioSubmitIdentityPartnerNumeric(step.question.id, true);
       } else {

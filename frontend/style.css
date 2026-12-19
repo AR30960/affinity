@@ -11064,9 +11064,19 @@ select.ckp-input option {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 280px;
+  max-height: 292px;
   overflow-y: auto;
   padding-right: 6px;
+}
+
+.dash-pending-list:not(.is-compact) .dash-pending-row {
+  padding: 7px 12px;
+  min-height: 52px;
+  box-sizing: border-box;
+}
+
+.dash-pending-list:not(.is-compact) .dash-pending-row-main {
+  gap: 2px;
 }
 
 /* Vue compacte Abonné : affiche les 3 dernières lignes et rend les suivantes accessibles par défilement */
@@ -11210,7 +11220,7 @@ select.ckp-input option {
   border: 1px solid rgba(148, 163, 184, 0.22);
 }
 
-/* Liste des dernières activités du membre (Dashboard Invité & Abonné) */
+/* Liste des dernières activités (Admin : 5 lignes visibles ; Invité & Abonné : liste défilante) */
 .dash-member-activities-list {
   display: flex;
   flex-direction: column;
@@ -11218,6 +11228,35 @@ select.ckp-input option {
   max-height: 310px;
   overflow-y: auto;
   padding-right: 6px;
+}
+
+.dash-member-activities-list.is-admin-five {
+  max-height: 296px;
+  gap: 6px;
+}
+
+.dash-activity-row.is-compact-row {
+  padding: 6px 12px;
+  min-height: 54px;
+  box-sizing: border-box;
+}
+
+.dash-activity-row.is-compact-row .dash-activity-main {
+  gap: 2px;
+}
+
+.dash-activity-row.is-compact-row .dash-activity-summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-activity-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #7dd3fc;
 }
 
 .dash-member-activities-list::-webkit-scrollbar {

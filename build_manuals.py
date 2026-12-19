@@ -201,7 +201,7 @@ def generate_user_manual():
     add_p(doc, "Vous y renseignez vos réalités morphologiques, esthétiques et d'hygiène de vie : taille (stature en cm), poids (kg), silhouette, pointure, couleur des yeux et des cheveux, pilosité faciale (pour les hommes), bonnet et tour de poitrine (pour les femmes), style vestimentaire, origines culturelles, rythme de vie et cadre d'épanouissement. Récemment enrichi, ce module intègre également vos habitudes vis-à-vis du tabac/vape, de l'alcool, votre régime alimentaire, votre pratique sportive, votre cohabitation avec des animaux de compagnie et le port de tatouages/piercings.")
     
     add_h2(doc, "3.2 Module « + sur l'autre » (Type T - Critères de tolérance et préférences)")
-    add_p(doc, "Dans ce module miroir, vous délimitez vos préférences chez le partenaire recherché : plages numériques acceptées (ex : taille entre 165 cm et 185 cm) ou choix multiples de silhouettes, couleurs, styles et modes de vie. Si un aspect vous importe peu, cochez simplement la case « Indifférent » : elle accordera automatiquement une compatibilité maximale sur ce critère sans exiger de contrainte inutile.")
+    add_p(doc, "Dans ce module miroir, vous délimitez vos préférences chez le partenaire recherché : plages numériques acceptées (ex : taille entre 165 cm et 185 cm) ou choix multiples de silhouettes, couleurs, styles et modes de vie. Si un aspect vous importe peu, cochez simplement la case « Ouvert(e) à tout » : elle accordera automatiquement une compatibilité maximale sur ce critère sans exiger de contrainte inutile.")
 
     # SECTION 4 : QUESTIONNAIRES ET TYPE M
     add_h1(doc, "4. LES QUESTIONNAIRES THÉMATIQUES ET LE TYPE M")

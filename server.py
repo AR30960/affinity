@@ -3285,14 +3285,14 @@ MULTI_SCALE_PROFILES = {
         "V": {1: "Peu", 2: "Régulièrement", 3: "Souvent", 4: "Très souvent", 5: "Accro", 6: "Forte intensité", 7: "Intensif", 8: "Quasi-permanent", 9: "Jamais", 0: "Non renseigné"},
         "A": {1: "Peu", 2: "Régulièrement", 3: "Souvent", 4: "Très souvent", 5: "Accro", 6: "Forte intensité", 7: "Intensif", 8: "Quasi-permanent", 9: "Jamais", 0: "Non renseigné"},
         "D": {1: "Me gêne", 2: "Pour faire plaisir", 3: "Ne me gêne pas", 4: "J'en ai envie", 5: "Indispensable", 6: "Très souhaité", 7: "Prioritaire", 8: "Essentiel", 9: "Impossible", 0: "Non renseigné"},
-        "P": {1: "Me gêne", 2: "J'accepte si besoin", 3: "Indifférent", 4: "J'aimerais qu'il/elle aime", 5: "Obligatoire", 6: "Très souhaité", 7: "Prioritaire", 8: "Essentiel", 9: "Rédhibitoire", 0: "Non renseigné"},
+        "P": {1: "Me gêne", 2: "J'accepte si besoin", 3: "Peu m'importe", 4: "J'aimerais qu'il/elle aime", 5: "Obligatoire", 6: "Très souhaité", 7: "Prioritaire", 8: "Essentiel", 9: "Rédhibitoire", 0: "Non renseigné"},
     },
     "comportement": {
         "label": "Comportement / Caractère / Quotidien",
         "V": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Toujours", 9: "Jamais", 0: "Non renseigné"},
         "A": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Toujours", 9: "Jamais", 0: "Non renseigné"},
         "D": {1: "Je veux l'éviter", 2: "Je peux faire un effort", 3: "Peu importe", 4: "Découvrir ou Poursuivre", 5: "Prioritaire pour moi", 9: "Hors de question", 0: "Non renseigné"},
-        "P": {1: "Me dérange", 2: "Je peux m'y adapter", 3: "Indifférent", 4: "C'est un atout", 5: "Indispensable", 9: "Inacceptable", 0: "Non renseigné"},
+        "P": {1: "Me dérange", 2: "Je peux m'y adapter", 3: "Ça ne me dérange pas", 4: "C'est un atout", 5: "Indispensable", 9: "Inacceptable", 0: "Non renseigné"},
     },
     "valeurs": {
         "label": "Valeurs & Couple",
@@ -3305,8 +3305,8 @@ MULTI_SCALE_PROFILES = {
         "label": "Attirance / Critères partenaire",
         "V": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Exclusivement", 9: "Jamais", 0: "Non renseigné"},
         "A": {1: "Rarement", 2: "Parfois", 3: "Régulièrement", 4: "Souvent", 5: "Exclusivement", 9: "Jamais", 0: "Non renseigné"},
-        "D": {1: "Pas attiré(e)", 2: "Pourquoi pas", 3: "Indifférent", 4: "Attiré(e)", 5: "Critère requis", 9: "Exclu", 0: "Non renseigné"},
-        "P": {1: "Pas attiré(e)", 2: "Pourquoi pas", 3: "Indifférent", 4: "Attiré(e)", 5: "Critère requis", 9: "Exclu", 0: "Non renseigné"},
+        "D": {1: "Pas attiré(e)", 2: "Pourquoi pas", 3: "Sans importance", 4: "Attiré(e)", 5: "Critère requis", 9: "Exclu", 0: "Non renseigné"},
+        "P": {1: "Pas attiré(e)", 2: "Pourquoi pas", 3: "Sans importance", 4: "Attiré(e)", 5: "Critère requis", 9: "Exclu", 0: "Non renseigné"},
     },
 }
 
@@ -3703,7 +3703,7 @@ def evaluate_identity_compatibility(profile1_id, profile2_id, conn=None):
                     if fb_txt is not None:
                         v_txt = fb_txt
 
-                # 1. Indifférent
+                # 1. Ouvert(e) à tout (Indifférent)
                 if criterion.get("indifferent"):
                     val_display = f"{v_num} {unit}" if v_num is not None else (v_txt or "Non précisé")
                     details.append({
@@ -3711,10 +3711,10 @@ def evaluate_identity_compatibility(profile1_id, profile2_id, conn=None):
                         "kind": kind,
                         "unit": unit,
                         "status": "compatible",
-                        "badge": "✅ Indifférent",
+                        "badge": "✅ Ouvert(e) à tout",
                         "is_indifferent": True,
                         "valeur_cible": val_display,
-                        "detail": "Aucune exigence particulière (Tolérance ouverte / Indifférent)"
+                        "detail": "Aucune exigence particulière (Ouvert(e) à tout)"
                     })
                     continue
 
@@ -8487,7 +8487,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     q_suj = q_inf["sujet"] if q_inf else f"Question #{qid}"
                     q_txt = q_inf["texte"] if q_inf else ""
                     if indiff:
-                        summ = f"+ sur l'autre ({q_suj}) : Indifférent"
+                        summ = f"+ sur l'autre ({q_suj}) : Ouvert(e) à tout"
                     elif min_v is not None and max_v is not None:
                         min_disp = int(float(min_v)) if float(min_v) == int(float(min_v)) else min_v
                         max_disp = int(float(max_v)) if float(max_v) == int(float(max_v)) else max_v
