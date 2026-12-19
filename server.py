@@ -3350,7 +3350,9 @@ def resolve_question_scale_profile(q_meta=None):
     return "pratique"
 
 def resolve_question_enabled_axes(q_meta=None):
-    """Retourne les axes actifs pour une question (tout ou sous-ensemble de V, A, D, P)."""
+    """Retourne les axes actifs pour une question (tout ou sous-ensemble de V, A, D, P).
+    Pour les questions ciblées Homme (1) ou Femme (2), l'axe P (Partage) n'est jamais demandé.
+    """
     if not isinstance(q_meta, dict):
         return ["V", "A", "D", "P"]
     q_type = str(q_meta.get("type") or "M").upper()
@@ -3358,14 +3360,19 @@ def resolve_question_enabled_axes(q_meta=None):
         return ["G"]
     if q_type in ("P", "T"):
         return []
+    try:
+        cible_val = int(q_meta.get("cible") if q_meta.get("cible") is not None else 0)
+    except (ValueError, TypeError):
+        cible_val = 0
+    allowed_order = ("V", "A", "D") if cible_val in (1, 2) else ("V", "A", "D", "P")
     cfg = parse_question_config(q_meta.get("config_reponses"))
     raw_axes = cfg.get("enabled_axes")
     if isinstance(raw_axes, list) and len(raw_axes) > 0:
         wanted = {str(x).upper() for x in raw_axes}
-        valid = [ax for ax in ("V", "A", "D", "P") if ax in wanted]
+        valid = [ax for ax in allowed_order if ax in wanted]
         if valid:
             return valid
-    return ["V", "A", "D", "P"]
+    return list(allowed_order)
 
 def get_axis_label_raw(q_meta, axis, val):
     """Retourne le libellé textuel seul d'une réponse pour une question et un axe donnés."""
@@ -4053,7 +4060,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
     # 3. Récupérer toutes les réponses des deux profils
     c.execute("""
         SELECT a.profile_id, a.question_id, a.axis, a.value, COALESCE(a.is_private, 0) as is_private,
-               q.thematique, q.sujet, q.classe, q.type, q.texte, q.pack_id, q.config_reponses, p.nom as pack_nom
+               q.thematique, q.sujet, q.classe, q.cible, q.type, q.texte, q.pack_id, q.config_reponses, p.nom as pack_nom
         FROM answers a
         JOIN questions q ON a.question_id = q.id
         LEFT JOIN question_packs p ON q.pack_id = p.id
@@ -4079,6 +4086,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
             "thematique": r["thematique"],
             "sujet": r["sujet"],
             "classe": r["classe"],
+            "cible": int(r["cible"] or 0),
             "type": r["type"],
             "texte": r["texte"],
             "pack_id": r["pack_id"],
@@ -4340,6 +4348,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
                 "thematique": th,
                 "sujet": suj,
                 "classe": q["classe"],
+                "cible": q.get("cible", 0),
                 "type": q["type"],
                 "pack_id": q.get("pack_id", 1),
                 "pack_nom": q.get("pack_nom", "Jeu 1"),
@@ -4960,6 +4969,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
                 full_text = f"{r['parent_texte']} — {r['texte']}" if r["parent_texte"] else r["texte"]
                 q_row_meta = {
                     "type": r["type"] or "MULTI",
+                    "cible": int(r["cible"] or 0),
                     "sujet": r["sujet"] or "Général",
                     "thematique": r["thematique"] or "Général",
                     "config_reponses": r["config_reponses"],
@@ -8644,7 +8654,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 nature = "Modification" if is_modification else "1ère saisie"
                 action_category = "modification" if is_modification else "reponse"
 
-                c.execute("SELECT texte, sujet, classe, type, config_reponses FROM questions WHERE id = ?", (qid,))
+                c.execute("SELECT texte, sujet, classe, type, cible, config_reponses FROM questions WHERE id = ?", (qid,))
                 q_info = c.fetchone()
                 q_meta_dict = dict(q_info) if q_info else None
                 q_txt = q_info["texte"] if q_info else f"Question #{qid}"

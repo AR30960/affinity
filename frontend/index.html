@@ -3171,7 +3171,7 @@
           </div>
           <div class="form-group col">
             <label for="editQCible">Cible *</label>
-            <select id="editQCible" class="form-control">
+            <select id="editQCible" class="form-control" onchange="toggleConfigReponsesSection()">
               <option value="0">0 - Mixte (Tous)</option>
               <option value="1">1 - Hommes</option>
               <option value="2">2 - Femmes</option>
@@ -3224,10 +3224,13 @@
                   <input type="checkbox" id="chkAxisD" class="chk-multi-axis" value="D" checked onchange="onEditQMultiAxesChanged(this)">
                   <span><strong>D</strong> — Au futur</span>
                 </label>
-                <label style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12.5px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;">
+                <label id="lblChkAxisP" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12.5px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:6px; padding:5px 10px;">
                   <input type="checkbox" id="chkAxisP" class="chk-multi-axis" value="P" checked onchange="onEditQMultiAxesChanged(this)">
                   <span><strong>P</strong> — Chez l'autre</span>
                 </label>
+              </div>
+              <div id="hintAxisPCible" style="display:none; font-size:11.5px; color:var(--text-dim); margin-top:6px;">
+                ℹ️ L'axe <strong>(P) Partage</strong> n'est pas demandé pour les questions ciblées Homme (1) ou Femme (2).
               </div>
             </div>
 
@@ -4806,6 +4809,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=78"></script>
+  <script src="app.js?v=79"></script>
 </body>
 </html>

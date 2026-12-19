@@ -1547,12 +1547,14 @@ function initEventListeners() {
       }
     } else if (typeVal === 'M' || typeVal === 'MULTI') {
       const scaleProfile = document.getElementById('editQScaleProfile')?.value || 'auto';
-      const enabledAxes = ['V', 'A', 'D', 'P'].filter(ax => document.getElementById(`chkAxis${ax}`)?.checked);
-      const isDefaultAxes = enabledAxes.length === 4 || enabledAxes.length === 0;
+      const cibleInt = parseInt(document.getElementById('editQCible')?.value || '0', 10);
+      const allowedFull = (cibleInt === 1 || cibleInt === 2) ? ['V', 'A', 'D'] : ['V', 'A', 'D', 'P'];
+      const enabledAxes = allowedFull.filter(ax => document.getElementById(`chkAxis${ax}`)?.checked);
+      const isDefaultAxes = enabledAxes.length === allowedFull.length || enabledAxes.length === 0;
       if (scaleProfile !== 'auto' || !isDefaultAxes) {
         configReponses = {
           scale_profile: scaleProfile,
-          enabled_axes: enabledAxes.length > 0 ? enabledAxes : ['V', 'A', 'D', 'P']
+          enabled_axes: enabledAxes.length > 0 ? enabledAxes : allowedFull
         };
       }
     }
@@ -11775,7 +11777,11 @@ function openAddQuestionModal() {
   if (scaleProfSel) scaleProfSel.value = 'auto';
   ['V', 'A', 'D', 'P'].forEach(ax => {
     const chk = document.getElementById(`chkAxis${ax}`);
-    if (chk) chk.checked = true;
+    if (chk) {
+      chk.checked = true;
+      chk.disabled = false;
+      delete chk.dataset.restoreOnMixte;
+    }
   });
   document.getElementById('modeReponseSelect').checked = true;
   document.getElementById('modeReponseNumeric').checked = false;
@@ -11882,7 +11888,11 @@ function openEditQuestionModal(qid) {
   );
   ['V', 'A', 'D', 'P'].forEach(ax => {
     const chk = document.getElementById(`chkAxis${ax}`);
-    if (chk) chk.checked = activeAxesSet.has(ax);
+    if (chk) {
+      chk.disabled = false;
+      delete chk.dataset.restoreOnMixte;
+      chk.checked = activeAxesSet.has(ax);
+    }
   });
 
   if (cfg && cfg.mode === 'numeric') {
@@ -11967,6 +11977,35 @@ function toggleConfigReponsesSection() {
     if (secRep) secRep.style.display = 'block';
     if (boxIdentity) boxIdentity.style.display = 'none';
     if (boxMulti) boxMulti.style.display = 'block';
+    const cibleVal = parseInt(document.getElementById('editQCible')?.value || '0', 10);
+    const chkP = document.getElementById('chkAxisP');
+    const lblP = document.getElementById('lblChkAxisP');
+    const hintP = document.getElementById('hintAxisPCible');
+    if (cibleVal === 1 || cibleVal === 2) {
+      if (chkP) {
+        if (chkP.checked) chkP.dataset.restoreOnMixte = '1';
+        chkP.checked = false;
+        chkP.disabled = true;
+      }
+      if (lblP) {
+        lblP.style.opacity = '0.45';
+        lblP.style.cursor = 'not-allowed';
+      }
+      if (hintP) hintP.style.display = 'block';
+    } else {
+      if (chkP) {
+        chkP.disabled = false;
+        if (chkP.dataset.restoreOnMixte === '1') {
+          chkP.checked = true;
+          delete chkP.dataset.restoreOnMixte;
+        }
+      }
+      if (lblP) {
+        lblP.style.opacity = '';
+        lblP.style.cursor = 'pointer';
+      }
+      if (hintP) hintP.style.display = 'none';
+    }
     updateEditQMultiAxesPreview();
   } else {
     // Type G : aucun bloc affiché
@@ -14025,16 +14064,18 @@ function resolveQuestionEnabledAxes(qObj) {
   const qType = String(qObj.type || 'M').toUpperCase();
   if (qType === 'G') return ['G'];
   if (qType === 'P' || qType === 'T') return [];
+  const qCible = Number(qObj.cible || 0);
+  const allowedOrder = (qCible === 1 || qCible === 2) ? ['V', 'A', 'D'] : ['V', 'A', 'D', 'P'];
   const cfg = parseQuestionConfig(qObj.config_reponses);
   const raw = Array.isArray(cfg.enabled_axes) && cfg.enabled_axes.length > 0
     ? cfg.enabled_axes
     : (Array.isArray(qObj.enabled_axes) && qObj.enabled_axes.length > 0 ? qObj.enabled_axes : null);
   if (raw) {
     const wanted = new Set(raw.map(x => String(x).toUpperCase()));
-    const valid = ['V', 'A', 'D', 'P'].filter(ax => wanted.has(ax));
+    const valid = allowedOrder.filter(ax => wanted.has(ax));
     if (valid.length > 0) return valid;
   }
-  return ['V', 'A', 'D', 'P'];
+  return allowedOrder;
 }
 
 function getQuestionAxisScales(qOrProfile, axis) {
