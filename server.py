@@ -6542,7 +6542,29 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.end_headers()
 
+    def _maybe_redirect_secondary_domain(self):
+        """Redirige en 301 les domaines secondaires (.com / .net) vers le domaine canonique affinity30.fr."""
+        raw_host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").strip().lower()
+        # Gestion d'éventuels hôtes multiples dans X-Forwarded-Host et suppression du port
+        host = raw_host.split(",")[0].strip().split(":")[0]
+        if host in ("affinity30.com", "www.affinity30.com", "affinity30.net", "www.affinity30.net"):
+            target_path = self.path if self.path.startswith("/") else f"/{self.path}"
+            target_url = f"https://affinity30.fr{target_path}"
+            self.send_response(301)
+            self.send_header("Location", target_url)
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            return True
+        return False
+
+    def do_HEAD(self):
+        if self._maybe_redirect_secondary_domain():
+            return
+        return super().do_HEAD()
+
     def do_GET(self):
+        if self._maybe_redirect_secondary_domain():
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         
