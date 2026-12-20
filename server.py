@@ -1283,6 +1283,14 @@ def init_db():
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    # Migration douce des anciens modèles Gemini arrêtés vers le modèle économique actif
+    c.execute("""
+        UPDATE app_settings
+        SET value = 'gemini-3.5-flash-lite', updated_at = CURRENT_TIMESTAMP
+        WHERE key = 'ai_model_gemini'
+          AND value IN ('gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash')
+    """)
+    conn.commit()
     
     # Données d'amorçage (Seed data)
     c.execute('SELECT COUNT(*) as count FROM question_packs')
@@ -5130,12 +5138,12 @@ _AI_PROVIDERS_CATALOG = {
     "gemini": {
         "id": "gemini",
         "label": "Google Gemini",
-        "default_model": "gemini-2.0-flash",
-        "models": ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-pro"],
+        "default_model": "gemini-3.5-flash-lite",
+        "models": ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash"],
         "requires_key": True,
         "env_key": "GEMINI_API_KEY",
         "env_model": "GEMINI_MODEL",
-        "description": "Modèles Gemini via API Google AI Studio / Generative Language."
+        "description": "Modèles Gemini via API Google AI Studio (Flash-Lite économique par défaut)."
     },
     "openai": {
         "id": "openai",
@@ -5183,6 +5191,16 @@ _AI_PROVIDERS_CATALOG = {
 }
 
 _AI_EXTERNAL_PRIORITY = ("gemini", "openai", "anthropic", "mistral", "groq")
+_DEPRECATED_GEMINI_MODELS = {"gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-pro", "gemini-1.5-flash"}
+
+
+def _normalize_provider_model(prov_id: str, raw_model: str) -> str:
+    m = (raw_model or "").strip()
+    if not m:
+        return ""
+    if prov_id == "gemini" and m in _DEPRECATED_GEMINI_MODELS:
+        return _AI_PROVIDERS_CATALOG["gemini"]["default_model"]
+    return m
 
 
 def _mask_secret_value(val: str) -> str:
@@ -5232,10 +5250,10 @@ def _resolve_ai_runtime_config(override_provider=None, override_model=None, over
             eff_key = ""
             key_source = "none"
 
-        db_model = (db_cfg.get(f"ai_model_{prov_id}") or "").strip()
-        env_model = os.environ.get(meta["env_model"], "").strip() if meta.get("env_model") else ""
+        db_model = _normalize_provider_model(prov_id, db_cfg.get(f"ai_model_{prov_id}") or "")
+        env_model = _normalize_provider_model(prov_id, os.environ.get(meta["env_model"], "") if meta.get("env_model") else "")
         if override_model is not None and prov_id == selected_provider and override_model.strip():
-            eff_model = override_model.strip()
+            eff_model = _normalize_provider_model(prov_id, override_model)
         elif db_model:
             eff_model = db_model
         elif env_model:
@@ -7291,8 +7309,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     meta = _AI_PROVIDERS_CATALOG[pid_key]
                     db_k = (db_cfg.get(f"ai_api_key_{pid_key}") or "").strip()
                     env_k = os.environ.get(meta["env_key"], "").strip() if meta.get("env_key") else ""
-                    db_m = (db_cfg.get(f"ai_model_{pid_key}") or "").strip()
-                    env_m = os.environ.get(meta["env_model"], "").strip() if meta.get("env_model") else ""
+                    db_m = _normalize_provider_model(pid_key, db_cfg.get(f"ai_model_{pid_key}") or "")
+                    env_m = _normalize_provider_model(pid_key, os.environ.get(meta["env_model"], "") if meta.get("env_model") else "")
                     providers_out.append({
                         "id": pid_key,
                         "label": meta["label"],
