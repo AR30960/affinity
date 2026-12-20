@@ -6427,7 +6427,7 @@ function renderQuestionsDeck() {
   const hierarchieFilter = document.getElementById('qFilterHierarchie')?.value || 'ALL';
   const qSearchQuery = document.getElementById('qFilterSearchInput')?.value || '';
 
-  const filtered = eligible.filter(q => {
+  const matchesNonStatusFilters = (q) => {
     if (qSearchQuery.trim() && !matchesQuestionTextQuery(q, qSearchQuery)) return false;
     if (packFilter !== 'ALL' && String(q.pack_id) !== String(packFilter)) return false;
     if (classeFilter !== 'ALL' && String(q.classe) !== String(classeFilter)) return false;
@@ -6435,14 +6435,36 @@ function renderQuestionsDeck() {
     if (themaFilter !== 'ALL' && normalizeThematique(q.thematique) !== themaFilter) return false;
     if (sujetFilter !== 'ALL' && String(q.sujet) !== String(sujetFilter)) return false;
     if (cibleFilter !== 'ALL' && String(q.cible) !== String(cibleFilter)) return false;
-    if (statusFilter === 'UNANSWERED' && isQuestionAnswered(q)) return false;
-    if (statusFilter === 'ANSWERED' && !isQuestionAnswered(q)) return false;
     if (hierarchieFilter === 'MAIN') {
       // Question principale : pas de parent ou question de classe 8
       if (q.n_quest_lie && q.n_quest_lie !== 0 && q.n_quest_lie !== q.id && q.classe !== 8) return false;
     } else if (hierarchieFilter === 'SUB') {
       // Sous-question : a un parent distinct et n'est pas de classe 8
       if (!q.n_quest_lie || q.n_quest_lie === 0 || q.n_quest_lie === q.id || q.classe === 8) return false;
+    }
+    return true;
+  };
+
+  // En filtre "Non répondues uniquement", si les questions attachées ne sont pas masquées,
+  // conserver la question principale à sa place tant qu'il reste au moins une question attachée non répondue.
+  const parentsWithPendingSubIds = new Set();
+  if (statusFilter === 'UNANSWERED' && hierarchieFilter === 'ALL') {
+    eligible.forEach(sq => {
+      const isAttachedSub = Boolean(sq.n_quest_lie && sq.n_quest_lie !== 0 && sq.n_quest_lie !== sq.id && sq.classe !== 8);
+      if (!isAttachedSub) return;
+      if (!matchesNonStatusFilters(sq)) return;
+      if (!isQuestionAnswered(sq)) {
+        parentsWithPendingSubIds.add(sq.n_quest_lie);
+      }
+    });
+  }
+
+  const filtered = eligible.filter(q => {
+    if (!matchesNonStatusFilters(q)) return false;
+    if (statusFilter === 'UNANSWERED') {
+      if (isQuestionAnswered(q) && !parentsWithPendingSubIds.has(q.id)) return false;
+    } else if (statusFilter === 'ANSWERED') {
+      if (!isQuestionAnswered(q)) return false;
     }
     return true;
   });
