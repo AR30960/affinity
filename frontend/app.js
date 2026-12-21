@@ -10805,31 +10805,57 @@ function renderIdentityPreCheckResults(compat) {
     const p1Dir = compat.p1_towards_p2 || { evaluator: 'Vous', target: 'L\'autre', criteria: [] };
     const p2Dir = compat.p2_towards_p1 || { evaluator: 'L\'autre', target: 'Vous', criteria: [] };
 
-    const renderCritHtml = (critList) => {
-      if (!critList || critList.length === 0) {
-        return `<div style="font-size:12px; color:var(--text-dim); padding:10px; font-style:italic;">Aucune tolérance restrictive définie</div>`;
+    const renderSingleCritCard = (c) => {
+      if (!c) {
+        return `<div class="tic-crit-card crit-inconnu" style="opacity:0.45; display:flex; align-items:center; justify-content:center; height:100%; box-sizing:border-box;"><span style="font-size:11.5px; color:var(--text-dim); font-style:italic;">— Non applicable</span></div>`;
       }
-      return critList.map(c => {
-        let cardCls = 'crit-inconnu';
-        let bCls = 'b-neutral';
-        if (c.status === 'compatible') {
-          cardCls = 'crit-compatible';
-          bCls = 'b-compat';
-        } else if (c.status === 'incompatible') {
-          cardCls = 'crit-incompatible';
-          bCls = 'b-incompat';
-        }
-        return `
-          <div class="tic-crit-card ${cardCls}">
-            <div class="tic-crit-top">
-              <span class="tic-crit-name">${c.dimension}</span>
-              <span class="tic-crit-badge ${bCls}">${c.badge}</span>
-            </div>
-            <div class="tic-crit-detail">${c.detail}</div>
+      let cardCls = 'crit-inconnu';
+      let bCls = 'b-neutral';
+      if (c.status === 'compatible') {
+        cardCls = 'crit-compatible';
+        bCls = 'b-compat';
+      } else if (c.status === 'incompatible') {
+        cardCls = 'crit-incompatible';
+        bCls = 'b-incompat';
+      }
+      return `
+        <div class="tic-crit-card ${cardCls}" style="height:100%; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-between;">
+          <div class="tic-crit-top">
+            <span class="tic-crit-name">${c.dimension}</span>
+            <span class="tic-crit-badge ${bCls}">${c.badge}</span>
           </div>
-        `;
-      }).join('');
+          <div class="tic-crit-detail">${c.detail}</div>
+        </div>
+      `;
     };
+
+    // Alignement ligne par ligne des attentes réciproques (même critère face à face)
+    const p1List = Array.isArray(p1Dir.criteria) ? p1Dir.criteria : [];
+    const p2List = Array.isArray(p2Dir.criteria) ? p2Dir.criteria : [];
+    const p2ByDim = new Map();
+    p2List.forEach(c => {
+      const k = (c.dimension || '').trim().toLowerCase();
+      if (!p2ByDim.has(k)) p2ByDim.set(k, []);
+      p2ByDim.get(k).push(c);
+    });
+    const alignedRows = [];
+    const usedP2 = new Set();
+    p1List.forEach(c1 => {
+      const k = (c1.dimension || '').trim().toLowerCase();
+      const bucket = p2ByDim.get(k) || [];
+      const match = bucket.find(x => !usedP2.has(x)) || null;
+      if (match) usedP2.add(match);
+      alignedRows.push({ left: c1, right: match });
+    });
+    p2List.forEach(c2 => {
+      if (!usedP2.has(c2)) {
+        alignedRows.push({ left: null, right: c2 });
+      }
+    });
+
+    const alignedGridHtml = alignedRows.length === 0
+      ? `<div style="grid-column: 1 / -1; font-size:12px; color:var(--text-dim); padding:10px; font-style:italic;">Aucune tolérance restrictive définie</div>`
+      : alignedRows.map(row => `${renderSingleCritCard(row.left)}${renderSingleCritCard(row.right)}`).join('');
 
     bodyEl.innerHTML = `
       <div class="mipc-summary-row">
@@ -10840,15 +10866,10 @@ function renderIdentityPreCheckResults(compat) {
           ${(compat.unknown_count || 0) > 0 ? `<span class="mipc-stat-pill pill-neutral">? ${compat.unknown_count} non précisé(s)</span>` : ''}
         </div>
       </div>
-      <div class="tic-columns-grid">
-        <div class="tic-col">
-          <div class="tic-col-title">👤 Attentes de ${p1Dir.evaluator} envers ${p1Dir.target}</div>
-          <div class="tic-criteria-list">${renderCritHtml(p1Dir.criteria)}</div>
-        </div>
-        <div class="tic-col">
-          <div class="tic-col-title">👥 Attentes de ${p2Dir.evaluator} envers ${p2Dir.target}</div>
-          <div class="tic-criteria-list">${renderCritHtml(p2Dir.criteria)}</div>
-        </div>
+      <div class="tic-columns-grid" style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px 16px; align-items:stretch;">
+        <div class="tic-col-title" style="margin:0;">👤 Attentes de ${p1Dir.evaluator} envers ${p1Dir.target}</div>
+        <div class="tic-col-title" style="margin:0;">👥 Attentes de ${p2Dir.evaluator} envers ${p2Dir.target}</div>
+        ${alignedGridHtml}
       </div>
     `;
   }

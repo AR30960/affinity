@@ -4211,10 +4211,10 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
             other = v2 if v1 == 9 else v1
             if other >= 3:
                 return 0.0
-            return 0.25 if other == 1 else 0.10
-        # Échelle 1 à 5 (écart max 4) avec courbe discriminante : 1 vs 5 -> 0%, 1 vs 4 -> ~30%
+            return 0.20 if other == 1 else 0.05
+        # Échelle 1 à 5 (écart max 4) : courbe plus sévère (diff=1 -> ~65%, diff=2 -> ~41%, diff=3 -> ~19%, diff=4 -> 0%)
         diff = abs(float(v1) - float(v2))
-        return max(0.0, 1.0 - (diff / 4.0) ** 1.25)
+        return max(0.0, 1.0 - (diff / 4.0) ** 0.75)
 
     def compute_g_similarity(v1, v2):
         # 0 = non répondu ; 1=J'aime, 2=Je n'aime pas, 3=Sans plus, 4=J'adore, 5=Je déteste, 6=Allergique, 7=Inconnu
@@ -4223,10 +4223,10 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         if v1 == v2:
             return 1.0
         # Position sémantique de -1.0 (rejet/allergie) à +1.0 (j'adore)
-        sem_pos = {4: 1.0, 1: 0.65, 3: 0.0, 2: -0.60, 5: -0.95, 6: -1.0}
+        sem_pos = {4: 1.0, 1: 0.65, 3: 0.0, 2: -0.65, 5: -0.95, 6: -1.0}
         if v1 in sem_pos and v2 in sem_pos:
             d = abs(sem_pos[v1] - sem_pos[v2]) / 2.0
-            return max(0.0, 1.0 - d ** 1.15)
+            return max(0.0, 1.0 - d ** 0.80)
         return compute_axis_similarity(v1, v2)
 
     for qid in common_questions:
@@ -4297,15 +4297,15 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
                 if pair == (5, 5):
                     return 1.0
                 if pair == (4, 5):
-                    return 0.90
+                    return 0.88
                 if pair == (4, 4):
-                    return 0.85
+                    return 0.80
                 if pair == (3, 3):
-                    return 0.75
+                    return 0.55
                 if pair == (3, 4):
-                    return 0.72
+                    return 0.62
                 if pair == (3, 5):
-                    return 0.60
+                    return 0.45
                 return compute_axis_similarity(desire, share)
 
             if "D" in enabled_axes and "P" in enabled_axes:
@@ -4472,7 +4472,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
 
     raw_global_percent = (accumulated_score / total_weights) * 100 if total_weights > 0 else 0
     incomp_ratio = (len(incompatibilites) / len(questions_details)) if questions_details else 0.0
-    incomp_malus = min(22.0, incomp_ratio * 140.0)
+    incomp_malus = min(30.0, incomp_ratio * 180.0)
     global_score_percent = round(max(0.0, raw_global_percent - incomp_malus), 1)
     
     # Détail par thématique
