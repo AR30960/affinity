@@ -12019,6 +12019,8 @@ function toggleConfigReponsesSection() {
   const lblNum = document.getElementById('labelModeNumeric');
   const lblSel = document.getElementById('labelModeSelect');
   const hintT = document.getElementById('hintModeSelectT');
+  const hintCibleT = document.getElementById('hintCibleTypeT');
+  if (hintCibleT) hintCibleT.style.display = (tp === 'T') ? 'block' : 'none';
 
   // Cohérence entre le type et la classe
   if (tp === 'P' || tp === 'T') {
