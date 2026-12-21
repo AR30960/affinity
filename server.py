@@ -4087,7 +4087,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         FROM answers a
         JOIN questions q ON a.question_id = q.id
         LEFT JOIN question_packs p ON q.pack_id = p.id
-        WHERE a.profile_id IN (?, ?)
+        WHERE a.profile_id IN (?, ?) AND q.id > 0
     """, (profile1_id, profile2_id))
     rows = c.fetchall()
     
@@ -6760,7 +6760,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     packs_res = []
                     for pk in all_packs:
                         has_pk = (allowed_packs == "ALL") or (pk["id"] in allowed_packs)
-                        c.execute(f"SELECT id, classe FROM questions WHERE pack_id = ? AND classe != 8 AND status = 'validated' {cible_clause}", (pk["id"],))
+                        c.execute(f"SELECT id, classe FROM questions WHERE id > 0 AND pack_id = ? AND classe != 8 AND status = 'validated' {cible_clause}", (pk["id"],))
                         pk_rows = [dict(r) for r in c.fetchall()]
                         cnt = len(pk_rows)
                         pk_allowed_rows = [
@@ -6799,12 +6799,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         8: "Classe 8 - Identité",
                         9: "Classe 9 - Interdits / Fantasmes"
                     }
-                    c.execute(f"SELECT DISTINCT classe FROM questions WHERE classe != 8 AND status = 'validated' {cible_clause} ORDER BY classe ASC")
+                    c.execute(f"SELECT DISTINCT classe FROM questions WHERE id > 0 AND classe != 8 AND status = 'validated' {cible_clause} ORDER BY classe ASC")
                     db_classes = [row["classe"] for row in c.fetchall()]
                     classes_res = []
                     for cl in db_classes:
                         has_cl = (allowed_classes == "ALL") or (cl in allowed_classes)
-                        c.execute(f"SELECT id, thematique, sujet, pack_id FROM questions WHERE classe = ? AND status = 'validated' {cible_clause} ORDER BY thematique ASC", (cl,))
+                        c.execute(f"SELECT id, thematique, sujet, pack_id FROM questions WHERE id > 0 AND classe = ? AND status = 'validated' {cible_clause} ORDER BY thematique ASC", (cl,))
                         q_rows = [dict(r) for r in c.fetchall()]
                         cnt = len(q_rows)
                         cl_allowed_rows = [
@@ -7900,16 +7900,16 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     LEFT JOIN questions parent ON q.n_quest_lie = parent.id AND q.n_quest_lie != 0
                 """
                 if filter_parent is not None:
-                    sql = base_select + " WHERE q.n_quest_lie = ? ORDER BY q.id ASC"
+                    sql = base_select + " WHERE q.id > 0 AND q.n_quest_lie = ? ORDER BY q.id ASC"
                     c.execute(sql, (int(filter_parent),))
                 elif requested_status == "all":
-                    sql = base_select + " ORDER BY q.thematique, q.sujet, q.id"
+                    sql = base_select + " WHERE q.id > 0 ORDER BY q.thematique, q.sujet, q.id"
                     c.execute(sql)
                 elif requested_status == "pending_review":
-                    sql = base_select + " WHERE q.status = 'pending_review' ORDER BY q.classe, q.id"
+                    sql = base_select + " WHERE q.id > 0 AND q.status = 'pending_review' ORDER BY q.classe, q.id"
                     c.execute(sql)
                 else:
-                    sql = base_select + " WHERE (q.status = 'validated' OR q.status IS NULL) ORDER BY q.thematique, q.sujet, q.id"
+                    sql = base_select + " WHERE q.id > 0 AND (q.status = 'validated' OR q.status IS NULL) ORDER BY q.thematique, q.sujet, q.id"
                     c.execute(sql)
                 questions = [enrich_question_scale_meta(dict(row)) for row in c.fetchall()]
                 conn.close()
@@ -7958,7 +7958,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             elif path == "/api/stats":
                 c.execute("SELECT COUNT(*) as nb_profiles FROM profiles")
                 nb_p = c.fetchone()["nb_profiles"]
-                c.execute("SELECT COUNT(*) as nb_questions FROM questions")
+                c.execute("SELECT COUNT(*) as nb_questions FROM questions WHERE id > 0")
                 nb_q = c.fetchone()["nb_questions"]
                 c.execute("SELECT COUNT(*) as nb_answers FROM answers")
                 nb_a = c.fetchone()["nb_answers"]
