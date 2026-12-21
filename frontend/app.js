@@ -12246,7 +12246,7 @@ async function switchBankView(view, options = {}) {
   });
 
   if (view === 'active') {
-    if (activeContainer) activeContainer.style.display = 'block';
+    if (activeContainer) activeContainer.style.display = '';
     if (arbitrageContainer) arbitrageContainer.style.display = 'none';
     if (statsContainer) statsContainer.style.display = 'none';
     if (btnActive) {

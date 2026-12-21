@@ -5846,6 +5846,10 @@ select.ckp-input option {
     padding-bottom: 24px;
   }
 
+  #tab-questions-bank.active > #bankViewActiveContainer > #bankQuestionsDeck > * {
+    flex-shrink: 0;
+  }
+
   #tab-questions-bank.active > #bankViewArbitrageContainer,
   #tab-questions-bank.active > #bankViewStatsContainer {
     flex: 1 1 auto;
