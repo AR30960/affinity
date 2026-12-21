@@ -5842,8 +5842,36 @@ select.ckp-input option {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding-right: 8px;
+    padding-right: 10px;
     padding-bottom: 24px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(56, 189, 248, 0.55) rgba(255, 255, 255, 0.05);
+  }
+
+  #tab-questions-bank.active > #bankViewActiveContainer > #bankQuestionsDeck::-webkit-scrollbar,
+  #tab-questions-bank.active > #bankViewArbitrageContainer::-webkit-scrollbar,
+  #tab-questions-bank.active > #bankViewStatsContainer::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  #tab-questions-bank.active > #bankViewActiveContainer > #bankQuestionsDeck::-webkit-scrollbar-track,
+  #tab-questions-bank.active > #bankViewArbitrageContainer::-webkit-scrollbar-track,
+  #tab-questions-bank.active > #bankViewStatsContainer::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 999px;
+  }
+
+  #tab-questions-bank.active > #bankViewActiveContainer > #bankQuestionsDeck::-webkit-scrollbar-thumb,
+  #tab-questions-bank.active > #bankViewArbitrageContainer::-webkit-scrollbar-thumb,
+  #tab-questions-bank.active > #bankViewStatsContainer::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.5);
+    border-radius: 999px;
+  }
+
+  #tab-questions-bank.active > #bankViewActiveContainer > #bankQuestionsDeck::-webkit-scrollbar-thumb:hover,
+  #tab-questions-bank.active > #bankViewArbitrageContainer::-webkit-scrollbar-thumb:hover,
+  #tab-questions-bank.active > #bankViewStatsContainer::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.78);
   }
 
   #tab-questions-bank.active > #bankViewActiveContainer > #bankQuestionsDeck > * {
@@ -5855,8 +5883,10 @@ select.ckp-input option {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding-right: 8px;
+    padding-right: 10px;
     padding-bottom: 24px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(56, 189, 248, 0.55) rgba(255, 255, 255, 0.05);
   }
 }
 
