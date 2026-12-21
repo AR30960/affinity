@@ -10,6 +10,64 @@ function escapeHtml(str) {
 }
 window.escapeHtml = escapeHtml;
 
+// Modale de message personnalisée "Affinity" (remplace les alert() natifs "localhost:... indique")
+const _nativeWindowAlert = typeof window.alert === 'function' ? window.alert.bind(window) : null;
+const _affinityAlertQueue = [];
+let _affinityAlertOpen = false;
+
+function _renderNextAffinityAlert() {
+  const modal = document.getElementById('modalAffinityAlert');
+  const titleEl = document.getElementById('affinityAlertTitle');
+  const msgEl = document.getElementById('affinityAlertMessage');
+  const okBtn = document.getElementById('btnAffinityAlertOk');
+  if (!modal || !msgEl) {
+    _affinityAlertOpen = false;
+    while (_affinityAlertQueue.length > 0 && _nativeWindowAlert) {
+      const nextItem = _affinityAlertQueue.shift();
+      _nativeWindowAlert(nextItem.message);
+    }
+    return;
+  }
+  const item = _affinityAlertQueue.shift();
+  if (!item) {
+    _affinityAlertOpen = false;
+    modal.style.display = 'none';
+    return;
+  }
+  _affinityAlertOpen = true;
+  if (titleEl) titleEl.textContent = item.title || 'Affinity';
+  msgEl.textContent = item.message;
+  modal.style.display = 'flex';
+  if (okBtn) setTimeout(() => okBtn.focus(), 20);
+}
+
+function showAffinityAlert(message, title = 'Affinity') {
+  const text = (message === null || message === undefined) ? '' : String(message);
+  if (!document.getElementById('modalAffinityAlert')) {
+    if (_nativeWindowAlert) _nativeWindowAlert(text);
+    return;
+  }
+  _affinityAlertQueue.push({ message: text, title });
+  if (!_affinityAlertOpen) {
+    _renderNextAffinityAlert();
+  }
+}
+
+function closeAffinityAlertModal() {
+  _renderNextAffinityAlert();
+}
+
+window.showAffinityAlert = showAffinityAlert;
+window.closeAffinityAlertModal = closeAffinityAlertModal;
+window.alert = (msg) => showAffinityAlert(msg, 'Affinity');
+
+document.addEventListener('keydown', (e) => {
+  if (_affinityAlertOpen && (e.key === 'Escape' || e.key === 'Enter')) {
+    e.preventDefault();
+    closeAffinityAlertModal();
+  }
+});
+
 // Helper universel pour normaliser les thématiques (fusion systématique 'Gouts' / 'Goûts')
 function normalizeThematique(th) {
   if (!th) return '';
