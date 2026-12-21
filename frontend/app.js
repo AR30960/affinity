@@ -8700,9 +8700,11 @@ async function launchAdminDiscreetMatch() {
     await loadAdminSupervisionMatches();
 
     // RÈGLE DEMANDÉE : C'est un clic sur une ligne qui affiche une fenêtre spécifique avec les résultats
+    const p1Pseudo = data.p1_pseudo || data.affinity_result?.profile1?.pseudo || state.profiles?.find(p => Number(p.id) === Number(p1Id))?.pseudo || 'Profil 1';
+    const p2Pseudo = data.p2_pseudo || data.affinity_result?.profile2?.pseudo || state.profiles?.find(p => Number(p.id) === Number(p2Id))?.pseudo || 'Profil 2';
     openMatchResultsModal(data.affinity_result, {
-      title: `🕵️ Match Discret : ${data.p1_pseudo} ⇄ ${data.p2_pseudo}`,
-      subtitle: `Calcul confidentiel superviseur &bull; Aucun membre n'en a été informé`,
+      title: `🕵️ Match Discret : ${p1Pseudo} ⇄ ${p2Pseudo}`,
+      subtitle: `Calcul confidentiel superviseur • Aucun membre n'en a été informé`,
       restitutionMode: 'detail',
       isDiscreet: true
     });
