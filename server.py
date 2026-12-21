@@ -9225,8 +9225,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             raw_pack = data.get("pack_id")
             explicit_pack = int(raw_pack) if raw_pack not in (None, "") else None
             classe_edit_val = int(data.get("classe", 1))
-            if n_quest_lie > 0:
-                c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ?", (qid, qid))
+            old_n_quest_lie = int(old_q.get("n_quest_lie") or 0) if old_q else 0
+            # En Classe 8 (Identité), n_quest_lie est un lien miroir symétrique P <-> T (pas une hiérarchie parent/sous-question).
+            if n_quest_lie > 0 and classe_edit_val != 8 and n_quest_lie != old_n_quest_lie:
+                c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ? AND classe != 8", (qid, qid))
                 if c.fetchone()[0] > 0:
                     conn.close()
                     return self._send_json({"error": "Cette question possède déjà des questions attachées et ne peut pas être rattachée à une autre question."}, 400)
@@ -9238,7 +9240,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                forced_pack_id = explicit_pack if explicit_pack is not None else (1 if classe_edit_val == 8 else 2)
+                forced_pack_id = explicit_pack if explicit_pack is not None else 2
+            elif n_quest_lie > 0 and classe_edit_val == 8:
+                forced_pack_id = explicit_pack if explicit_pack is not None else 1
             else:
                 forced_pack_id = explicit_pack
 
@@ -10085,8 +10089,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"error": "Une question ne peut pas être rattachée à elle-même."}, 400)
             raw_put_pack = data.get("pack_id")
             explicit_put_pack = int(raw_put_pack) if raw_put_pack not in (None, "") else None
-            if n_quest_lie > 0:
-                c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ?", (qid, qid))
+            old_put_lie = int(old_q.get("n_quest_lie") or 0) if old_q else 0
+            # En Classe 8 (Identité), n_quest_lie est un lien miroir symétrique P <-> T (pas une hiérarchie parent/sous-question).
+            if n_quest_lie > 0 and classe_val != 8 and n_quest_lie != old_put_lie:
+                c.execute("SELECT COUNT(*) FROM questions WHERE n_quest_lie = ? AND id != ? AND classe != 8", (qid, qid))
                 if c.fetchone()[0] > 0:
                     conn.close()
                     return self._send_json({"error": "Cette question possède déjà des questions attachées et ne peut pas être rattachée à une autre question."}, 400)
@@ -10098,7 +10104,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 if pq["n_quest_lie"] and pq["n_quest_lie"] != 0 and pq["n_quest_lie"] != n_quest_lie:
                     conn.close()
                     return self._send_json({"error": "La question cible doit être une question principale."}, 400)
-                forced_put_pack = explicit_put_pack if explicit_put_pack is not None else (1 if classe_val == 8 else 2)
+                forced_put_pack = explicit_put_pack if explicit_put_pack is not None else 2
+            elif n_quest_lie > 0 and classe_val == 8:
+                forced_put_pack = explicit_put_pack if explicit_put_pack is not None else 1
             elif explicit_put_pack is not None:
                 forced_put_pack = explicit_put_pack
 
