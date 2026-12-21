@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=54">
+  <link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
   <div class="app-container">
@@ -1663,6 +1663,8 @@
 
         <!-- CONTENEUR 1 : BANQUE ACTIVE (QUESTIONS VALIDÉES) -->
         <div id="bankViewActiveContainer">
+          <!-- BARRE DE FILTRES FIXE EN HAUT LORS DU DÉFILEMENT -->
+          <div class="bank-sticky-filters-bar">
           <!-- BARRE DE FILTRES SUR UNE SEULE LIGNE : Jeux -> Classes -> Types -> Thématiques -> Sujets -> Cibles -> Niveaux -->
           <div class="bank-filters-single-row">
             <!-- 1. Jeux / Pack de question -->
@@ -1756,6 +1758,7 @@
             <input type="text" id="bankFilterSearchInput" class="qts-input" placeholder="Rechercher un mot ou un texte faisant partie de la question..." oninput="onQuestionSearchInput('bank')" onkeydown="if(event.key==='Escape'){clearQuestionSearchBar('bank', true);}">
             <button type="button" class="btn btn-xs btn-outline" onclick="clearQuestionSearchBar('bank', false)" title="Effacer la saisie">🧹 Effacer</button>
             <button type="button" class="btn btn-xs btn-outline" onclick="clearQuestionSearchBar('bank', true)" title="Fermer la recherche">✖</button>
+          </div>
           </div>
 
           <!-- PRÉSENTATION EN CARTES (IDENTIQUE AU QUESTIONNAIRE) -->

@@ -5765,6 +5765,36 @@ select.ckp-input option {
 /* ==========================================================================
    BANQUE DE QUESTIONS : Présentation en cartes et filtres sur une seule ligne
    ========================================================================== */
+.bank-sticky-filters-bar {
+  position: sticky;
+  top: -30px;
+  z-index: 40;
+  background: rgba(11, 15, 25, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 12px 0 10px 0;
+  margin: -12px -4px 16px -4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+.bank-sticky-filters-bar .bank-filters-single-row {
+  margin-bottom: 0;
+}
+
+.bank-sticky-filters-bar .question-text-search-bar {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .bank-sticky-filters-bar {
+    top: 56px;
+    padding: 8px 0;
+    margin: 0 0 12px 0;
+  }
+}
+
 .bank-filters-single-row {
   display: flex;
   align-items: center;
