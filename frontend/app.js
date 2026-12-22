@@ -7800,6 +7800,8 @@ async function loadNmrCategoryEligibility(senderId, receiverId) {
         });
       });
       listEl.innerHTML = html;
+      const bodyEl = listEl.closest('.modal-body');
+      if (bodyEl) bodyEl.scrollTop = 0;
     }
 
     const idOnlyNotice = document.getElementById('nmrIdentityOnlyNotice');
