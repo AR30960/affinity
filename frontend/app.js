@@ -7680,13 +7680,73 @@ function openNewMatchRequestModal(partnerId) {
     }
   }
 
-  // Périmètres par défaut (classes 1 et 2 cochées, les autres découvrables)
+  // Périmètres par défaut (réinitialisation puis vérification asynchrone des 50 % par catégorie)
+  state.nmrIdentityOnlyMode = false;
+  state.nmrEligibility = null;
+  const idOnlyNotice = document.getElementById('nmrIdentityOnlyNotice');
+  if (idOnlyNotice) idOnlyNotice.style.display = 'none';
+  document.querySelectorAll('input[name="nmrClass"]').forEach(cb => {
+    cb.disabled = false;
+    const oldBadge = document.getElementById(`nmrEligBadge_${cb.value}`);
+    if (oldBadge) oldBadge.remove();
+  });
   setNmrClassesPreset('standards');
   document.querySelectorAll('input[data-nmr-ai], input[data-nmr-priv]').forEach(el => {
     el.checked = false;
   });
 
   if (modal) modal.style.display = 'flex';
+  loadNmrCategoryEligibility(curProf.id, partnerId);
+}
+
+async function loadNmrCategoryEligibility(senderId, receiverId) {
+  try {
+    const res = await fetch(`${API_BASE}/api/match-requests/eligibility?p1=${senderId}&p2=${receiverId}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    state.nmrEligibility = data;
+    state.nmrIdentityOnlyMode = Boolean(data.identity_only_mode);
+
+    const cats = data.categories || {};
+    ['1', '2', '3', '4', '5', '9'].forEach(cl => {
+      const info = cats[cl];
+      const cb = document.querySelector(`input[name="nmrClass"][value="${cl}"]`);
+      const item = document.getElementById(`nmrItemClass${cl}`);
+      if (!cb || !item || !info) return;
+
+      const labelWrap = item.querySelector('label > div');
+      if (labelWrap) {
+        let badge = document.getElementById(`nmrEligBadge_${cl}`);
+        if (!badge) {
+          badge = document.createElement('div');
+          badge.id = `nmrEligBadge_${cl}`;
+          badge.style.fontSize = '11px';
+          badge.style.marginTop = '3px';
+          labelWrap.appendChild(badge);
+        }
+        const ok = Boolean(info.eligible);
+        badge.style.color = ok ? '#34d399' : '#fbbf24';
+        badge.innerHTML = ok
+          ? `✅ Éligible — Vous : <strong>${info.p1_pct}%</strong> &bull; Destinataire : <strong>${info.p2_pct}%</strong>`
+          : `🔒 Minimum 50% requis — Vous : <strong>${info.p1_pct}%</strong> &bull; Destinataire : <strong>${info.p2_pct}%</strong>`;
+      }
+
+      if (!info.eligible) {
+        cb.checked = false;
+        cb.disabled = true;
+      } else {
+        cb.disabled = false;
+      }
+      updateNmrClassItemState(cl);
+    });
+
+    const idOnlyNotice = document.getElementById('nmrIdentityOnlyNotice');
+    if (idOnlyNotice) {
+      idOnlyNotice.style.display = state.nmrIdentityOnlyMode ? 'block' : 'none';
+    }
+  } catch (err) {
+    console.warn('Erreur vérification éligibilité 50%:', err);
+  }
 }
 
 function closeNewMatchRequestModal() {
@@ -7754,6 +7814,11 @@ function setNmrAllRestitution(mode) {
 function setNmrClassesPreset(preset) {
   const cbs = document.querySelectorAll('input[name="nmrClass"]');
   cbs.forEach(cb => {
+    if (cb.disabled) {
+      cb.checked = false;
+      updateNmrClassItemState(cb.value);
+      return;
+    }
     const val = parseInt(cb.value, 10);
     if (preset === 'standards') {
       cb.checked = (val === 1 || val === 2);
@@ -7772,10 +7837,10 @@ async function submitNewMatchRequest() {
     return;
   }
 
-  const cbs = Array.from(document.querySelectorAll('input[name="nmrClass"]:checked'));
+  const cbs = Array.from(document.querySelectorAll('input[name="nmrClass"]:checked:not(:disabled)'));
   const selectedClasses = cbs.map(cb => parseInt(cb.value, 10));
-  if (selectedClasses.length === 0) {
-    alert('Veuillez cocher au moins une classe de questionnaires pour laquelle vous souhaitez un calcul.');
+  if (selectedClasses.length === 0 && !state.nmrIdentityOnlyMode) {
+    alert('Veuillez cocher au moins une catégorie éligible (>= 50 % de réponses chez les deux membres).');
     return;
   }
 

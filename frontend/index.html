@@ -2596,6 +2596,7 @@
                 <li><strong>Des préférences nuancées, pas du tout ou rien :</strong> Exprimez vos goûts sur une échelle graduée, mais aussi ce que vous voulez, ce que vous acceptez, ce qui vous freine ou ce qui est rédhibitoire, avec des formulations adaptées au sujet abordé.</li>
                 <li><strong>Un calcul objectif sur valeur pivot numérique :</strong> Quel que soit le libellé affiché selon la thématique, le moteur d’affinité calcule la compatibilité uniquement sur les <strong>6 codes pivots numériques</strong> (<code>1, 2, 3, 4, 5</code> et <code>9</code> pour l’exclusion), garantissant un scoring homogène, transparent et durable dans le temps.</li>
                 <li><strong>Un score et une lecture détaillée :</strong> <strong>Affinity</strong> calcule un pourcentage d’affinité bilatéral en tenant compte de la compatibilité des critères, de la proximité géographique et des réponses communes autorisées, puis vous permet d’explorer les correspondances question par question via une matrice d’affinité.</li>
+                <li><strong>Condition d’éligibilité de 50 % par catégorie :</strong> Pour pouvoir demander un calcul d’affinité sur une catégorie, le <strong>demandeur</strong> et le <strong>récepteur</strong> doivent chacun avoir répondu à <strong>au moins 50 %</strong> des questions de cette catégorie. Si aucune catégorie n’atteint ce seuil, la demande de match reste possible mais portera <strong>uniquement sur les questions d’identité</strong> des deux profils (Catégorie 8).</li>
               </ul>
             </div>
 
@@ -3881,11 +3882,15 @@
               <button type="button" class="btn btn-xs btn-outline" onclick="setNmrClassesPreset('all')">Toutes</button>
             </div>
           </div>
-          <p style="font-size:12px; color:var(--text-dim); margin:0 0 12px 0; line-height:1.45;">
+          <p style="font-size:12px; color:var(--text-dim); margin:0 0 10px 0; line-height:1.45;">
             Sélectionnez les catégories à inclure, puis choisissez le niveau d'affichage des résultats :<br>
             • <strong>📊 %</strong> : affiche uniquement le score d'affinité par thématique/sujet (vos réponses restent masquées).<br>
-            • <strong>🔍 Détail</strong> : autorise la comparaison des réponses question par question (hors réponses « Privé » sauf autorisation).
+            • <strong>🔍 Détail</strong> : autorise la comparaison des réponses question par question (hors réponses « Privé » sauf autorisation).<br>
+            • <strong>⚠️ Règle des 50 % :</strong> pour inclure une catégorie dans un calcul d'affinité, <strong>vous et le membre destinataire</strong> devez chacun avoir répondu à <strong>au moins 50 %</strong> des questions de cette catégorie. Si aucune catégorie n'atteint ce seuil, le match portera <strong>uniquement sur les questions d'identité</strong> des profils (Catégorie 8).
           </p>
+          <div id="nmrIdentityOnlyNotice" style="display:none; margin:0 0 12px 0; padding:10px 12px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); color:#fde68a; font-size:12px; line-height:1.45;">
+            🪪 <strong>Mode Identité uniquement :</strong> aucune catégorie n'atteint actuellement 50 % de réponses chez les deux membres. Vous pouvez tout de même envoyer cette demande : la comparaison portera uniquement sur vos questions d'identité (Catégorie 8).
+          </div>
 
           <div class="nmr-classes-list" id="nmrClassesList" style="display:flex; flex-direction:column; gap:8px;">
             <!-- Catégorie 1 -->
@@ -4843,6 +4848,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=89"></script>
+  <script src="app.js?v=90"></script>
 </body>
 </html>

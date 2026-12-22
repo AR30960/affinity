@@ -4046,6 +4046,67 @@ def _mask_affinity_private_answers(aff_result, viewer_id, sender_id, receiver_id
 # ==========================================
 # ALGORITHME DE CALCUL D'AFFINITÉ (MOTEUR)
 # ==========================================
+def compute_category_completion_eligibility(c, profile1_id, profile2_id, min_pct=50.0):
+    """Calcule le taux de réponse par catégorie (1,2,3,4,5,9) pour deux profils.
+    Une catégorie n'est éligible au calcul d'affinité que si LES DEUX profils ont répondu à >= min_pct% des questions.
+    """
+    categories = [1, 2, 3, 4, 5, 9]
+    p1_id = int(profile1_id)
+    p2_id = int(profile2_id)
+
+    def _get_sexe(pid):
+        row = c.execute("SELECT sexe FROM identity_cards WHERE profile_id = ?", (pid,)).fetchone()
+        return int(row["sexe"] or 0) if row and row["sexe"] in (1, 2) else 0
+
+    def _get_answered_set(pid):
+        return {r[0] for r in c.execute("SELECT DISTINCT question_id FROM answers WHERE profile_id = ? AND question_id > 0", (pid,)).fetchall()}
+
+    s1, s2 = _get_sexe(p1_id), _get_sexe(p2_id)
+    a1, a2 = _get_answered_set(p1_id), _get_answered_set(p2_id)
+
+    result = {}
+    eligible_classes = []
+    for cl in categories:
+        if s1 in (1, 2):
+            q1_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND classe = ? AND COALESCE(status, 'validated') = 'validated' AND cible IN (0, ?)", (cl, s1)).fetchall()]
+        else:
+            q1_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND classe = ? AND COALESCE(status, 'validated') = 'validated'", (cl,)).fetchall()]
+        if s2 in (1, 2):
+            q2_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND classe = ? AND COALESCE(status, 'validated') = 'validated' AND cible IN (0, ?)", (cl, s2)).fetchall()]
+        else:
+            q2_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND classe = ? AND COALESCE(status, 'validated') = 'validated'", (cl,)).fetchall()]
+
+        t1, t2 = len(q1_ids), len(q2_ids)
+        c1 = sum(1 for qid in q1_ids if qid in a1)
+        c2 = sum(1 for qid in q2_ids if qid in a2)
+        pct1 = round((c1 / t1) * 100.0, 1) if t1 > 0 else 0.0
+        pct2 = round((c2 / t2) * 100.0, 1) if t2 > 0 else 0.0
+        is_elig = (t1 > 0 and t2 > 0 and pct1 >= min_pct and pct2 >= min_pct)
+        if is_elig:
+            eligible_classes.append(cl)
+        result[str(cl)] = {
+            "classe": cl,
+            "p1_answered": c1,
+            "p1_total": t1,
+            "p1_pct": pct1,
+            "p2_answered": c2,
+            "p2_total": t2,
+            "p2_pct": pct2,
+            "eligible": is_elig,
+            "min_pct": min_pct,
+        }
+
+    return {
+        "p1_id": p1_id,
+        "p2_id": p2_id,
+        "min_pct": min_pct,
+        "categories": result,
+        "eligible_classes": eligible_classes,
+        "has_any_eligible_category": len(eligible_classes) > 0,
+        "identity_only_mode": len(eligible_classes) == 0,
+    }
+
+
 def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_restitution="percentage", allowed_private_classes=None):
     conn = get_db()
     c = conn.cursor()
@@ -4159,6 +4220,13 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
     identity_compat = evaluate_identity_compatibility(profile1_id, profile2_id, conn)
 
     if not common_questions:
+        is_identity_only = (allowed_classes is not None and allowed_classes != "ALL" and len(allowed_classes) == 0)
+        id_score = identity_compat.get("compatibility_score", 0) if isinstance(identity_compat, dict) else 0
+        empty_msg = (
+            "Aucune catégorie n'atteint 50% de réponses chez les deux membres : le match porte uniquement sur les questions d'identité (Catégorie 8)."
+            if is_identity_only
+            else "Aucune question commune dans le périmètre retenu. Les deux profils doivent répondre à des questionnaires communs pour évaluer leur affinité."
+        )
         conn.close()
         return {
             "profile1": {
@@ -4173,7 +4241,8 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
                 "ville": c2,
                 "identite": dict(id2) if id2 else {}
             },
-            "score_global": 0,
+            "score_global": id_score if is_identity_only else 0,
+            "identity_only": is_identity_only,
             "total_questions_communes": 0,
             "questions_evaluees": 0,
             "distance_km": dist,
@@ -4186,7 +4255,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
             "zones_de_vigilance": [],
             "incompatibilites": [],
             "identity_compatibility": identity_compat,
-            "message": "Aucune question commune dans le périmètre retenu. Les deux profils doivent répondre à des questionnaires communs pour évaluer leur affinité."
+            "message": empty_msg
         }
         
     score_details_thematique = {}
@@ -7276,6 +7345,17 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     return self._send_json({"received": received, "sent": sent})
 
             # --- Historique des matchs acceptés entre deux abonnés ---
+            elif path == "/api/match-requests/eligibility":
+                qs_p = urllib.parse.parse_qs(parsed.query)
+                p1_q = qs_p.get("p1", [None])[0]
+                p2_q = qs_p.get("p2", [None])[0]
+                if not p1_q or not p2_q:
+                    conn.close()
+                    return self._send_json({"error": "p1 et p2 requis."}, 400)
+                elig = compute_category_completion_eligibility(c, int(p1_q), int(p2_q), min_pct=50.0)
+                conn.close()
+                return self._send_json(elig)
+
             elif path == "/api/match-requests/history":
                 query_params = urllib.parse.parse_qs(parsed.query)
                 p1_param = query_params.get("p1", [None])[0]
@@ -8931,17 +9011,37 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self._send_json({"error": "Impossible d'envoyer une demande de match à un compte administrateur."}, 400)
 
+            # Règle des 50% minimum par catégorie (demandeur ET récepteur) :
+            # si aucune catégorie n'est éligible, le match porte uniquement sur les questions d'identité (Catégorie 8).
+            elig = compute_category_completion_eligibility(c, int(sender_id), int(receiver_id), min_pct=50.0)
+            eligible_set = set(elig["eligible_classes"])
+            raw_prop = data.get("proposed_classes", "ALL")
+            if raw_prop == "ALL":
+                filtered_classes = list(elig["eligible_classes"])
+            elif isinstance(raw_prop, list):
+                filtered_classes = [int(x) for x in raw_prop if str(x).isdigit() and int(x) in eligible_set]
+            elif isinstance(raw_prop, str):
+                try:
+                    parsed_prop = json.loads(raw_prop)
+                    filtered_classes = [int(x) for x in parsed_prop if str(x).isdigit() and int(x) in eligible_set] if isinstance(parsed_prop, list) else list(elig["eligible_classes"])
+                except Exception:
+                    filtered_classes = list(elig["eligible_classes"])
+            else:
+                filtered_classes = list(elig["eligible_classes"])
+            identity_only_req = (len(filtered_classes) == 0)
+            proposed_classes = json.dumps(filtered_classes)
+
             raw_prop_rest = data.get("proposed_restitution", "percentage")
             if isinstance(raw_prop_rest, dict):
-                proposed_restitution = json.dumps(raw_prop_rest)
+                proposed_restitution = json.dumps({k: v for k, v in raw_prop_rest.items() if str(k).isdigit() and int(k) in eligible_set})
             elif isinstance(raw_prop_rest, str):
                 proposed_restitution = raw_prop_rest.strip()
             else:
                 proposed_restitution = "percentage"
 
-            sender_allow_ai = 1 if data.get("sender_allow_ai", True) else 0
-            prop_ai_map = _parse_class_bool_map(data.get("proposed_ai_classes"))
-            prop_priv_map = _parse_class_bool_map(data.get("proposed_private_classes"))
+            prop_ai_map = {k: v for k, v in _parse_class_bool_map(data.get("proposed_ai_classes")).items() if str(k).isdigit() and int(k) in eligible_set}
+            prop_priv_map = {k: v for k, v in _parse_class_bool_map(data.get("proposed_private_classes")).items() if str(k).isdigit() and int(k) in eligible_set}
+            sender_allow_ai = 1 if (any(prop_ai_map.values()) and not identity_only_req) else 0
             prop_ai_str = json.dumps(prop_ai_map)
             prop_priv_str = json.dumps(prop_priv_map)
 
