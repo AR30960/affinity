@@ -6185,6 +6185,9 @@ async function loadActiveProfileAnswers() {
       state.answersMap[`${ans.question_id}_${ans.axis}`] = ans.value;
       if (ans.is_private) {
         state.answersPrivacyMap[ans.question_id] = true;
+      } else if (!(ans.question_id in state.answersPrivacyMap)) {
+        // Mémoriser le choix explicite "non privé" pour les questions déjà répondues
+        state.answersPrivacyMap[ans.question_id] = false;
       }
     });
     (data.private_question_ids || []).forEach(qid => {
@@ -6739,8 +6742,8 @@ function renderQuestionsDeck() {
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             ${!isContextOnly ? `
-              <label class="q-private-toggle-label ${state.answersPrivacyMap?.[q.id] ? 'is-private' : ''}" title="Si coché, votre réponse ne sera pas affichée en clair aux autres membres (indiquée « Privé » dans le détail), tout en restant incluse dans le calcul d'affinité">
-                <input type="checkbox" ${state.answersPrivacyMap?.[q.id] ? 'checked' : ''} onchange="toggleQuestionPrivacy(${q.id}, this.checked)">
+              <label class="q-private-toggle-label ${getEffectiveQuestionPrivacy(q) ? 'is-private' : ''}" title="Si coché, votre réponse ne sera pas affichée en clair aux autres membres (indiquée « Privé » dans le détail), tout en restant incluse dans le calcul d'affinité. Cochée par défaut pour les catégories 4, 5 et 9.">
+                <input type="checkbox" ${getEffectiveQuestionPrivacy(q) ? 'checked' : ''} onchange="toggleQuestionPrivacy(${q.id}, this.checked)">
                 <span>🔒 Privé</span>
               </label>
             ` : ''}
@@ -7310,7 +7313,10 @@ window.renderQuestionnaireStatistics = renderQuestionnaireStatistics;
 async function recordAnswer(questionId, axis, value, source = 'manuel') {
   if (!state.activeProfileId) return false;
 
-  // Mise à jour optimiste dans l'état local
+  // Mise à jour optimiste dans l'état local (Privé par défaut sur catégories 4, 5 et 9)
+  const effectiveIsPrivate = getEffectiveQuestionPrivacy(questionId);
+  if (!state.answersPrivacyMap) state.answersPrivacyMap = {};
+  state.answersPrivacyMap[questionId] = effectiveIsPrivate;
   state.answersMap[`${questionId}_${axis}`] = value;
   renderQuestionsDeck();
   updateProgressBar();
@@ -7327,7 +7333,7 @@ async function recordAnswer(questionId, axis, value, source = 'manuel') {
       body: JSON.stringify({
         profile_id: state.activeProfileId,
         source,
-        is_private: Boolean(state.answersPrivacyMap?.[questionId]),
+        is_private: effectiveIsPrivate,
         answers: [{ question_id: questionId, axis, value }]
       })
     });
@@ -7340,6 +7346,22 @@ async function recordAnswer(questionId, axis, value, source = 'manuel') {
     showToast('⚠️ Erreur lors de l’enregistrement en base.');
     return false;
   }
+}
+
+function isQuestionPrivateByDefault(qOrId) {
+  const qObj = (qOrId && typeof qOrId === 'object')
+    ? qOrId
+    : (state.questions || []).find(item => Number(item.id) === Number(qOrId));
+  const cl = Number(qObj?.classe || 0);
+  return cl === 4 || cl === 5 || cl === 9;
+}
+
+function getEffectiveQuestionPrivacy(qOrId) {
+  const qid = (qOrId && typeof qOrId === 'object') ? qOrId.id : qOrId;
+  if (state.answersPrivacyMap && typeof state.answersPrivacyMap[qid] === 'boolean') {
+    return state.answersPrivacyMap[qid];
+  }
+  return isQuestionPrivateByDefault(qOrId);
 }
 
 async function toggleQuestionPrivacy(questionId, isPrivate) {

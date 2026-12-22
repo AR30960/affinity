@@ -8816,9 +8816,14 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             created_at = CURRENT_TIMESTAMP
                     """, (profile_id, qid, ax, val, priv_flag))
                 else:
-                    c.execute("SELECT MAX(COALESCE(is_private, 0)) as pflag FROM answers WHERE profile_id = ? AND question_id = ?", (profile_id, qid))
+                    c.execute("SELECT MAX(COALESCE(is_private, 0)) as pflag, COUNT(*) as cnt FROM answers WHERE profile_id = ? AND question_id = ?", (profile_id, qid))
                     p_row = c.fetchone()
-                    existing_priv = int(p_row["pflag"] or 0) if p_row else 0
+                    if p_row and int(p_row["cnt"] or 0) > 0:
+                        existing_priv = int(p_row["pflag"] or 0)
+                    else:
+                        c.execute("SELECT classe FROM questions WHERE id = ?", (qid,))
+                        qc_row = c.fetchone()
+                        existing_priv = 1 if (qc_row and int(qc_row["classe"] or 0) in (4, 5, 9)) else 0
                     c.execute("""
                         INSERT INTO answers (profile_id, question_id, axis, value, is_private)
                         VALUES (?, ?, ?, ?, ?)
