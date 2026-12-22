@@ -1238,7 +1238,7 @@ def init_db():
     
     # Table des questions
     # cible : 0-Tous, 1-Homme, 2-Femme
-    # classe : 0-Non définies, 1-Standards, 2-Personnelles, 3-Intimes, 4-Privées, 5-A caractère sexuel, 8-Identité, 9-Interdits/Fantasmes
+    # classe : 0-Non définies, 1-Au quotidien, 2-Personnelles, 3-Intimes, 4-Privées, 5-A caractère sexuel, 8-Identité, 9-Interdits/Fantasmes
     # type : 'G' (Goûts unique) ou 'MULTI' (V, A, D, P)
     c.execute('''
         CREATE TABLE IF NOT EXISTS questions (
@@ -3892,7 +3892,7 @@ def evaluate_identity_compatibility(profile1_id, profile2_id, conn=None):
             conn.close()
 
 def _parse_class_bool_map(raw_val) -> dict:
-    """Normalise un dictionnaire JSON/dict/liste de permissions booléennes par classe (ex: {'1': True, '2': False})."""
+    """Normalise un dictionnaire JSON/dict/liste de permissions booléennes par catégorie (ex: {'1': True, '2': False})."""
     if raw_val is None or raw_val == "":
         return {}
     if isinstance(raw_val, dict):
@@ -4128,7 +4128,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
     # Calcul des concordances
     common_questions = set(qid for (qid, _) in p1_answers.keys()).intersection(set(qid for (qid, _) in p2_answers.keys()))
 
-    # Filtrer par classes autorisées / mutuellement validées si spécifié
+    # Filtrer par catégories autorisées / mutuellement validées si spécifié
     if allowed_classes is not None and allowed_classes != "ALL":
         try:
             if isinstance(allowed_classes, str):
@@ -4238,7 +4238,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
         q_sim_sum = 0.0
         q_weight = 1.0 # Poids de base
         
-        # Les classes intimes/privées ont un poids renforcé pour l'affinité profonde
+        # Les catégories intimes/privées ont un poids renforcé pour l'affinité profonde
         if q["classe"] in [3, 4, 5]:
             q_weight = 1.2
             
@@ -4499,7 +4499,7 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
     dist = calculate_distance_km(c1, c2)
     conn.close()
 
-    # Filtrage du détail question par question selon le mode de restitution retenu pour chaque classe
+    # Filtrage du détail question par question selon le mode de restitution retenu pour chaque catégorie
     final_questions_details = []
     restitution_dict = {}
     if isinstance(mode_restitution, dict):
@@ -4574,12 +4574,12 @@ _AI_DP_LABELS = {
 }
 
 _AI_CLASS_NAMES = {
-    1: "Classe 1 (Standards)",
-    2: "Classe 2 (Personnelles)",
-    3: "Classe 3 (Intimes)",
-    4: "Classe 4 (Privées)",
-    5: "Classe 5 (A caractère sexuel)",
-    9: "Classe 9 (Interdits / Fantasmes)"
+    1: "Catégorie 1 (Au quotidien)",
+    2: "Catégorie 2 (Personnelles)",
+    3: "Catégorie 3 (Intimes)",
+    4: "Catégorie 4 (Privées)",
+    5: "Catégorie 5 (A caractère sexuel)",
+    9: "Catégorie 9 (Interdits / Fantasmes)"
 }
 
 _AI_STOPWORDS = {
@@ -4832,7 +4832,7 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
             # Fusionner les réponses privées autorisées sur l'ensemble des matchs acceptés
             if is_sender_asking_receiver and priv_map.get(str(cl), False):
                 merged_private_classes.add(int(cl))
-            # Pour le périmètre IA, tenir compte de toutes les classes autorisées pour l'IA sur l'ensemble des matchs
+            # Pour le périmètre IA, tenir compte de toutes les catégories autorisées pour l'IA sur l'ensemble des matchs
             if not row_allows_ai:
                 continue
             if ai_map and not ai_map.get(str(cl), False):
@@ -4884,7 +4884,7 @@ def _format_answer_summary_fr(q_type: str, ans_dict: dict, q_meta=None) -> str:
 
 
 def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=None, private_allowed_classes=None):
-    """Charge le contexte strictement autorisé sur target_id en respectant les classes et modes de restitution."""
+    """Charge le contexte strictement autorisé sur target_id en respectant les catégories et modes de restitution."""
     c.execute("SELECT id, pseudo, role FROM profiles WHERE id = ?", (target_id,))
     prof = c.fetchone()
     if not prof:
@@ -5492,14 +5492,14 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None):
             lines.append(f"- [C{q['classe']} | {q['thematique']} / {q['sujet']}] {q['texte']} -> {ans_str}")
 
     if ctx["percentage_classes"]:
-        cls_str = ", ".join(f"Classe {c}" for c in ctx["percentage_classes"])
+        cls_str = ", ".join(f"Catégorie {c}" for c in ctx["percentage_classes"])
         lines.append(f"\nClasses autorisées uniquement en mode pourcentage (ne pas divulguer de réponses unitaires) : {cls_str}.")
 
-    allowed_cls_names = ", ".join(_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in sorted(ctx.get("class_modes", {}).keys()))
-    blocked_cls_names = ", ".join(_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in (ctx.get("blocked_classes") or []))
-    lines.append(f"\nPérimètre de classes autorisées pour l'IA : {allowed_cls_names or 'Aucune'}.")
+    allowed_cls_names = ", ".join(_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in sorted(ctx.get("class_modes", {}).keys()))
+    blocked_cls_names = ", ".join(_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in (ctx.get("blocked_classes") or []))
+    lines.append(f"\nPérimètre de catégories autorisées pour l'IA : {allowed_cls_names or 'Aucune'}.")
     if blocked_cls_names:
-        lines.append(f"Classes SANS accès autorisé sur ce match : {blocked_cls_names}.")
+        lines.append(f"Catégories SANS accès autorisé sur ce match : {blocked_cls_names}.")
 
     system_prompt = (
         "Tu es l'assistant bienveillant de la plateforme Affinity, à la voix humaine, empathique et chaleureuse, "
@@ -5508,7 +5508,7 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None):
         "ÉVITE absolument les listes techniques, les pourcentages chiffrés, les scores de compatibilité et les références directes "
         "aux intitulés de questions du questionnaire (l'utilisateur a déjà un bouton Détail pour consulter ces rapprochements exacts). "
         "Appuie-toi UNIQUEMENT sur les données autorisées fournies ci-dessous. "
-        "Si la question de l'utilisateur porte sur un sujet appartenant à une classe SANS accès autorisé (ex: sexualité/fantasmes en Classe 4/5/9 alors que seules les classes 1/2 sont autorisées), "
+        "Si la question de l'utilisateur porte sur un sujet appartenant à une catégorie SANS accès autorisé (ex: sexualité/fantasmes en Classe 4/5/9 alors que seules les catégories 1/2 sont autorisées), "
         "indique-le explicitement sans inventer ni rapprocher sur un faux-ami (comme des romans ou opinions politiques). "
         "Tiens compte de l'historique de l'échange s'il y en a un pour répondre directement aux relances."
     )
@@ -5848,15 +5848,15 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
     refs = []
     unanswered_refs = []
 
-    # 0. Question directe sur les classes autorisées / bloquées
+    # 0. Question directe sur les catégories autorisées / bloquées
     if is_followup_scope_q:
-        allowed_labels = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in sorted(ctx.get("class_modes", {}).keys())]
-        blocked_labels = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in blocked_classes]
+        allowed_labels = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in sorted(ctx.get("class_modes", {}).keys())]
+        blocked_labels = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in blocked_classes]
         parts = []
         if allowed_labels:
-            parts.append(f"Sur votre accord actuel avec **{pseudo}**, je peux consulter les classes suivantes : **{_human_join_list(allowed_labels)}**.")
+            parts.append(f"Sur votre accord actuel avec **{pseudo}**, je peux consulter les catégories suivantes : **{_human_join_list(allowed_labels)}**.")
         else:
-            parts.append(f"Aucune classe n'est actuellement ouverte à l'assistant IA sur cet échange avec **{pseudo}**.")
+            parts.append(f"Aucune catégorie n'est actuellement ouverte à l'assistant IA sur cet échange avec **{pseudo}**.")
         if blocked_labels:
             parts.append(f"En revanche, l'accès aux questions IA n'est **pas autorisé** pour : **{_human_join_list(blocked_labels)}**.")
         return {
@@ -5893,7 +5893,7 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
         lambda it: f"{it['sujet']} {it['question']} {it['reponse']}"
     )
 
-    # 1bis. Détection prioritaire : la question porte sur une ou plusieurs classes SANS accès autorisé
+    # 1bis. Détection prioritaire : la question porte sur une ou plusieurs catégories SANS accès autorisé
     best_allowed_score = max(
         direct_q[0][0] if direct_q else 0.0,
         direct_unans[0][0] if direct_unans else 0.0
@@ -5902,7 +5902,7 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
 
     blocked_hit_classes = []
     if direct_blocked and (best_blocked_score > best_allowed_score or (is_sexual_q and best_allowed_score < 8.0)):
-        # Retenir les classes des correspondances bloquées les plus pertinentes
+        # Retenir les catégories des correspondances bloquées les plus pertinentes
         top_score = best_blocked_score
         for sc_b, b_item in direct_blocked:
             if sc_b >= max(4.0, top_score * 0.65):
@@ -5914,12 +5914,12 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
                 blocked_hit_classes.append(pref_cl)
 
     if blocked_hit_classes:
-        blocked_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in sorted(set(blocked_hit_classes))]
-        allowed_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in sorted(ctx.get("class_modes", {}).keys())]
+        blocked_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in sorted(set(blocked_hit_classes))]
+        allowed_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in sorted(ctx.get("class_modes", {}).keys())]
         ack_prefix = "Vous avez raison de le signaler — je vous réponds franchement :\n\n" if had_feedback_remark else ""
         msg_lines = [
             f"{ack_prefix}🔒 **Accès non autorisé sur ce sujet** : votre question concerne des thèmes relevant de **{_human_join_list(blocked_cls_names)}**.",
-            f"Or, sur ce match avec **{pseudo}**, l'accès aux questions IA pour ces classes n'a **pas été autorisé** (classes autorisées actuellement : **{_human_join_list(allowed_cls_names) if allowed_cls_names else 'aucune'}**).",
+            f"Or, sur ce match avec **{pseudo}**, l'accès aux questions IA pour ces classes n'a **pas été autorisé** (catégories autorisées actuellement : **{_human_join_list(allowed_cls_names) if allowed_cls_names else 'aucune'}**).",
             f"Par respect pour l'accord établi, je ne peux donc ni consulter ni analyser les réponses de **{pseudo}** dans ce domaine."
         ]
         return {
@@ -6092,7 +6092,7 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
         for q in top_qs[:8]:
             refs.append({
                 "type": "question",
-                "label": f"Classe {q['classe']} • {q['thematique']}",
+                "label": f"Catégorie {q['classe']} • {q['thematique']}",
                 "texte": q["texte"],
                 "reponse": "Privé" if q.get("is_private") else (q["reponse_lisible"] + (f" ({q['compat_score']} % d'affinité)" if q.get("compat_score") is not None else ""))
             })
@@ -6277,7 +6277,7 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
 
         if id_self:
             for x in id_self[:3]:
-                refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": x["question"], "reponse": x["reponse"]})
+                refs.append({"type": "identite", "label": "Catégorie 8 • + sur moi", "texte": x["question"], "reponse": x["reponse"]})
             rythme = next((x["reponse"] for x in id_self if "rythme" in x["question"].lower()), None)
             cadre = next((x["reponse"] for x in id_self if "cadre" in x["question"].lower()), None)
             if rythme or cadre:
@@ -6310,9 +6310,9 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
             if highlights:
                 paragraphs.append(" ".join(highlights))
             for q in (favs_g[:2] + favs_m[:2]):
-                refs.append({"type": "question", "label": f"Classe {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
+                refs.append({"type": "question", "label": f"Catégorie {q['classe']} • {q['thematique']}", "texte": q["texte"], "reponse": q["reponse_lisible"]})
         elif ctx["percentage_classes"]:
-            pct_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in ctx["percentage_classes"]]
+            pct_names = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in ctx["percentage_classes"]]
             paragraphs.append(f"Le détail des réponses aux questionnaires n'est pas accessible car l'accord est en mode **Pourcentage (%) uniquement** sur **{_human_join_list(pct_names)}**.")
         return _finish_local("\n\n".join(paragraphs), [(1.0, q) for q in detailed], [(1.0, uq) for uq in unanswered])
 
@@ -6356,7 +6356,7 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
             paragraphs.append("Dans sa présentation, " + " et ".join(id_parts) + ".")
         for _, item in scored_id_direct[:3]:
             paragraphs.append(f"Sur le plan personnel, {tg['pronom']} se décrit plutôt comme « {item['reponse']} » ({item['question'].lower()}).")
-            refs.append({"type": "identite", "label": "Classe 8 • + sur moi", "texte": item["question"], "reponse": item["reponse"]})
+            refs.append({"type": "identite", "label": "Catégorie 8 • + sur moi", "texte": item["question"], "reponse": item["reponse"]})
         if paragraphs:
             if direct_q:
                 paragraphs.extend(_format_answered_block(direct_q))
@@ -6376,28 +6376,28 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
         _append_unanswered_notice(paragraphs)
         return _finish_local("\n\n".join(paragraphs), chosen_hits, unans_to_report)
 
-    # 7. Cas où les classes accessibles sont uniquement en mode Pourcentage (%) sans détail des réponses
+    # 7. Cas où les catégories accessibles sont uniquement en mode Pourcentage (%) sans détail des réponses
     if ctx["percentage_classes"] and not detailed:
-        pct_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in ctx["percentage_classes"]]
+        pct_names = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in ctx["percentage_classes"]]
         paragraphs = [
             f"Je ne peux pas répondre à cette question concernant **{pseudo}** : ce match autorise uniquement les résultats globaux (**mode %**, sans accès au détail des réponses) sur **{_human_join_list(pct_names)}**."
         ]
         if blocked_classes:
-            blocked_cls_lbls = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in blocked_classes]
+            blocked_cls_lbls = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in blocked_classes]
             paragraphs.append(f"L'accès aux questions IA est également non autorisé pour : **{_human_join_list(blocked_cls_lbls)}**.")
         return _finish_local("\n\n".join(paragraphs), [], [])
 
     # 8. Aucune réponse fournie en rapport
     ack_prefix = "Je comprends, recadrons directement : " if had_feedback_remark else ""
-    detail_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id, m in sorted(ctx.get("class_modes", {}).items()) if m == "detail"]
-    pct_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in ctx.get("percentage_classes", [])]
+    detail_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id, m in sorted(ctx.get("class_modes", {}).items()) if m == "detail"]
+    pct_cls_names = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in ctx.get("percentage_classes", [])]
     paragraphs = [
-        f"{ack_prefix}**{pseudo}** n'a pas encore répondu à de question correspondant à votre demande dans les classes détaillées autorisées ({_human_join_list(detail_cls_names) if detail_cls_names else 'périmètre actuel'})."
+        f"{ack_prefix}**{pseudo}** n'a pas encore répondu à de question correspondant à votre demande dans les catégories détaillées autorisées ({_human_join_list(detail_cls_names) if detail_cls_names else 'périmètre actuel'})."
     ]
     if pct_cls_names:
         paragraphs.append(f"Pour **{_human_join_list(pct_cls_names)}**, seul le mode **Pourcentage (%)** est actif (pas d'accès au détail des réponses).")
     if blocked_classes:
-        blocked_cls_lbls = [_AI_CLASS_NAMES.get(c_id, f"Classe {c_id}") for c_id in blocked_classes]
+        blocked_cls_lbls = [_AI_CLASS_NAMES.get(c_id, f"Catégorie {c_id}") for c_id in blocked_classes]
         paragraphs.append(f"Accès non autorisé pour : **{_human_join_list(blocked_cls_lbls)}**.")
     return _finish_local("\n\n".join(paragraphs), [], unans_to_report)
 
@@ -6810,14 +6810,14 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         })
 
                     classe_names = {
-                        0: "Classe 0 - Non définies",
-                        1: "Classe 1 - Standards",
-                        2: "Classe 2 - Personnelles",
-                        3: "Classe 3 - Intimes",
-                        4: "Classe 4 - Privées",
-                        5: "Classe 5 - A caractère sexuel",
-                        8: "Classe 8 - Identité",
-                        9: "Classe 9 - Interdits / Fantasmes"
+                        0: "Catégorie 0 - Non définies",
+                        1: "Catégorie 1 - Au quotidien",
+                        2: "Catégorie 2 - Personnelles",
+                        3: "Catégorie 3 - Intimes",
+                        4: "Catégorie 4 - Privées",
+                        5: "Catégorie 5 - A caractère sexuel",
+                        8: "Catégorie 8 - Identité",
+                        9: "Catégorie 9 - Interdits / Fantasmes"
                     }
                     c.execute(f"SELECT DISTINCT classe FROM questions WHERE id > 0 AND classe != 8 AND status = 'validated' {cible_clause} ORDER BY classe ASC")
                     db_classes = [row["classe"] for row in c.fetchall()]
@@ -6837,7 +6837,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             if q["id"] in answered_qids
                         )
 
-                        # Grouper les thématiques de cette classe
+                        # Grouper les thématiques de cette catégorie
                         th_map = {}
                         for q in q_rows:
                             raw_th = q["thematique"] or "Divers"
@@ -6852,8 +6852,8 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
                         classes_res.append({
                             "classe": cl,
-                            "nom": classe_names.get(cl, f"Classe {cl}"),
-                            "label": classe_names.get(cl, f"Classe {cl}"),
+                            "nom": classe_names.get(cl, f"Catégorie {cl}"),
+                            "label": classe_names.get(cl, f"Catégorie {cl}"),
                             "count": cnt,
                             "allowed_count": allowed_in_class,
                             "answered_count": answered_in_class,
@@ -6888,7 +6888,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                             "id": it["id"],
                             "sujet": it["sujet"],
                             "classe": it["classe"],
-                            "classe_label": classe_names.get(it["classe"], f"Classe {it['classe']}"),
+                            "classe_label": classe_names.get(it["classe"], f"Catégorie {it['classe']}"),
                             "pack_id": it["pack_id"],
                             "has_access": has_it,
                             "is_answered": is_ans
@@ -7957,7 +7957,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     """)
                 pending_qs = [enrich_question_scale_meta(dict(row)) for row in c.fetchall()]
                 
-                # Décompte par classe dynamique
+                # Décompte par catégorie dynamique
                 c.execute("SELECT classe, COUNT(*) as cnt FROM questions WHERE status IN ('pending', 'pending_review') GROUP BY classe")
                 counts_by_class = {str(row["classe"]): row["cnt"] for row in c.fetchall()}
                 c.execute("SELECT COUNT(*) as cnt FROM questions WHERE status IN ('pending', 'pending_review') AND classe = 5")
@@ -8637,9 +8637,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"error": "Paramètres manquants."}, 400)
             if target_type == "classe":
                 val_str = str(target_value).strip()
-                if val_str in ("1", "Classe 1", "Classe 1 - Standards") and action_type == "revoke":
+                if val_str in ("1", "Classe 1", "Classe 1 - Standards", "Catégorie 1", "Catégorie 1 - Au quotidien") and action_type == "revoke":
                     conn.close()
-                    return self._send_json({"error": "La Classe 1 - Standards est toujours accordée et ne peut pas être retirée."}, 400)
+                    return self._send_json({"error": "La Catégorie 1 - Au quotidien est toujours accordée et ne peut pas être retirée."}, 400)
                 if val_str in ("8", "Classe 8", "Classe 8 - Identité"):
                     conn.close()
                     return self._send_json({"error": "La Classe 8 - Identité est accessible exclusivement via + sur moi et ne peut pas être retirée."}, 400)

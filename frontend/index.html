@@ -797,7 +797,7 @@
                     <div class="ckp-kpi-icon">🏷️</div>
                     <div class="ckp-kpi-data">
                       <div class="ckp-kpi-val" id="ckpKpiClassesCount">0 / 6</div>
-                      <div class="ckp-kpi-lbl">Classes Autorisées</div>
+                      <div class="ckp-kpi-lbl">Catégories Autorisées</div>
                     </div>
                   </div>
                   <div class="ckp-kpi-card" id="ckpKpiAnswersCard">
@@ -955,10 +955,10 @@
 
           <!-- 2. Classes (0 à 9 harmonisées) -->
           <div class="bank-filter-item">
-            <select id="qFilterClasse" class="custom-select" onchange="onQuestionnaireFilterChanged('classe')" title="Classe de question">
-              <option value="ALL">Toutes les classes</option>
+            <select id="qFilterClasse" class="custom-select" onchange="onQuestionnaireFilterChanged('classe')" title="Catégorie de question">
+              <option value="ALL">Toutes les catégories</option>
               <option value="0">0 - Non définies</option>
-              <option value="1">1 - Standards</option>
+              <option value="1">1 - Au quotidien</option>
               <option value="2">2 - Personnelles</option>
               <option value="3">3 - Intimes</option>
               <option value="4">4 - Privées</option>
@@ -1231,7 +1231,7 @@
               <!-- Barre d'action rapide -->
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 14px;">
                 <div style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 8px;">
-                  <span>📚 <strong>Périmètre :</strong> Toutes les classes communes (C1 à C9)</span>
+                  <span>📚 <strong>Périmètre :</strong> Toutes les catégories communes (C1 à C9)</span>
                   <span>&bull;</span>
                   <span>🔍 <strong>Restitution :</strong> Détail intégral question par question &amp; 📊 Pourcentages complets</span>
                 </div>
@@ -1474,7 +1474,7 @@
               <div>
                 <h3 style="margin: 0; font-size: 18px; color: var(--text-bright);">Mes Affinités — Questions via IA</h3>
                 <p style="margin: 3px 0 0 0; font-size: 12.5px; color: var(--text-dim);">
-                  Posez vos questions sur les membres avec qui vous avez réalisé un match et qui ont autorisé l'exploration IA, dans le respect strict des classes autorisées et des réponses marquées privées.
+                  Posez vos questions sur les membres avec qui vous avez réalisé un match et qui ont autorisé l'exploration IA, dans le respect strict des catégories autorisées et des réponses marquées privées.
                 </p>
               </div>
             </div>
@@ -1676,10 +1676,10 @@
 
             <!-- 2. Classes -->
             <div class="bank-filter-item">
-              <select id="bankFilterClasse" class="custom-select" onchange="onBankFilterChanged('classe')" title="Filtrer par Classe">
-                <option value="ALL">Classes</option>
+              <select id="bankFilterClasse" class="custom-select" onchange="onBankFilterChanged('classe')" title="Filtrer par Catégorie">
+                <option value="ALL">Catégories</option>
                 <option value="0">0 - Non définies</option>
-                <option value="1">1 - Standards</option>
+                <option value="1">1 - Au quotidien</option>
                 <option value="2">2 - Personnelles</option>
                 <option value="3">3 - Intimes</option>
                 <option value="4">4 - Privées</option>
@@ -1812,10 +1812,10 @@
 
             <!-- 2. Classes (0 à 9 harmonisées) -->
             <div class="bank-filter-item">
-              <select id="pendingFilterClasse" class="custom-select" onchange="onPendingFilterChanged('classe')" title="Filtrer par classe">
-                <option value="ALL">Classes</option>
+              <select id="pendingFilterClasse" class="custom-select" onchange="onPendingFilterChanged('classe')" title="Filtrer par catégorie">
+                <option value="ALL">Catégories</option>
                 <option value="0">0 - Non définies</option>
-                <option value="1">1 - Standards</option>
+                <option value="1">1 - Au quotidien</option>
                 <option value="2">2 - Personnelles</option>
                 <option value="3">3 - Intimes</option>
                 <option value="4">4 - Privées</option>
@@ -1885,7 +1885,7 @@
                   <span>📊</span> Tableau de Bord Statistique de la Banque
                 </h3>
                 <p style="font-size: 13.5px; color: var(--text-muted); margin: 0; max-width: 780px;">
-                  Vue d'ensemble et répartition détaillée du catalogue officiel : par <strong>Jeu</strong>, <strong>Thématique</strong>, <strong>Classe</strong>, <strong>Cible</strong>, <strong>Type</strong>, <strong>Niveau hiérarchique</strong>, <strong>Statut</strong> et <strong>Sujets</strong>.
+                  Vue d'ensemble et répartition détaillée du catalogue officiel : par <strong>Jeu</strong>, <strong>Thématique</strong>, <strong>Catégorie</strong>, <strong>Cible</strong>, <strong>Type</strong>, <strong>Niveau hiérarchique</strong>, <strong>Statut</strong> et <strong>Sujets</strong>.
                 </p>
               </div>
               <div style="display: flex; gap: 12px; flex-wrap: wrap;">
@@ -1932,7 +1932,7 @@
                 <h4 style="margin: 0; font-size: 15px; color: var(--text-bright); display: flex; align-items: center; gap: 8px;">
                   <span>🏷️</span> Répartition par Classe de Sensibilité
                 </h4>
-                <span class="badge-soft" id="statBadgeClassesTotal">Classes 0 à 9</span>
+                <span class="badge-soft" id="statBadgeClassesTotal">Catégories 0 à 9</span>
               </div>
               <div id="statListClasses" style="display: flex; flex-direction: column; gap: 8px;"></div>
             </div>
@@ -2186,7 +2186,7 @@
             <div class="admin-table-toolbar">
               <div>
                 <h3>Demande d'accès</h3>
-                <p class="text-dim-sm">Validez ou refusez les demandes d'accès à de nouvelles classes ou thématiques envoyées par les membres.</p>
+                <p class="text-dim-sm">Validez ou refusez les demandes d'accès à de nouvelles catégories ou thématiques envoyées par les membres.</p>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 <button class="btn btn-sm btn-primary" id="btnBatchApproveRequests" onclick="batchApproveAdminAccessRequests()" style="display:none;">
@@ -2788,13 +2788,13 @@
               </div>
             </div>
 
-            <h4 class="apropos-subtitle">Classes de sensibilité</h4>
+            <h4 class="apropos-subtitle">Catégories de sensibilité</h4>
             <div style="overflow-x: auto; margin-bottom: 22px;">
               <table class="custom-table apropos-table">
                 <thead>
                   <tr>
                     <th>Niveau</th>
-                    <th>Classe</th>
+                    <th>Catégorie</th>
                     <th>Description / Confidentialité</th>
                   </tr>
                 </thead>
@@ -3160,10 +3160,10 @@
 
         <div class="form-row">
           <div class="form-group col">
-            <label for="editQClasse">Classe *</label>
+            <label for="editQClasse">Catégorie *</label>
             <select id="editQClasse" class="form-control" onchange="toggleConfigReponsesSection()">
               <option value="0">0 - Non définies</option>
-              <option value="1">1 - Standards</option>
+              <option value="1">1 - Au quotidien</option>
               <option value="2">2 - Personnelles</option>
               <option value="3">3 - Intimes</option>
               <option value="4">4 - Privées</option>
@@ -3444,7 +3444,7 @@
             <span class="role-badge ia" id="pqaModalProfileIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
           </div>
           <h3 style="margin-top:6px;">Périmètre Questionnaires : <span id="pqaModalPseudo" style="color:var(--accent-cyan);">-</span></h3>
-          <p class="modal-desc">Définissez précisément les jeux (packs), les classes et les types de questions autorisés pour ce profil.</p>
+          <p class="modal-desc">Définissez précisément les jeux (packs), les catégories et les types de questions autorisés pour ce profil.</p>
         </div>
         <button class="modal-close" onclick="closeModals()">&times;</button>
       </div>
@@ -3478,7 +3478,7 @@
             <div>
               <div class="pqa-title-row">
                 <span class="pqa-step-num">2</span>
-                <h4>Classes de questions autorisées</h4>
+                <h4>Catégories de questions autorisées</h4>
               </div>
               <p class="pqa-sub">Filtrez les niveaux de sensibilité (ex: restreindre aux classes Standards pour les profils restreints).</p>
             </div>
@@ -3491,7 +3491,7 @@
             <label class="pqa-check-item">
               <input type="checkbox" name="pqaClasse" value="1" checked onchange="updatePqaPreview()">
               <span class="pqa-check-label">
-                <span class="badge-tag classe" style="background:rgba(16,185,129,0.15); color:#34d399; border-color:rgba(16,185,129,0.3);">1 - Standards</span>
+                <span class="badge-tag classe" style="background:rgba(16,185,129,0.15); color:#34d399; border-color:rgba(16,185,129,0.3);">1 - Au quotidien</span>
                 <span class="pqa-desc-mini">Activité, culture, habitudes de vie</span>
               </span>
             </label>
@@ -3636,7 +3636,7 @@
         <button class="modal-close" onclick="closeModals()">&times;</button>
       </div>
 
-      <!-- Métriques globales de la classe -->
+      <!-- Métriques globales de la catégorie -->
       <div class="mcl-summary-banner">
         <div class="mcl-stat-box">
           <span class="mcl-stat-val" id="mclTotalQuestions">0</span>
@@ -3857,11 +3857,11 @@
           </div>
         </div>
 
-        <!-- 1. Choix des classes de calcul et du niveau de restitution par classe -->
+        <!-- 1. Choix des classes de calcul et du niveau de restitution par catégorie -->
         <div style="margin-bottom: 20px;">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
             <label style="font-weight:700; font-size:13.5px; color:var(--text-bright); display:flex; align-items:center; gap:6px;">
-              <span>📚</span> Classes &amp; Niveau de Restitution par classe :
+              <span>📚</span> Catégories &amp; Niveau de Restitution par catégorie :
             </label>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" class="btn btn-xs btn-outline" onclick="setNmrAllRestitution('percentage')">📊 Tout en %</button>
@@ -3873,19 +3873,19 @@
             </div>
           </div>
           <p style="font-size:12px; color:var(--text-dim); margin:0 0 12px 0; line-height:1.45;">
-            Sélectionnez les classes à inclure, puis choisissez le niveau d'affichage des résultats :<br>
+            Sélectionnez les catégories à inclure, puis choisissez le niveau d'affichage des résultats :<br>
             • <strong>📊 %</strong> : affiche uniquement le score d'affinité par thématique/sujet (vos réponses restent masquées).<br>
             • <strong>🔍 Détail</strong> : autorise la comparaison des réponses question par question (hors réponses « Privé » sauf autorisation).
           </p>
 
           <div class="nmr-classes-list" id="nmrClassesList" style="display:flex; flex-direction:column; gap:8px;">
-            <!-- Classe 1 -->
+            <!-- Catégorie 1 -->
             <div class="nmr-class-item" id="nmrItemClass1">
               <div class="nmr-class-top">
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="1" checked onchange="updateNmrClassItemState('1')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 1 : Standards</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Catégorie 1 : Au quotidien</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Vie quotidienne, goûts généraux, centres d'intérêt</div>
                   </div>
                 </label>
@@ -3906,13 +3906,13 @@
               </div>
             </div>
 
-            <!-- Classe 2 -->
+            <!-- Catégorie 2 -->
             <div class="nmr-class-item" id="nmrItemClass2">
               <div class="nmr-class-top">
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="2" checked onchange="updateNmrClassItemState('2')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 2 : Personnelles</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Catégorie 2 : Personnelles</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Personnalité, valeurs de vie, mode relationnel</div>
                   </div>
                 </label>
@@ -3933,13 +3933,13 @@
               </div>
             </div>
 
-            <!-- Classe 3 -->
+            <!-- Catégorie 3 -->
             <div class="nmr-class-item" id="nmrItemClass3">
               <div class="nmr-class-top">
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="3" onchange="updateNmrClassItemState('3')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 3 : Intimes</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Catégorie 3 : Intimes</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Sensibilité émotionnelle, vulnérabilités et attaches</div>
                   </div>
                 </label>
@@ -3960,13 +3960,13 @@
               </div>
             </div>
 
-            <!-- Classe 4 -->
+            <!-- Catégorie 4 -->
             <div class="nmr-class-item" id="nmrItemClass4">
               <div class="nmr-class-top">
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="4" onchange="updateNmrClassItemState('4')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 4 : Privées</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Catégorie 4 : Privées</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Confidences, désirs et attentes partagées</div>
                   </div>
                 </label>
@@ -3987,13 +3987,13 @@
               </div>
             </div>
 
-            <!-- Classe 5 -->
+            <!-- Catégorie 5 -->
             <div class="nmr-class-item" id="nmrItemClass5">
               <div class="nmr-class-top">
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="5" onchange="updateNmrClassItemState('5')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 5 : A caractère sexuel</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Catégorie 5 : A caractère sexuel</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Sexualité, préférences physiques et dynamiques intimes</div>
                   </div>
                 </label>
@@ -4014,13 +4014,13 @@
               </div>
             </div>
 
-            <!-- Classe 9 -->
+            <!-- Catégorie 9 -->
             <div class="nmr-class-item" id="nmrItemClass9">
               <div class="nmr-class-top">
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; flex:1;">
                   <input type="checkbox" name="nmrClass" value="9" onchange="updateNmrClassItemState('9')">
                   <div>
-                    <strong style="color:var(--text-bright); font-size:13px;">Classe 9 : Interdits / Fantasmes</strong>
+                    <strong style="color:var(--text-bright); font-size:13px;">Catégorie 9 : Interdits / Fantasmes</strong>
                     <div style="font-size:11.5px; color:var(--text-dim);">Explorations spécifiques et limites personnelles</div>
                   </div>
                 </label>
@@ -4834,6 +4834,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=85"></script>
+  <script src="app.js?v=86"></script>
 </body>
 </html>

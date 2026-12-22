@@ -82,7 +82,7 @@ window.normalizeThematique = normalizeThematique;
 // Référentiels canoniques uniques pour tous les regroupements (Questionnaires, Banque, Arbitrage, Matrices & Statistiques)
 const AFFINITY_CLASSE_LABELS = {
   0: '0 - Non définies',
-  1: '1 - Standards',
+  1: '1 - Au quotidien',
   2: '2 - Personnelles',
   3: '3 - Intimes',
   4: '4 - Privées',
@@ -91,14 +91,14 @@ const AFFINITY_CLASSE_LABELS = {
   9: '9 - Interdits / Fantasmes'
 };
 const AFFINITY_CLASSE_LONG_LABELS = {
-  0: 'Classe 0 - Non définies',
-  1: 'Classe 1 - Standards',
-  2: 'Classe 2 - Personnelles',
-  3: 'Classe 3 - Intimes',
-  4: 'Classe 4 - Privées',
-  5: 'Classe 5 - A caractère sexuel',
-  8: 'Classe 8 - Identité',
-  9: 'Classe 9 - Interdits / Fantasmes'
+  0: 'Catégorie 0 - Non définies',
+  1: 'Catégorie 1 - Au quotidien',
+  2: 'Catégorie 2 - Personnelles',
+  3: 'Catégorie 3 - Intimes',
+  4: 'Catégorie 4 - Privées',
+  5: 'Catégorie 5 - A caractère sexuel',
+  8: 'Catégorie 8 - Identité',
+  9: 'Catégorie 9 - Interdits / Fantasmes'
 };
 const AFFINITY_CIBLE_LABELS = {
   0: '0 - Mixte (Tous)',
@@ -4159,7 +4159,7 @@ async function loadAdminProfileOverview() {
         <div class="admin-ov-alert-row is-warning">
           <div>
             <strong>✉️ ${pendingReqs.length} demande${pendingReqs.length > 1 ? 's' : ''} d'accès en attente</strong>
-            <div class="text-dim-sm">${pendingReqs.slice(0, 3).map(r => `${escapeHtml(r.pseudo || '')} (${escapeHtml(r.target_type === 'classe' ? 'Classe ' + r.target_value : r.target_value)})`).join(' • ')}</div>
+            <div class="text-dim-sm">${pendingReqs.slice(0, 3).map(r => `${escapeHtml(r.pseudo || '')} (${escapeHtml(r.target_type === 'classe' ? 'Catégorie ' + r.target_value : r.target_value)})`).join(' • ')}</div>
           </div>
           <button type="button" class="btn btn-xs btn-primary" onclick="switchTab('admin'); switchAdminSubTab('requests');">Traiter</button>
         </div>
@@ -4320,7 +4320,7 @@ async function loadProfileCatalogAccess(profileId) {
 
         const pctStateCls = completionPct >= 100 && concernedCnt > 0 ? 'is-done' : (answeredCnt > 0 ? 'is-progress' : 'is-zero');
         const concernedHtml = isPartialScope
-          ? `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) accessibles dans vos classes autorisées sur ${totalCnt} au total dans ce jeu">❓ <strong>${concernedCnt}</strong> <span class="ckp-metric-sub">/ ${totalCnt}</span> concernée${concernedCnt > 1 ? 's' : ''}</span>`
+          ? `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) accessibles dans vos catégories autorisées sur ${totalCnt} au total dans ce jeu">❓ <strong>${concernedCnt}</strong> <span class="ckp-metric-sub">/ ${totalCnt}</span> concernée${concernedCnt > 1 ? 's' : ''}</span>`
           : `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) concernée(s) dans ce jeu">❓ <strong>${concernedCnt}</strong> question${concernedCnt > 1 ? 's' : ''}</span>`;
         const answeredHtml = `<span class="ckp-metric-pill is-answered ${pctStateCls}" title="${answeredCnt} question(s) répondue(s) sur ${concernedCnt} (${completionPct}%)">✍️ <strong>${answeredCnt}</strong> rép. <span class="ckp-metric-pct">${completionPct}%</span></span>`;
 
@@ -4352,7 +4352,7 @@ async function loadProfileCatalogAccess(profileId) {
     const displayClasses = (classes || []).filter(cl => cl.classe !== 8);
     if (classesContainer && displayClasses.length > 0) {
       classesContainer.innerHTML = displayClasses.map(cl => {
-        const safeLabel = (cl.nom || cl.label || `Classe ${cl.classe}`).replace(/'/g, "\\'");
+        const safeLabel = (cl.nom || cl.label || `Catégorie ${cl.classe}`).replace(/'/g, "\\'");
         const answeredCnt = Number(cl.answered_count || 0);
         const totalCnt = Number(cl.count || 0);
         const accessibleCnt = (typeof cl.allowed_count === 'number') ? cl.allowed_count : totalCnt;
@@ -4364,17 +4364,17 @@ async function loadProfileCatalogAccess(profileId) {
         let cardClass = cl.has_access ? 'is-allowed' : 'is-locked';
         let badgeIcon = cl.has_access ? '<div class="ckp-badge-check" title="Accès validé">✓</div>' : '<div class="ckp-badge-lock" title="Classe verrouillée">🔒</div>';
 
-        // Règle spécifique : Classe 1 - Standards est grisée car on ne peut la retirer et est toujours accordée
+        // Règle spécifique : Catégorie 1 - Au quotidien est grisée car on ne peut la retirer et est toujours accordée
         if (cl.classe === 1) {
           cardClass = 'is-allowed is-standard-locked';
           actionBtnHtml = `
-            <span class="badge-fixed-standard" title="La Classe 1 - Standards est le socle permanent commun, toujours accordée et non retirable">
+            <span class="badge-fixed-standard" title="La Catégorie 1 - Au quotidien est le socle permanent commun, toujours accordée et non retirable">
               Accordée
             </span>
           `;
         } else if (cl.has_pending) {
           actionBtnHtml = `
-            <button type="button" class="btn-ckp-pending" onclick="event.stopPropagation(); showToast('⏳ Une demande est en cours d\\'examen par l\\'administrateur pour cette classe.')" title="Demande en cours auprès de l'administrateur">
+            <button type="button" class="btn-ckp-pending" onclick="event.stopPropagation(); showToast('⏳ Une demande est en cours d\\'examen par l\\'administrateur pour cette catégorie.')" title="Demande en cours auprès de l'administrateur">
               ⏳ En cours
             </button>
           `;
@@ -4393,13 +4393,13 @@ async function loadProfileCatalogAccess(profileId) {
         }
 
         const cardTitle = cl.classe === 1
-          ? 'Classe 1 - Standards (toujours accordée) : cliquez pour afficher les thématiques'
-          : 'Cliquez pour afficher les thématiques et les questions répondues pour cette classe';
+          ? 'Catégorie 1 - Au quotidien (toujours accordée) : cliquez pour afficher les thématiques'
+          : 'Cliquez pour afficher les thématiques et les questions répondues pour cette catégorie';
 
         const pctStateCls = completionPct >= 100 && concernedCnt > 0 ? 'is-done' : (answeredCnt > 0 ? 'is-progress' : 'is-zero');
         const concernedHtml = isPartialScope
-          ? `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) accessibles via vos jeux autorisés sur ${totalCnt} au total dans cette classe">❓ <strong>${concernedCnt}</strong> <span class="ckp-metric-sub">/ ${totalCnt}</span> concernée${concernedCnt > 1 ? 's' : ''}</span>`
-          : `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) concernée(s) dans cette classe">❓ <strong>${concernedCnt}</strong> question${concernedCnt > 1 ? 's' : ''}</span>`;
+          ? `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) accessibles via vos jeux autorisés sur ${totalCnt} au total dans cette catégorie">❓ <strong>${concernedCnt}</strong> <span class="ckp-metric-sub">/ ${totalCnt}</span> concernée${concernedCnt > 1 ? 's' : ''}</span>`
+          : `<span class="ckp-metric-pill is-concerned" title="${concernedCnt} question(s) concernée(s) dans cette catégorie">❓ <strong>${concernedCnt}</strong> question${concernedCnt > 1 ? 's' : ''}</span>`;
         const answeredHtml = `<span class="ckp-metric-pill is-answered ${pctStateCls}" title="${answeredCnt} question(s) répondue(s) sur ${concernedCnt} (${completionPct}%)">✍️ <strong>${answeredCnt}</strong> rép. <span class="ckp-metric-pct">${completionPct}%</span></span>`;
 
         return `
@@ -4445,7 +4445,7 @@ function openClasseDetailModal(classNum) {
   const answered = cl.answered_count || 0;
   const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
 
-  if (titleEl) titleEl.textContent = cl.nom || `Classe ${cl.classe}`;
+  if (titleEl) titleEl.textContent = cl.nom || `Catégorie ${cl.classe}`;
 
   if (badgeEl) {
     if (cl.has_pending) {
@@ -4473,7 +4473,7 @@ function openClasseDetailModal(classNum) {
   if (listEl) {
     const themas = cl.thematiques || [];
     if (themas.length === 0) {
-      listEl.innerHTML = '<div class="empty-requests-msg">Aucune thématique recensée dans cette classe.</div>';
+      listEl.innerHTML = '<div class="empty-requests-msg">Aucune thématique recensée dans cette catégorie.</div>';
     } else {
       listEl.innerHTML = themas.map(th => {
         const thTot = th.total || 0;
@@ -4522,7 +4522,7 @@ function togglePackAccessPrompt(profileId, packId, packName, hasAccess) {
 function toggleClassAccessPrompt(profileId, classNum, className, hasAccess) {
   const actionType = hasAccess ? 'revoke' : 'grant';
   const actionLabel = hasAccess ? 'la suppression / le retrait de l\'accès' : 'l\'ouverture / l\'accès';
-  const confirmMsg = `Souhaitez-vous envoyer une demande à l'administrateur pour ${actionLabel} à la classe « ${className} » ?`;
+  const confirmMsg = `Souhaitez-vous envoyer une demande à l'administrateur pour ${actionLabel} à la catégorie « ${className} » ?`;
   
   if (!confirm(confirmMsg)) return;
   sendAdminAccessRequest('classe', classNum, actionType, className);
@@ -4601,7 +4601,7 @@ function openThematiqueDetailModal(thematiqueName) {
                   <span class="ckp-mini-check">✓</span>
                   <div>
                     <div class="mth-subj-title">${s.sujet}</div>
-                    <div class="mth-subj-classe">${s.classe_label || 'Classe ' + s.classe} &bull; ${sAns}/${sTot} questions répondues (${sPct}%) &bull; <span style="color:#34D399;">Accès actif</span></div>
+                    <div class="mth-subj-classe">${s.classe_label || 'Catégorie ' + s.classe} &bull; ${sAns}/${sTot} questions répondues (${sPct}%) &bull; <span style="color:#34D399;">Accès actif</span></div>
                   </div>
                 </div>
                 ${btnHtml}
@@ -4614,7 +4614,7 @@ function openThematiqueDetailModal(thematiqueName) {
                   <span class="ckp-mini-lock">🔒</span>
                   <div>
                     <div class="mth-subj-title">${s.sujet}</div>
-                    <div class="mth-subj-classe">${s.classe_label || 'Classe ' + s.classe} &bull; ${sAns}/${sTot} questions &bull; <span style="color:${s.has_pending ? '#FBBF24' : 'var(--accent-pink)'};">${s.has_pending ? 'Demande en cours' : 'Verrouillé'}</span></div>
+                    <div class="mth-subj-classe">${s.classe_label || 'Catégorie ' + s.classe} &bull; ${sAns}/${sTot} questions &bull; <span style="color:${s.has_pending ? '#FBBF24' : 'var(--accent-pink)'};">${s.has_pending ? 'Demande en cours' : 'Verrouillé'}</span></div>
                   </div>
                 </div>
                 ${btnHtml}
@@ -4719,7 +4719,7 @@ async function loadProfileAdminRequests(profileId) {
       container.innerHTML = `
         <div class="empty-requests-msg">
           ✉️ Vous n'avez envoyé aucune demande d'accès à l'administrateur.<br>
-          <span style="font-size:11.5px; opacity:0.8;">Utilisez le bouton "Demander" dans l'onglet Catalogue pour solliciter l'ouverture de nouvelles classes ou thématiques.</span>
+          <span style="font-size:11.5px; opacity:0.8;">Utilisez le bouton "Demander" dans l'onglet Catalogue pour solliciter l'ouverture de nouvelles catégories ou thématiques.</span>
         </div>
       `;
       return;
@@ -4742,7 +4742,7 @@ async function loadProfileAdminRequests(profileId) {
         ? '<span class="req-action-badge revoke">➖ Retrait</span>'
         : '<span class="req-action-badge grant">➕ Accès</span>';
 
-      const targetTypeLabel = r.target_type === 'classe' ? '🏷️ Classe' : (r.target_type === 'pack' ? '📦 Jeu' : '📁 Domaine');
+      const targetTypeLabel = r.target_type === 'classe' ? '🏷️ Catégorie' : (r.target_type === 'pack' ? '📦 Jeu' : '📁 Domaine');
       const dateStr = r.created_at ? new Date(r.created_at).toLocaleString('fr-FR') : '';
 
       return `
@@ -5044,8 +5044,8 @@ async function loadAdminAccessRequests() {
       const role = r.role || 'guest';
       const roleBadge = getRoleBadgesHtml(r);
       
-      const targetLabel = r.target_type === 'classe' ? `Classe ${r.target_value}` : r.target_value;
-      const typeBadge = r.target_type === 'classe' ? '🏷️ Classe' : (r.target_type === 'pack' ? '📦 Jeu' : '📁 Domaine');
+      const targetLabel = r.target_type === 'classe' ? `Catégorie ${r.target_value}` : r.target_value;
+      const typeBadge = r.target_type === 'classe' ? '🏷️ Catégorie' : (r.target_type === 'pack' ? '📦 Jeu' : '📁 Domaine');
       const dateStr = r.created_at ? new Date(r.created_at).toLocaleString('fr-FR') : '-';
 
       const actionBadge = isRevoke
@@ -5365,7 +5365,7 @@ async function refreshDashboardPendingHighlights() {
       pendingAcc.forEach(r => {
         const prof = (state.profiles || []).find(p => p.id === r.profile_id) || r;
         const pseudo = r.pseudo || prof.pseudo || `Profil #${r.profile_id}`;
-        const targetLbl = r.target_type === 'classe' ? `Classe ${r.target_value}` : (r.target_value || '');
+        const targetLbl = r.target_type === 'classe' ? `Catégorie ${r.target_value}` : (r.target_value || '');
         const isRevoke = (r.action_type === 'revoke');
         const filterKey = isRevoke ? 'ACCESS_REVOKE' : 'ACCESS_GRANT';
         items.push({
@@ -5391,7 +5391,7 @@ async function refreshDashboardPendingHighlights() {
           rowClass: 'is-arbitrage',
           typeBadge: '<span class="dash-pending-type-pill is-arbitrage">⚖️ Arbitrage question</span>',
           titleHtml: `<strong>${escapeHtml(q.texte || `Question #${q.id}`)}</strong>`,
-          metaHtml: `Classe ${cl} &bull; ${escapeHtml(th)} &bull; ${escapeHtml(suj)} &bull; ${escapeHtml(q.pack_nom || `Jeu ${q.pack_id || 1}`)}`,
+          metaHtml: `Catégorie ${cl} &bull; ${escapeHtml(th)} &bull; ${escapeHtml(suj)} &bull; ${escapeHtml(q.pack_nom || `Jeu ${q.pack_id || 1}`)}`,
           actionHtml: `<button type="button" class="btn btn-xs btn-primary" onclick="switchTab('questions-bank'); switchBankView('arbitrage');">⚖️ Arbitrer</button>`
         });
       });
@@ -5400,8 +5400,8 @@ async function refreshDashboardPendingHighlights() {
         const pSender = (state.profiles || []).find(p => p.id === m.sender_id) || { pseudo: m.sender_pseudo, code_profil: m.sender_code };
         const pRec = (state.profiles || []).find(p => p.id === m.receiver_id) || { pseudo: m.receiver_pseudo, code_profil: m.receiver_code };
         const clTxt = m.proposed_classes === 'ALL'
-          ? 'Toutes classes'
-          : (Array.isArray(m.proposed_classes) ? `Classes ${m.proposed_classes.join(', ')}` : 'Périmètre personnalisé');
+          ? 'Toutes catégories'
+          : (Array.isArray(m.proposed_classes) ? `Catégories ${m.proposed_classes.join(', ')}` : 'Périmètre personnalisé');
         items.push({
           filterKey: 'MATCH',
           searchText: `${m.sender_pseudo || ''} ${m.receiver_pseudo || ''} match ${clTxt}`.toLowerCase(),
@@ -5466,7 +5466,7 @@ async function refreshDashboardPendingHighlights() {
     const formatTargetLabel = (r) => {
       if (r.target_type === 'classe') {
         return (window.AFFINITY_CLASSE_LONG_LABELS && window.AFFINITY_CLASSE_LONG_LABELS[r.target_value])
-          || `Classe ${r.target_value}`;
+          || `Catégorie ${r.target_value}`;
       }
       return r.target_value || '';
     };
@@ -5474,7 +5474,7 @@ async function refreshDashboardPendingHighlights() {
     // 1. Demandes de match reçues en attente de validation
     receivedPending.forEach(req => {
       const senderProf = (state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo };
-      const clsTxt = Array.isArray(req.proposed_classes) ? `Classes ${req.proposed_classes.join(', ')}` : 'Périmètre complet';
+      const clsTxt = Array.isArray(req.proposed_classes) ? `Catégories ${req.proposed_classes.join(', ')}` : 'Périmètre complet';
       rows.push(`
         <div class="dash-pending-row is-urgent">
           <div class="dash-pending-row-main">
@@ -5760,7 +5760,7 @@ async function saveProfileQuestionAccess() {
     return;
   }
   if (checkedClasses.length === 0) {
-    alert('Attention : vous devez sélectionner au moins une classe de questions.');
+    alert('Attention : vous devez sélectionner au moins une catégorie de questions.');
     return;
   }
 
@@ -6234,10 +6234,10 @@ function getQuestionnaireFilterSpecs() {
     {
       key: 'classe',
       elId: 'qFilterClasse',
-      allLabel: cnt => `Toutes les classes (${cnt})`,
+      allLabel: cnt => `Toutes les catégories (${cnt})`,
       getValue: q => String(q.classe),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: (k, items) => `${window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`} (${items.length})`
+      getLabel: (k, items) => `${window.AFFINITY_CLASSE_LABELS[k] || `Catégorie ${k}`} (${items.length})`
     },
     {
       key: 'type',
@@ -6671,7 +6671,7 @@ function renderQuestionsDeck() {
           <div class="q-badge-group" style="flex: 1 1 320px;">
             <span class="badge-tag">#${q.id} &bull; ${escapeHtml(q.thematique || '')} &bull; ${escapeHtml(q.sujet || '')}</span>
             <span class="badge-tag badge-pack">🎮 ${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}</span>
-            <span class="badge-tag classe">${classeLabels[q.classe] || 'Classe ' + q.classe}</span>
+            <span class="badge-tag classe">${classeLabels[q.classe] || 'Catégorie ' + q.classe}</span>
             ${typeBadgeHtml}
             ${cibleBadgeHtml}
             ${statusBadgeHtml}
@@ -6950,7 +6950,7 @@ function renderQuestionnaireStatistics() {
     };
   }).filter(g => g.total > 0);
 
-  // 2. Regroupement par Classe de Sensibilité
+  // 2. Regroupement par Catégorie de Sensibilité
   const classeLabels = window.AFFINITY_CLASSE_LABELS;
   const classeColors = {
     0: '#94a3b8', 1: '#38bdf8', 2: '#818cf8', 3: '#f472b6', 4: '#c084fc', 5: '#fb7185', 8: '#34d399', 9: '#fbbf24'
@@ -6959,7 +6959,7 @@ function renderQuestionnaireStatistics() {
     const qs = eligible.filter(q => Number(q.classe) === Number(cId));
     return {
       key: String(cId),
-      label: classeLabels[cId] || `Classe ${cId}`,
+      label: classeLabels[cId] || `Catégorie ${cId}`,
       total: qs.length,
       answered: qs.filter(isQuestionAnswered).length,
       color: classeColors[cId] || '#cbd5e1'
@@ -7131,7 +7131,7 @@ function renderQuestionnaireStatistics() {
 
       <div class="stat-card-box" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 18px;">
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
-          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🏷️ Taux par Classe de Sensibilité</h4>
+          <h4 style="margin:0; font-size:15px; color:var(--text-bright);">🏷️ Taux par Catégorie de Sensibilité</h4>
           <span class="badge-soft">${classGroups.length} classe${classGroups.length > 1 ? 's' : ''}</span>
         </div>
         <div style="display:flex; flex-direction:column; gap:6px;">
@@ -7679,7 +7679,7 @@ function setNmrClassMode(classId, mode) {
       btnPct.classList.remove('active');
     }
   }
-  // S'assurer que la classe est activée si on clique sur son mode
+  // S'assurer que la catégorie est activée si on clique sur son mode
   const cb = document.querySelector(`input[name="nmrClass"][value="${classId}"]`);
   if (cb && !cb.checked) {
     cb.checked = true;
@@ -7720,7 +7720,7 @@ async function submitNewMatchRequest() {
     return;
   }
 
-  // RÈGLE DEMANDÉE : Le niveau de restitution + options IA & privées doivent pouvoir être positionnés pour chaque classe
+  // RÈGLE DEMANDÉE : Le niveau de restitution + options IA & privées doivent pouvoir être positionnés pour chaque catégorie
   const proposedRestitution = {};
   const proposedAiClasses = {};
   const proposedPrivateClasses = {};
@@ -7856,7 +7856,7 @@ async function openMatchesHistoryForProfile(partnerId) {
         else if (score < 75) scoreBadgeClass = 'b-med';
 
         const classes = Array.isArray(m.validated_classes) ? m.validated_classes : [1, 2];
-        const classesTags = classes.map(cl => `<span class="smh-class-tag">${classeLabels[cl] || `Classe ${cl}`}</span>`).join('');
+        const classesTags = classes.map(cl => `<span class="smh-class-tag">${classeLabels[cl] || `Catégorie ${cl}`}</span>`).join('');
 
         const isDetail = (m.validated_restitution === 'detail');
         const restBadge = isDetail 
@@ -7880,7 +7880,7 @@ async function openMatchesHistoryForProfile(partnerId) {
             </div>
 
             <div class="smh-mc-classes">
-              <span style="font-size:11.5px; color:var(--text-dim); margin-right:4px;">Classes incluses :</span>
+              <span style="font-size:11.5px; color:var(--text-dim); margin-right:4px;">Catégories incluses :</span>
               ${classesTags}
             </div>
 
@@ -8127,7 +8127,7 @@ function renderMatchRequests(data) {
 
   const classeLabels = window.AFFINITY_CLASSE_LONG_LABELS;
 
-  // 1. Demandes Reçues (Destinataire : validation complète ou partielle par classe)
+  // 1. Demandes Reçues (Destinataire : validation complète ou partielle par catégorie)
   if (receivedList) {
     if (received.length === 0) {
       receivedList.innerHTML = '<div class="empty-requests-msg">📬 Vous n\'avez reçu aucune demande de match pour le moment.</div>';
@@ -8146,12 +8146,12 @@ function renderMatchRequests(data) {
         const proposedClasses = req.proposed_classes || [1, 2];
         const validatedClasses = req.validated_classes || proposedClasses;
 
-        // Dictionnaire des modes proposés par classe
+        // Dictionnaire des modes proposés par catégorie
         const parsedPropRest = parseRestitutionField(req.proposed_restitution);
         const proposedRestObj = parsedPropRest.obj;
         const defaultProposedMode = parsedPropRest.defMode;
 
-        // Lignes de configuration par classe
+        // Lignes de configuration par catégorie
         const propAiMap = (typeof req.proposed_ai_classes === 'object' && req.proposed_ai_classes !== null) ? req.proposed_ai_classes : {};
         const propPrivMap = (typeof req.proposed_private_classes === 'object' && req.proposed_private_classes !== null) ? req.proposed_private_classes : {};
         const hasGranularAiProposal = Object.keys(propAiMap).length > 0;
@@ -8173,7 +8173,7 @@ function renderMatchRequests(data) {
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                   <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer; margin:0; flex:1; flex-wrap:wrap;">
                     <input type="checkbox" name="reqClass_${req.id}" value="${cl}" checked style="accent-color:var(--accent-teal);" onchange="toggleReqClassRow(${req.id}, ${cl})">
-                    <span style="color:var(--text-bright); font-weight:600;">${classeLabels[cl] || `Classe ${cl}`}</span>
+                    <span style="color:var(--text-bright); font-weight:600;">${classeLabels[cl] || `Catégorie ${cl}`}</span>
                     <span class="mrc-req-flag mode" title="Mode de restitution demandé par ${escapeHtml(req.sender_pseudo)}">Demandé : ${propModeLabel}</span>
                   </label>
                   <div class="nmr-rest-group" style="display:flex; gap:3px;">
@@ -8218,7 +8218,7 @@ function renderMatchRequests(data) {
             const privBadge = privOk ? '<span class="mrc-perm-badge priv">🔓 Privées</span>' : '';
             return `
               <span class="mrc-tag selected" style="display:inline-flex; align-items:center; gap:6px; margin-right:6px; margin-bottom:6px;">
-                <span>${classeLabels[cl] || `Classe ${cl}`}</span>
+                <span>${classeLabels[cl] || `Catégorie ${cl}`}</span>
                 ${modeBadge}
                 ${aiBadge}
                 ${privBadge}
@@ -8248,7 +8248,7 @@ function renderMatchRequests(data) {
             <div class="mrc-classes-scope" style="margin-top:14px;">
               <span class="mrc-scope-lbl" style="display:block; margin-bottom:8px;">
                 ${isPending 
-                  ? 'Classes proposées (cochez les classes autorisées et ajustez 📊 % ou 🔍 Détail pour chacune) :' 
+                  ? 'Classes proposées (cochez les catégories autorisées et ajustez 📊 % ou 🔍 Détail pour chacune) :' 
                   : 'Périmètres de questionnaires validés :'}
               </span>
               <div class="mrc-classes-list-box" id="reqClassesBox_${req.id}">
@@ -8344,7 +8344,7 @@ function renderMatchRequests(data) {
           const privBadge = privAuthorized ? `<span class="mrc-perm-badge priv">${isAccepted ? '🔓 Privées' : '🔓 Voir réponses privées'}</span>` : '';
           return `
             <span class="mrc-tag ${isAccepted ? 'selected' : ''}" style="display:inline-flex; align-items:center; gap:6px; margin-right:6px; margin-bottom:6px;">
-              <span>${classeLabels[cl] || `Classe ${cl}`}</span>
+              <span>${classeLabels[cl] || `Catégorie ${cl}`}</span>
               ${modeBadge}
               ${aiBadge}
               ${privBadge}
@@ -8424,12 +8424,12 @@ async function respondMatchRequestAction(requestId, action) {
     const cbs = Array.from(document.querySelectorAll(`input[name="reqClass_${requestId}"]`));
     const selected = cbs.filter(cb => cb.checked).map(cb => parseInt(cb.value, 10));
     if (selected.length === 0) {
-      alert('Veuillez cocher au moins une classe de questions à inclure dans le calcul.');
+      alert('Veuillez cocher au moins une catégorie de questions à inclure dans le calcul.');
       return;
     }
     validatedClasses = selected;
 
-    // RÈGLE DEMANDÉE : Le niveau de restitution + droits IA / Privées par classe
+    // RÈGLE DEMANDÉE : Le niveau de restitution + droits IA / Privées par catégorie
     validatedClasses.forEach(cl => {
       const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${cl}`);
       const isDet = btnDet && btnDet.classList.contains('active');
@@ -9480,7 +9480,7 @@ function renderSubscriberAiScopePanel(item) {
   }
 
   const classeLabels = window.AFFINITY_CLASSE_LABELS || {
-    1: '1 - Standards',
+    1: '1 - Au quotidien',
     2: '2 - Personnelles',
     3: '3 - Intimes',
     4: '4 - Privées',
@@ -9509,7 +9509,7 @@ function renderSubscriberAiScopePanel(item) {
     return `
       <div class="sub-ai-scope-chip ${isAllowed ? 'is-allowed' : 'is-blocked'}">
         <div class="sub-ai-scope-chip-top">
-          <span>${escapeHtml(classeLabels[cId] || `Classe ${cId}`)}</span>
+          <span>${escapeHtml(classeLabels[cId] || `Catégorie ${cId}`)}</span>
           <span>${isAllowed ? '✅' : '🔒'}</span>
         </div>
         <div class="sub-ai-scope-chip-perms">
@@ -10961,7 +10961,7 @@ function getBankFilterSpecs() {
       allLabel: cnt => `Classes (${cnt})`,
       getValue: q => String(q.classe),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: (k, items) => `${window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`} (${items.length})`
+      getLabel: (k, items) => `${window.AFFINITY_CLASSE_LABELS[k] || `Catégorie ${k}`} (${items.length})`
     },
     {
       key: 'type',
@@ -11103,7 +11103,7 @@ function renderBankSubCard(sq) {
         <div class="q-badge-group">
           <span class="badge-tag">#${sq.id} &bull; ${escapeHtml(sq.thematique || '')} &bull; ${escapeHtml(sq.sujet || '')}</span>
           <span class="badge-tag badge-pack">🎮 ${escapeHtml(sq.pack_nom || ('Jeu ' + (sq.pack_id || 2)))}</span>
-          <span class="badge-tag classe">${classeLabels[sq.classe] || `Classe ${sq.classe}`}</span>
+          <span class="badge-tag classe">${classeLabels[sq.classe] || `Catégorie ${sq.classe}`}</span>
           ${typeBadgeHtml}
           ${cibleBadgeHtml}
           ${attachedBadgeHtml}
@@ -11270,7 +11270,7 @@ function renderBankDeck() {
             <div class="q-badge-group" style="flex: 1 1 360px;">
               <span class="badge-tag">#${mainQ.id} &bull; ${escapeHtml(mainQ.thematique || '')} &bull; ${escapeHtml(mainQ.sujet || '')}</span>
               <span class="badge-tag badge-pack">🎮 ${escapeHtml(mainQ.pack_nom || ('Jeu ' + (mainQ.pack_id || 1)))}</span>
-              <span class="badge-tag classe">${classeLabels[mainQ.classe] || `Classe ${mainQ.classe}`}</span>
+              <span class="badge-tag classe">${classeLabels[mainQ.classe] || `Catégorie ${mainQ.classe}`}</span>
               ${typeBadgeHtml}
               ${cibleBadgeHtml}
               ${parentCountBadge}
@@ -12492,7 +12492,7 @@ function renderBankStatistics() {
   }
 
   // -------------------------------------------------------------
-  // B. Bloc 2 : Répartition par Classe de Sensibilité (0 à 9)
+  // B. Bloc 2 : Répartition par Catégorie de Sensibilité (0 à 9)
   // -------------------------------------------------------------
   const statListClasses = document.getElementById('statListClasses');
   if (statListClasses) {
@@ -12506,7 +12506,7 @@ function renderBankStatistics() {
         if (count > 0) activeClassesCount++;
         const pct = totalQ > 0 ? ((count / totalQ) * 100).toFixed(1) : 0;
         const color = classeColors[c] || '#cbd5e1';
-        const label = classeLabels[c] || `Classe ${c}`;
+        const label = classeLabels[c] || `Catégorie ${c}`;
 
         classesHtml += `
           <div class="stat-row-item" onclick="filterBankFromStats('classe', '${c}', '${escapeHtml(label)}')" title="Cliquer pour afficher ces questions dans la banque">
@@ -12777,7 +12777,7 @@ async function filterBankFromStats(filterType, filterValue, extraVal = null) {
   } else if (filterType === 'classe') {
     const classeSel = document.getElementById('bankFilterClasse');
     if (classeSel) classeSel.value = filterValue;
-    showToast(`Filtre appliqué : ${extraVal || 'Classe ' + filterValue}`);
+    showToast(`Filtre appliqué : ${extraVal || 'Catégorie ' + filterValue}`);
   } else if (filterType === 'cible') {
     const cibleSel = document.getElementById('bankFilterCible');
     if (cibleSel) cibleSel.value = filterValue;
@@ -12833,10 +12833,10 @@ function getPendingFilterSpecs() {
     {
       key: 'classe',
       elId: 'pendingFilterClasse',
-      allLabel: cnt => `Toutes les classes (${cnt})`,
+      allLabel: cnt => `Toutes les catégories (${cnt})`,
       getValue: q => String(q.classe),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
-      getLabel: k => window.AFFINITY_CLASSE_LABELS[k] || `Classe ${k}`
+      getLabel: k => window.AFFINITY_CLASSE_LABELS[k] || `Catégorie ${k}`
     },
     {
       key: 'sujet',
@@ -12940,7 +12940,7 @@ async function loadPendingQuestions() {
         kpiHtml += `
           <div style="background: rgba(139,92,246,0.15); border: 1px solid rgba(139,92,246,0.3); border-radius: var(--radius-sm); padding: 10px 14px; text-align: center; min-width: 90px;">
             <div style="font-size: 20px; font-weight: 800; color: #c084fc;">${cnt}</div>
-            <div style="font-size: 11px; color: var(--text-muted); font-weight: 600;">${classeNames[cl] || 'Classe ' + cl}</div>
+            <div style="font-size: 11px; color: var(--text-muted); font-weight: 600;">${classeNames[cl] || 'Catégorie ' + cl}</div>
           </div>
         `;
       }
@@ -13038,7 +13038,7 @@ function renderPendingQuestionsTable() {
     return `
       <span class="badge-tag">#${q.id} &bull; ${escapeHtml(q.thematique || '')} &bull; ${sujetLabel}</span>
       <span class="badge-tag badge-pack">🎮 ${escapeHtml(q.pack_nom || ('Jeu ' + (q.pack_id || 1)))}</span>
-      <span class="badge-tag classe">${classeLabels[q.classe] || 'Classe ' + q.classe}</span>
+      <span class="badge-tag classe">${classeLabels[q.classe] || 'Catégorie ' + q.classe}</span>
       ${typeBadgeHtml}
       ${cibleBadgeHtml}
       ${extraBadgeHtml}
