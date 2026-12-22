@@ -8248,7 +8248,7 @@ function renderMatchRequests(data) {
             <div class="mrc-classes-scope" style="margin-top:14px;">
               <span class="mrc-scope-lbl" style="display:block; margin-bottom:8px;">
                 ${isPending 
-                  ? 'Classes proposées (cochez les catégories autorisées et ajustez 📊 % ou 🔍 Détail pour chacune) :' 
+                  ? 'Catégories proposées (cochez les catégories autorisées et ajustez 📊 % ou 🔍 Détail pour chacune) :' 
                   : 'Périmètres de questionnaires validés :'}
               </span>
               <div class="mrc-classes-list-box" id="reqClassesBox_${req.id}">
@@ -10958,7 +10958,7 @@ function getBankFilterSpecs() {
     {
       key: 'classe',
       elId: 'bankFilterClasse',
-      allLabel: cnt => `Classes (${cnt})`,
+      allLabel: cnt => `Catégories (${cnt})`,
       getValue: q => String(q.classe),
       sortKeys: keys => keys.sort((a, b) => Number(a) - Number(b)),
       getLabel: (k, items) => `${window.AFFINITY_CLASSE_LABELS[k] || `Catégorie ${k}`} (${items.length})`
