@@ -7729,38 +7729,78 @@ async function loadNmrCategoryEligibility(senderId, receiverId) {
     state.nmrEligibility = data;
     state.nmrIdentityOnlyMode = Boolean(data.identity_only_mode);
 
-    const cats = data.categories || {};
-    ['1', '2', '3', '4', '5', '9'].forEach(cl => {
-      const info = cats[cl];
-      const cb = document.querySelector(`input[name="nmrClass"][value="${cl}"]`);
-      const item = document.getElementById(`nmrItemClass${cl}`);
-      if (!cb || !item || !info) return;
+    const listEl = document.getElementById('nmrClassesList');
+    const pairsList = Array.isArray(data.pairs_list) ? data.pairs_list : [];
+    const catLabels = {
+      1: 'Catégorie 1 : Au quotidien',
+      2: 'Catégorie 2 : Personnelles',
+      3: 'Catégorie 3 : Intimes',
+      4: 'Catégorie 4 : Privées',
+      5: 'Catégorie 5 : A caractère sexuel',
+      9: 'Catégorie 9 : Interdits / Fantasmes'
+    };
+    const catSubLabels = {
+      1: "Vie quotidienne, goûts généraux, centres d'intérêt",
+      2: 'Traits de caractère, valeurs, habitudes personnelles',
+      3: 'Vie de couple, proximité affective, préférences intimes',
+      4: 'Sujets privés et réservés (Privé par défaut)',
+      5: 'Pratiques, sensualité et sexualité (Privé par défaut)',
+      9: 'Limites absolues et fantasmes (Privé par défaut)'
+    };
 
-      const labelWrap = item.querySelector('label > div');
-      if (labelWrap) {
-        let badge = document.getElementById(`nmrEligBadge_${cl}`);
-        if (!badge) {
-          badge = document.createElement('div');
-          badge.id = `nmrEligBadge_${cl}`;
-          badge.style.fontSize = '11px';
-          badge.style.marginTop = '3px';
-          labelWrap.appendChild(badge);
-        }
-        const ok = Boolean(info.eligible);
-        badge.style.color = ok ? '#34d399' : '#fbbf24';
-        badge.innerHTML = ok
-          ? `✅ Éligible — Vous : <strong>${info.p1_pct}%</strong> &bull; Destinataire : <strong>${info.p2_pct}%</strong>`
-          : `🔒 Minimum 50% requis — Vous : <strong>${info.p1_pct}%</strong> &bull; Destinataire : <strong>${info.p2_pct}%</strong>`;
-      }
+    if (listEl && pairsList.length > 0) {
+      // Regrouper visuellement par Jeu
+      const groups = new Map();
+      pairsList.forEach(item => {
+        const pk = item.pack_id;
+        if (!groups.has(pk)) groups.set(pk, { pack_nom: item.pack_nom || `Jeu ${pk}`, items: [] });
+        groups.get(pk).items.push(item);
+      });
 
-      if (!info.eligible) {
-        cb.checked = false;
-        cb.disabled = true;
-      } else {
-        cb.disabled = false;
-      }
-      updateNmrClassItemState(cl);
-    });
+      let html = '';
+      groups.forEach((grp, pkId) => {
+        html += `<div style="margin-top:${html ? '12px' : '2px'}; margin-bottom:4px; font-size:12px; font-weight:700; color:#7dd3fc; display:flex; align-items:center; gap:6px; border-bottom:1px solid rgba(56,189,248,0.2); padding-bottom:4px;">🎮 ${escapeHtml(grp.pack_nom)}</div>`;
+        grp.items.forEach(info => {
+          const scopeKey = info.key || `${pkId}:${info.classe}`;
+          const domKey = scopeKey.replace(/[^a-zA-Z0-9]/g, '_');
+          const ok = Boolean(info.eligible);
+          const defaultChecked = ok && (info.classe === 1 || info.classe === 2);
+          const badgeColor = ok ? '#34d399' : '#fbbf24';
+          const badgeTxt = ok
+            ? `✅ Éligible — Vous : <strong>${info.p1_pct}%</strong> &bull; Destinataire : <strong>${info.p2_pct}%</strong> (${info.p1_answered}/${info.p1_total} et ${info.p2_answered}/${info.p2_total})`
+            : `🔒 Minimum 50% requis — Vous : <strong>${info.p1_pct}%</strong> &bull; Destinataire : <strong>${info.p2_pct}%</strong> (${info.p1_answered}/${info.p1_total} et ${info.p2_answered}/${info.p2_total})`;
+          html += `
+            <div class="nmr-class-item ${!defaultChecked ? 'disabled' : ''}" id="nmrItemClass_${domKey}">
+              <div class="nmr-class-top">
+                <label style="display:flex; align-items:center; gap:10px; cursor:${ok ? 'pointer' : 'not-allowed'}; margin:0; flex:1;">
+                  <input type="checkbox" name="nmrClass" value="${escapeHtml(scopeKey)}" data-pack-id="${pkId}" data-classe="${info.classe}" ${defaultChecked ? 'checked' : ''} ${ok ? '' : 'disabled'} onchange="updateNmrClassItemState('${escapeHtml(scopeKey)}')">
+                  <div>
+                    <strong style="color:var(--text-bright); font-size:13px;">${escapeHtml(grp.pack_nom)} &bull; ${escapeHtml(catLabels[info.classe] || ('Catégorie ' + info.classe))}</strong>
+                    <div style="font-size:11px; color:var(--text-dim);">${escapeHtml(catSubLabels[info.classe] || '')}</div>
+                    <div id="nmrEligBadge_${domKey}" style="font-size:11px; margin-top:3px; color:${badgeColor};">${badgeTxt}</div>
+                  </div>
+                </label>
+                <div class="nmr-rest-group" style="display:flex; gap:4px;">
+                  <button type="button" class="btn btn-xs nmr-btn-mode active" id="nmrMode_${domKey}_pct" title="Afficher uniquement les scores en % par thématique et sujet" onclick="setNmrClassMode('${escapeHtml(scopeKey)}', 'percentage')" ${defaultChecked ? '' : 'disabled style="opacity:0.4; pointer-events:none;"'}>📊 %</button>
+                  <button type="button" class="btn btn-xs nmr-btn-mode" id="nmrMode_${domKey}_det" title="Afficher le détail et la comparaison question par question" onclick="setNmrClassMode('${escapeHtml(scopeKey)}', 'detail')" ${defaultChecked ? '' : 'disabled style="opacity:0.4; pointer-events:none;"'}>🔍 Détail</button>
+                </div>
+              </div>
+              <div class="nmr-class-perms">
+                <label class="nmr-perm-pill nmr-perm-ai">
+                  <input type="checkbox" id="nmrReqAi_${domKey}" data-nmr-ai="${escapeHtml(scopeKey)}" ${defaultChecked ? '' : 'disabled'}>
+                  <span>🤖 Autoriser questions IA</span>
+                </label>
+                <label class="nmr-perm-pill nmr-perm-priv">
+                  <input type="checkbox" id="nmrReqPriv_${domKey}" data-nmr-priv="${escapeHtml(scopeKey)}" ${defaultChecked ? '' : 'disabled'}>
+                  <span>🔓 Voir vos réponses privées</span>
+                </label>
+              </div>
+            </div>
+          `;
+        });
+      });
+      listEl.innerHTML = html;
+    }
 
     const idOnlyNotice = document.getElementById('nmrIdentityOnlyNotice');
     if (idOnlyNotice) {
@@ -7777,9 +7817,14 @@ function closeNewMatchRequestModal() {
   state.pendingTargetMatchPartnerId = null;
 }
 
-function updateNmrClassItemState(classId) {
-  const cb = document.querySelector(`input[name="nmrClass"][value="${classId}"]`);
-  const item = document.getElementById(`nmrItemClass${classId}`);
+function _nmrDomKey(scopeKey) {
+  return String(scopeKey || '').replace(/[^a-zA-Z0-9]/g, '_');
+}
+
+function updateNmrClassItemState(scopeKey) {
+  const domKey = _nmrDomKey(scopeKey);
+  const cb = document.querySelector(`input[name="nmrClass"][value="${scopeKey}"]`);
+  const item = document.getElementById(`nmrItemClass_${domKey}`) || document.getElementById(`nmrItemClass${scopeKey}`);
   if (item && cb) {
     item.classList.toggle('disabled', !cb.checked);
     const btns = item.querySelectorAll('.nmr-btn-mode');
@@ -7788,8 +7833,8 @@ function updateNmrClassItemState(classId) {
       b.style.opacity = cb.checked ? '1' : '0.4';
       b.style.pointerEvents = cb.checked ? 'auto' : 'none';
     });
-    const aiCb = document.getElementById(`nmrReqAi_${classId}`);
-    const privCb = document.getElementById(`nmrReqPriv_${classId}`);
+    const aiCb = document.getElementById(`nmrReqAi_${domKey}`) || document.getElementById(`nmrReqAi_${scopeKey}`);
+    const privCb = document.getElementById(`nmrReqPriv_${domKey}`) || document.getElementById(`nmrReqPriv_${scopeKey}`);
     if (aiCb) aiCb.disabled = !cb.checked;
     if (privCb) privCb.disabled = !cb.checked;
   }
@@ -7797,7 +7842,7 @@ function updateNmrClassItemState(classId) {
 
 function toggleNmrAllOption(kind) {
   const attr = kind === 'private' ? 'data-nmr-priv' : 'data-nmr-ai';
-  const selectedClasses = Array.from(document.querySelectorAll('input[name="nmrClass"]:checked')).map(cb => cb.value);
+  const selectedClasses = Array.from(document.querySelectorAll('input[name="nmrClass"]:checked:not(:disabled)')).map(cb => cb.value);
   if (selectedClasses.length === 0) return;
   const inputs = selectedClasses
     .map(cl => document.querySelector(`input[${attr}="${cl}"]`))
@@ -7808,9 +7853,10 @@ function toggleNmrAllOption(kind) {
   });
 }
 
-function setNmrClassMode(classId, mode) {
-  const btnPct = document.getElementById(`nmrMode_${classId}_pct`);
-  const btnDet = document.getElementById(`nmrMode_${classId}_det`);
+function setNmrClassMode(scopeKey, mode) {
+  const domKey = _nmrDomKey(scopeKey);
+  const btnPct = document.getElementById(`nmrMode_${domKey}_pct`) || document.getElementById(`nmrMode_${scopeKey}_pct`);
+  const btnDet = document.getElementById(`nmrMode_${domKey}_det`) || document.getElementById(`nmrMode_${scopeKey}_det`);
   if (btnPct && btnDet) {
     if (mode === 'percentage') {
       btnPct.classList.add('active');
@@ -7820,17 +7866,16 @@ function setNmrClassMode(classId, mode) {
       btnPct.classList.remove('active');
     }
   }
-  // S'assurer que la catégorie est activée si on clique sur son mode
-  const cb = document.querySelector(`input[name="nmrClass"][value="${classId}"]`);
-  if (cb && !cb.checked) {
+  const cb = document.querySelector(`input[name="nmrClass"][value="${scopeKey}"]`);
+  if (cb && !cb.disabled && !cb.checked) {
     cb.checked = true;
-    updateNmrClassItemState(classId);
+    updateNmrClassItemState(scopeKey);
   }
 }
 
 function setNmrAllRestitution(mode) {
-  const classes = ['1', '2', '3', '4', '5', '9'];
-  classes.forEach(c => setNmrClassMode(c, mode));
+  const cbs = Array.from(document.querySelectorAll('input[name="nmrClass"]:not(:disabled)'));
+  cbs.forEach(cb => setNmrClassMode(cb.value, mode));
 }
 
 function setNmrClassesPreset(preset) {
@@ -7841,9 +7886,9 @@ function setNmrClassesPreset(preset) {
       updateNmrClassItemState(cb.value);
       return;
     }
-    const val = parseInt(cb.value, 10);
+    const clAttr = cb.dataset.classe ? parseInt(cb.dataset.classe, 10) : parseInt(String(cb.value).split(':').pop(), 10);
     if (preset === 'standards') {
-      cb.checked = (val === 1 || val === 2);
+      cb.checked = (clAttr === 1 || clAttr === 2);
     } else if (preset === 'all') {
       cb.checked = true;
     }
@@ -7860,22 +7905,23 @@ async function submitNewMatchRequest() {
   }
 
   const cbs = Array.from(document.querySelectorAll('input[name="nmrClass"]:checked:not(:disabled)'));
-  const selectedClasses = cbs.map(cb => parseInt(cb.value, 10));
+  const selectedClasses = cbs.map(cb => String(cb.value).includes(':') ? String(cb.value) : parseInt(cb.value, 10));
   if (selectedClasses.length === 0 && !state.nmrIdentityOnlyMode) {
-    alert('Veuillez cocher au moins une catégorie éligible (>= 50 % de réponses chez les deux membres).');
+    alert('Veuillez cocher au moins un couple Jeu / Catégorie éligible (>= 50 % de réponses chez les deux membres).');
     return;
   }
 
-  // RÈGLE DEMANDÉE : Le niveau de restitution + options IA & privées doivent pouvoir être positionnés pour chaque catégorie
+  // RÈGLE DEMANDÉE : Le niveau de restitution + options IA & privées par couple Jeu/Catégorie
   const proposedRestitution = {};
   const proposedAiClasses = {};
   const proposedPrivateClasses = {};
   selectedClasses.forEach(cl => {
-    const btnDet = document.getElementById(`nmrMode_${cl}_det`);
+    const domKey = _nmrDomKey(cl);
+    const btnDet = document.getElementById(`nmrMode_${domKey}_det`) || document.getElementById(`nmrMode_${cl}_det`);
     const isDet = btnDet && btnDet.classList.contains('active');
     proposedRestitution[String(cl)] = isDet ? 'detail' : 'percentage';
-    const aiCb = document.getElementById(`nmrReqAi_${cl}`);
-    const privCb = document.getElementById(`nmrReqPriv_${cl}`);
+    const aiCb = document.getElementById(`nmrReqAi_${domKey}`) || document.getElementById(`nmrReqAi_${cl}`);
+    const privCb = document.getElementById(`nmrReqPriv_${domKey}`) || document.getElementById(`nmrReqPriv_${cl}`);
     proposedAiClasses[String(cl)] = !!(aiCb && aiCb.checked);
     proposedPrivateClasses[String(cl)] = !!(privCb && privCb.checked);
   });

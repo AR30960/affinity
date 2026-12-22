@@ -4047,8 +4047,8 @@ def _mask_affinity_private_answers(aff_result, viewer_id, sender_id, receiver_id
 # ALGORITHME DE CALCUL D'AFFINITÉ (MOTEUR)
 # ==========================================
 def compute_category_completion_eligibility(c, profile1_id, profile2_id, min_pct=50.0):
-    """Calcule le taux de réponse par catégorie (1,2,3,4,5,9) pour deux profils.
-    Une catégorie n'est éligible au calcul d'affinité que si LES DEUX profils ont répondu à >= min_pct% des questions.
+    """Calcule le taux de réponse par couple (Jeu, Catégorie) ET agrégé par catégorie (1,2,3,4,5,9).
+    Un couple jeu/catégorie n'est éligible au calcul d'affinité que si LES DEUX profils ont répondu à >= min_pct% des questions.
     """
     categories = [1, 2, 3, 4, 5, 9]
     p1_id = int(profile1_id)
@@ -4064,6 +4064,61 @@ def compute_category_completion_eligibility(c, profile1_id, profile2_id, min_pct
     s1, s2 = _get_sexe(p1_id), _get_sexe(p2_id)
     a1, a2 = _get_answered_set(p1_id), _get_answered_set(p2_id)
 
+    # Couples (pack_id, classe) existants en base
+    pair_rows = c.execute("""
+        SELECT DISTINCT q.pack_id, COALESCE(p.nom, 'Jeu ' || q.pack_id) as pack_nom, q.classe
+        FROM questions q
+        LEFT JOIN question_packs p ON p.id = q.pack_id
+        WHERE q.id > 0 AND q.classe IN (1, 2, 3, 4, 5, 9) AND COALESCE(q.status, 'validated') = 'validated'
+        ORDER BY q.pack_id ASC, q.classe ASC
+    """).fetchall()
+
+    pairs_result = {}
+    pairs_list = []
+    eligible_pairs = []
+
+    for pr in pair_rows:
+        pk_id = int(pr["pack_id"] or 1)
+        pk_nom = pr["pack_nom"] or f"Jeu {pk_id}"
+        cl = int(pr["classe"])
+        key = f"{pk_id}:{cl}"
+
+        if s1 in (1, 2):
+            q1_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated' AND cible IN (0, ?)", (pk_id, cl, s1)).fetchall()]
+        else:
+            q1_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated'", (pk_id, cl)).fetchall()]
+        if s2 in (1, 2):
+            q2_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated' AND cible IN (0, ?)", (pk_id, cl, s2)).fetchall()]
+        else:
+            q2_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated'", (pk_id, cl)).fetchall()]
+
+        t1, t2 = len(q1_ids), len(q2_ids)
+        c1 = sum(1 for qid in q1_ids if qid in a1)
+        c2 = sum(1 for qid in q2_ids if qid in a2)
+        pct1 = round((c1 / t1) * 100.0, 1) if t1 > 0 else 0.0
+        pct2 = round((c2 / t2) * 100.0, 1) if t2 > 0 else 0.0
+        is_elig = (t1 > 0 and t2 > 0 and pct1 >= min_pct and pct2 >= min_pct)
+        if is_elig:
+            eligible_pairs.append(key)
+
+        item = {
+            "key": key,
+            "pack_id": pk_id,
+            "pack_nom": pk_nom,
+            "classe": cl,
+            "p1_answered": c1,
+            "p1_total": t1,
+            "p1_pct": pct1,
+            "p2_answered": c2,
+            "p2_total": t2,
+            "p2_pct": pct2,
+            "eligible": is_elig,
+            "min_pct": min_pct,
+        }
+        pairs_result[key] = item
+        pairs_list.append(item)
+
+    # Agrégat rétrocompatible par catégorie
     result = {}
     eligible_classes = []
     for cl in categories:
@@ -4100,10 +4155,13 @@ def compute_category_completion_eligibility(c, profile1_id, profile2_id, min_pct
         "p1_id": p1_id,
         "p2_id": p2_id,
         "min_pct": min_pct,
+        "pairs": pairs_result,
+        "pairs_list": pairs_list,
+        "eligible_pairs": eligible_pairs,
         "categories": result,
         "eligible_classes": eligible_classes,
-        "has_any_eligible_category": len(eligible_classes) > 0,
-        "identity_only_mode": len(eligible_classes) == 0,
+        "has_any_eligible_category": len(eligible_pairs) > 0,
+        "identity_only_mode": len(eligible_pairs) == 0,
     }
 
 
@@ -4204,13 +4262,26 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
     # Calcul des concordances
     common_questions = set(qid for (qid, _) in p1_answers.keys()).intersection(set(qid for (qid, _) in p2_answers.keys()))
 
-    # Filtrer par catégories autorisées / mutuellement validées si spécifié
+    # Filtrer par couples Jeu/Catégorie ("pack_id:classe") ou par catégories simples (rétrocompatibilité)
     if allowed_classes is not None and allowed_classes != "ALL":
         try:
             if isinstance(allowed_classes, str):
                 allowed_classes = json.loads(allowed_classes)
-            allowed_set = set(int(x) for x in allowed_classes)
-            common_questions = set(qid for qid in common_questions if questions_meta[qid]["classe"] in allowed_set)
+            allowed_pair_set = set()
+            allowed_class_set = set()
+            for x in allowed_classes:
+                sx = str(x).strip()
+                if ":" in sx:
+                    pk_s, cl_s = sx.split(":", 1)
+                    if pk_s.strip().isdigit() and cl_s.strip().isdigit():
+                        allowed_pair_set.add((int(pk_s.strip()), int(cl_s.strip())))
+                elif sx.isdigit():
+                    allowed_class_set.add(int(sx))
+            common_questions = set(
+                qid for qid in common_questions
+                if (int(questions_meta[qid].get("pack_id") or 1), int(questions_meta[qid]["classe"])) in allowed_pair_set
+                or int(questions_meta[qid]["classe"]) in allowed_class_set
+            )
         except Exception:
             pass
     
@@ -9016,36 +9087,46 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self._send_json({"error": "Impossible d'envoyer une demande de match à un compte administrateur."}, 400)
 
-            # Règle des 50% minimum par catégorie (demandeur ET récepteur) :
-            # si aucune catégorie n'est éligible, le match porte uniquement sur les questions d'identité (Catégorie 8).
+            # Règle des 50% minimum par couple Jeu/Catégorie (demandeur ET récepteur) :
+            # si aucun couple n'est éligible, le match porte uniquement sur les questions d'identité (Catégorie 8).
             elig = compute_category_completion_eligibility(c, int(sender_id), int(receiver_id), min_pct=50.0)
-            eligible_set = set(elig["eligible_classes"])
+            eligible_pairs_set = set(elig.get("eligible_pairs") or [])
+            eligible_classes_set = set(elig.get("eligible_classes") or [])
+
+            def _is_scope_allowed(k):
+                sk = str(k).strip()
+                if ":" in sk:
+                    return sk in eligible_pairs_set
+                return sk.isdigit() and int(sk) in eligible_classes_set
+
             raw_prop = data.get("proposed_classes", "ALL")
             if raw_prop == "ALL":
-                filtered_classes = list(elig["eligible_classes"])
+                filtered_scopes = list(elig.get("eligible_pairs") or [])
             elif isinstance(raw_prop, list):
-                filtered_classes = [int(x) for x in raw_prop if str(x).isdigit() and int(x) in eligible_set]
+                filtered_scopes = [str(x).strip() if ":" in str(x) else int(x) for x in raw_prop if _is_scope_allowed(x)]
             elif isinstance(raw_prop, str):
                 try:
                     parsed_prop = json.loads(raw_prop)
-                    filtered_classes = [int(x) for x in parsed_prop if str(x).isdigit() and int(x) in eligible_set] if isinstance(parsed_prop, list) else list(elig["eligible_classes"])
+                    filtered_scopes = [str(x).strip() if ":" in str(x) else int(x) for x in parsed_prop if _is_scope_allowed(x)] if isinstance(parsed_prop, list) else list(elig.get("eligible_pairs") or [])
                 except Exception:
-                    filtered_classes = list(elig["eligible_classes"])
+                    filtered_scopes = list(elig.get("eligible_pairs") or [])
             else:
-                filtered_classes = list(elig["eligible_classes"])
-            identity_only_req = (len(filtered_classes) == 0)
-            proposed_classes = json.dumps(filtered_classes)
+                filtered_scopes = list(elig.get("eligible_pairs") or [])
+            identity_only_req = (len(filtered_scopes) == 0)
+            proposed_classes = json.dumps(filtered_scopes)
 
             raw_prop_rest = data.get("proposed_restitution", "percentage")
             if isinstance(raw_prop_rest, dict):
-                proposed_restitution = json.dumps({k: v for k, v in raw_prop_rest.items() if str(k).isdigit() and int(k) in eligible_set})
+                proposed_restitution = json.dumps({k: v for k, v in raw_prop_rest.items() if _is_scope_allowed(k)})
             elif isinstance(raw_prop_rest, str):
                 proposed_restitution = raw_prop_rest.strip()
             else:
                 proposed_restitution = "percentage"
 
-            prop_ai_map = {k: v for k, v in _parse_class_bool_map(data.get("proposed_ai_classes")).items() if str(k).isdigit() and int(k) in eligible_set}
-            prop_priv_map = {k: v for k, v in _parse_class_bool_map(data.get("proposed_private_classes")).items() if str(k).isdigit() and int(k) in eligible_set}
+            raw_ai_map = data.get("proposed_ai_classes") if isinstance(data.get("proposed_ai_classes"), dict) else {}
+            raw_priv_map = data.get("proposed_private_classes") if isinstance(data.get("proposed_private_classes"), dict) else {}
+            prop_ai_map = {str(k): bool(v) for k, v in raw_ai_map.items() if _is_scope_allowed(k)}
+            prop_priv_map = {str(k): bool(v) for k, v in raw_priv_map.items() if _is_scope_allowed(k)}
             sender_allow_ai = 1 if (any(prop_ai_map.values()) and not identity_only_req) else 0
             prop_ai_str = json.dumps(prop_ai_map)
             prop_priv_str = json.dumps(prop_priv_map)
