@@ -2078,6 +2078,9 @@ function getActiveRole() {
   if (state.simulatedRole) {
     return state.simulatedRole;
   }
+  if (state.adminInspectingProfileId && isRealAdmin()) {
+    return 'admin';
+  }
   const p = getActiveProfile();
   return p?.role || 'guest';
 }
@@ -2242,6 +2245,7 @@ function changeSimulatedProfile(profileId) {
 function testViewAsProfile(profileId) {
   const prof = state.profiles.find(p => p.id === profileId);
   if (!prof) return;
+  state.adminInspectingProfileId = null;
 
   const targetRole = (prof.role === 'admin') ? 'none' : (prof.role || 'guest');
   if (targetRole === 'none') {
@@ -2318,7 +2322,7 @@ function applyRolePermissionsUi() {
       }
     }
   }
-  syncIaBadgeEl('activeIaBadge', getActiveProfile());
+  syncIaBadgeEl('activeIaBadge', (state.adminInspectingProfileId && isRealAdmin() && !state.simulatedRole) ? getLoggedInAdmin() : getActiveProfile());
 
   // 2. Renommer l'onglet Profil dans la sidebar : "Mon Profil" pour Invité/Abonné, "Gestion des Profils" pour Admin
   const navProfilesLabel = document.getElementById('navProfilesLabel');
@@ -2332,7 +2336,7 @@ function applyRolePermissionsUi() {
   const profilesAdminView = document.getElementById('profilesAdminView');
   const singleProfileUserView = document.getElementById('singleProfileUserView');
   if (profilesAdminView && singleProfileUserView) {
-    if (isCurrentAdmin()) {
+    if (isCurrentAdmin() && !state.adminInspectingProfileId) {
       profilesAdminView.style.display = 'block';
       singleProfileUserView.style.display = 'none';
       renderProfilesGrid();
@@ -2574,6 +2578,7 @@ function revertToAdmin() {
   state.simulatedProfileId = null;
 
   // Masquer les bandeaux et sélecteurs de simulation
+  state.adminInspectingProfileId = null;
   const banner = document.getElementById('roleSimulationBanner');
   if (banner) banner.style.display = 'none';
 
@@ -3487,18 +3492,21 @@ function setActiveProfile(id) {
   }
 
   const prof = state.profiles.find(p => p.id === id);
-  if (prof) {
-    document.getElementById('activePseudo').textContent = prof.pseudo;
-    document.getElementById('activeAvatar').textContent = prof.pseudo.charAt(0).toUpperCase();
+  const sidebarProf = (state.adminInspectingProfileId && isRealAdmin() && !state.simulatedRole)
+    ? (getLoggedInAdmin() || prof)
+    : prof;
+  if (sidebarProf) {
+    document.getElementById('activePseudo').textContent = sidebarProf.pseudo;
+    document.getElementById('activeAvatar').textContent = sidebarProf.pseudo.charAt(0).toUpperCase();
     const mobAvatar = document.getElementById('mobileActiveAvatar');
-    if (mobAvatar) mobAvatar.textContent = prof.pseudo.charAt(0).toUpperCase();
+    if (mobAvatar) mobAvatar.textContent = sidebarProf.pseudo.charAt(0).toUpperCase();
 
     // Statut de la fiche d'identité (Non requis pour un Administrateur)
     const statusPill = document.getElementById('activeStatusPill');
     if (statusPill) {
-      if (prof.role === 'admin') {
+      if (sidebarProf.role === 'admin') {
         statusPill.innerHTML = '<span class="status-dot cyan"></span> Superviseur Système';
-      } else if (prof.has_identity) {
+      } else if (sidebarProf.has_identity) {
         statusPill.innerHTML = '<span class="status-dot success"></span> Profil complété';
       } else {
         statusPill.innerHTML = '<span class="status-dot warning"></span> Profil à compléter';
@@ -3506,7 +3514,7 @@ function setActiveProfile(id) {
     }
 
     applyRolePermissionsUi();
-    updateHeroLastLoginBadge(prof);
+    updateHeroLastLoginBadge(sidebarProf);
   } else {
     updateHeroLastLoginBadge(state.currentUser || null);
   }
@@ -3680,8 +3688,8 @@ function renderProfilesGrid(filter = '') {
               </button>
             </div>
             <div class="profile-actions-row">
-              <button class="btn btn-sm btn-outline" onclick="testViewAsProfile(${p.id})" title="Tester l'application comme ce membre" style="border-color:rgba(56,189,248,0.4); color:#38BDF8;">
-                <span>👁️</span> Vue
+              <button class="btn btn-sm btn-outline" onclick="testViewAsProfile(${p.id})" title="Simuler l'application comme ce membre" style="border-color:rgba(56,189,248,0.4); color:#38BDF8;">
+                <span>👁️</span> Simuler
               </button>
               <button class="btn btn-sm btn-outline" onclick="deleteProfileConfirm(${p.id}, '${p.pseudo}')" title="Supprimer ce profil" style="border-color:rgba(239,68,68,0.35); color:#f87171;">
                 <span>🗑️</span> Supprimer
@@ -3727,6 +3735,12 @@ function openProfileCockpitDirect(profileId) {
   if (isRealAdmin() && !state.realAdminId && state.profiles) {
     const adm = state.profiles.find(p => p.role === 'admin');
     if (adm) state.realAdminId = adm.id;
+  }
+  const targetProf = state.profiles ? state.profiles.find(p => p.id === profileId) : null;
+  if (isRealAdmin() && !state.simulatedRole && targetProf && targetProf.role !== 'admin') {
+    state.adminInspectingProfileId = profileId;
+  } else {
+    state.adminInspectingProfileId = null;
   }
   setActiveProfile(profileId);
   const profilesAdminView = document.getElementById('profilesAdminView');
