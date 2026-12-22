@@ -1284,6 +1284,13 @@ async function applyEnvironmentBanner() {
     if (data.ai_engine_label) {
       state.configuredAiEngineLabel = data.ai_engine_label;
     }
+    state.isProductionEnv = Boolean(data.is_production);
+    if (typeof data.registration_enabled === 'boolean') {
+      state.registrationEnabled = data.registration_enabled;
+    }
+    if (typeof applyProductionAuthPolicy === 'function') {
+      applyProductionAuthPolicy();
+    }
     const env = (data.env || 'local').toLowerCase();
     const banner = document.getElementById('envTestBanner');
     const brandTag = document.getElementById('brandEnvTag');
@@ -3035,10 +3042,44 @@ async function acrbSetCurrentRole(newRole) {
   applyRolePermissionsUi();
 }
 
+function isProductionEnvironment() {
+  if (state && state.registrationEnabled === false) return true;
+  if (state && state.isProductionEnv === true) return true;
+  const host = (window.location.hostname || '').toLowerCase();
+  return [
+    'affinity30.fr', 'www.affinity30.fr',
+    'affinity30.com', 'www.affinity30.com',
+    'affinity30.net', 'www.affinity30.net',
+    'affinity-3l9i.onrender.com'
+  ].includes(host);
+}
+
+function applyProductionAuthPolicy() {
+  const isProd = isProductionEnvironment();
+  const btnToggleRegister = document.getElementById('btnToggleRegister');
+  const tabsContainer = document.querySelector('.auth-tabs-toggle');
+  const marqueeBar = document.getElementById('authProdMarqueeBar');
+  const formRegister = document.getElementById('formRegister');
+
+  if (isProd) {
+    if (btnToggleRegister) btnToggleRegister.style.display = 'none';
+    if (tabsContainer) tabsContainer.style.display = 'none';
+    if (formRegister) formRegister.style.display = 'none';
+    if (marqueeBar) marqueeBar.style.display = 'block';
+  } else {
+    if (btnToggleRegister) btnToggleRegister.style.display = '';
+    if (marqueeBar) marqueeBar.style.display = 'none';
+  }
+}
+
 function openAuthModal() {
   const modal = document.getElementById('authModal');
   if (modal) {
     modal.style.display = 'flex';
+    applyProductionAuthPolicy();
+    if (isProductionEnvironment()) {
+      switchAuthView('login');
+    }
     document.getElementById('loginInput')?.focus();
   }
 }
@@ -3066,8 +3107,12 @@ function switchAuthView(view) {
   if (formForgot) formForgot.style.display = 'none';
   if (formReset) formReset.style.display = 'none';
 
+  if (view === 'register' && isProductionEnvironment()) {
+    view = 'login';
+  }
+
   if (view === 'login') {
-    if (tabsContainer) tabsContainer.style.display = 'flex';
+    if (tabsContainer) tabsContainer.style.display = isProductionEnvironment() ? 'none' : 'flex';
     if (btnToggleLogin) btnToggleLogin.classList.add('active');
     if (btnToggleRegister) btnToggleRegister.classList.remove('active');
     if (formLogin) formLogin.style.display = 'block';

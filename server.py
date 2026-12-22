@@ -97,6 +97,21 @@ if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
         except Exception as err:
             print(f"[PERSISTENCE SYNC] Erreur lors de la synchronisation du disque persistant : {err}")
 
+# Synchronisation ponctuelle et idempotente du disque persistant (Render) avec la base locale de référence (v2 : 22/12/2026)
+# Un fichier marqueur garantit une seule exécution, avec sauvegarde préalable de l'ancienne base.
+if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
+    _prod_sync_marker_v2 = os.path.join(os.path.dirname(DB_PATH), ".seed_sync_20261222_v2.done")
+    if not os.path.exists(_prod_sync_marker_v2):
+        try:
+            if os.path.exists(DB_PATH):
+                shutil.copy2(DB_PATH, DB_PATH + ".before_sync_20261222_v2.bak")
+            shutil.copy2(SEED_DB_PATH, DB_PATH)
+            with open(_prod_sync_marker_v2, "w", encoding="utf-8") as _mf:
+                _mf.write(datetime.now(timezone.utc).isoformat())
+            print(f"[PERSISTENCE SYNC v2] Disque persistant mis à jour avec la base du dépôt ({DB_PATH})")
+        except Exception as err:
+            print(f"[PERSISTENCE SYNC v2] Erreur lors de la synchronisation du disque persistant : {err}")
+
 print(f"[DATABASE] Chemin de base actif : {DB_PATH}")
 
 CITY_COORDINATES = {
@@ -6577,6 +6592,21 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.end_headers()
 
+    def _is_production_request(self):
+        """Détecte de façon fiable si la requête cible la production (APP_ENV ou nom de domaine prod)."""
+        if APP_ENV == "production":
+            return True
+        if APP_ENV == "test":
+            return False
+        raw_host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").strip().lower()
+        host = raw_host.split(",")[0].strip().split(":")[0]
+        return host in (
+            "affinity30.fr", "www.affinity30.fr",
+            "affinity30.com", "www.affinity30.com",
+            "affinity30.net", "www.affinity30.net",
+            "affinity-3l9i.onrender.com",
+        )
+
     def _maybe_redirect_secondary_domain(self):
         """Redirige en 301 les domaines secondaires (.com / .net) vers le domaine canonique affinity30.fr."""
         raw_host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").strip().lower()
@@ -6607,11 +6637,13 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             # Diagnostic de santé et d'environnement (Render Prod / Test / Local)
             if path == "/api/health":
                 eng_code, eng_lbl = _get_configured_ai_engine_info()
+                is_prod_req = self._is_production_request()
                 return self._send_json({
                     "ok": True,
                     "env": APP_ENV,
                     "is_test": APP_ENV == "test",
-                    "is_production": APP_ENV == "production",
+                    "is_production": is_prod_req,
+                    "registration_enabled": not is_prod_req,
                     "database_exists": os.path.exists(DB_PATH),
                     "ai_engine": eng_code,
                     "ai_engine_label": eng_lbl
@@ -8052,6 +8084,11 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json({"success": True, "token": token, "profile": prof_dict})
 
         elif path == "/api/auth/register":
+            if self._is_production_request():
+                conn.close()
+                return self._send_json({
+                    "error": "Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. La création de compte est temporairement désactivée."
+                }, 403)
             pseudo = str(data.get("pseudo", "")).strip()
             password = str(data.get("password", "")).strip()
             email = str(data.get("email", "")).strip() or None

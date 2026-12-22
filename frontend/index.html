@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=58">
+  <link rel="stylesheet" href="style.css?v=59">
 </head>
 <body>
   <div class="app-container">
@@ -3823,6 +3823,15 @@
         </button>
       </form>
     </div>
+
+    <!-- Bandeau défilant affiché uniquement en production sur l'écran de connexion -->
+    <div id="authProdMarqueeBar" class="auth-prod-marquee-bar" style="display: none;" aria-live="polite">
+      <div class="auth-prod-marquee-track">
+        <span>Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
+        <span aria-hidden="true">&nbsp;&nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;&nbsp;</span>
+        <span aria-hidden="true">Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
+      </div>
+    </div>
   </div>
 
   <!-- MODALE : NOUVELLE DEMANDE DE MATCH ENTRE ABONNÉS -->
@@ -4834,6 +4843,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=88"></script>
+  <script src="app.js?v=89"></script>
 </body>
 </html>
