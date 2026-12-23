@@ -5608,20 +5608,24 @@ def _call_external_llm_api(provider: str, model: str, api_key: str, system_promp
         return None, str(exc)
 
 
-def _answer_ai_via_external_llm(question: str, ctx: dict, history=None):
+def _answer_ai_via_external_llm(question: str, ctx: dict, history=None, local_res=None):
     """Utilise le LLM externe configuré (base admin ou variables d'environnement)."""
     rt = _resolve_ai_runtime_config()
     if rt["provider"] == "affinity-local" or not rt["api_key"]:
         return None
 
     p = ctx["profile"]
-    lines = [
-        f"Membre analysé : {p['pseudo']} ({p['sexe']}, {p['age']} ans)" if p.get("age") else f"Membre analysé : {p['pseudo']} ({p['sexe']})",
+    asker_pseudo = ctx.get("comparator_pseudo") or ""
+    lines = []
+    if asker_pseudo:
+        lines.append(f"DEMANDEUR (celui/celle qui pose la question) : {asker_pseudo}")
+    lines.extend([
+        f"MEMBRE ANALYSÉ (cible de la question) : {p['pseudo']} ({p['sexe']}, {p['age']} ans)" if p.get("age") else f"MEMBRE ANALYSÉ (cible de la question) : {p['pseudo']} ({p['sexe']})",
         f"Ville : {p['ville'] or 'Non précisée'} | Statut : {p['statut'] or 'Non précisé'}",
         f"Présentation : {p['bio'] or 'Non renseignée'}",
         f"Ce qu'il/elle aime chez soi : {p['aime_chez_moi'] or 'Non renseigné'}",
         f"Ce qu'il/elle n'aime pas chez soi : {p['aime_pas_chez_moi'] or 'Non renseigné'}",
-    ]
+    ])
     if ctx["identity_self"]:
         lines.append("\nCritères personnels (+ sur moi) :")
         for it in ctx["identity_self"]:
@@ -5629,7 +5633,7 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None):
 
     aff = ctx.get("affinity_summary")
     if aff:
-        lines.append(f"\nCompatibilité avec le demandeur : score global {aff.get('score_global', 0)}% ({aff.get('questions_evaluees', 0)} questions communes).")
+        lines.append(f"\nCompatibilité entre {asker_pseudo or 'le demandeur'} et {p['pseudo']} : score global {aff.get('score_global', 0)}% ({aff.get('questions_evaluees', 0)} questions communes).")
         if aff.get("thematiques"):
             th_str = ", ".join(f"{k}: {v}%" for k, v in aff["thematiques"].items())
             lines.append(f"Scores par thématique : {th_str}")
@@ -5640,11 +5644,42 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None):
             zv_str = " | ".join(f"{x['texte']} ({x['score']}%)" for x in aff["zones_de_vigilance"][:5])
             lines.append(f"Zones de vigilance : {zv_str}")
 
+    # Prioriser les questions pertinentes par rapport à la question posée
+    q_tokens = set(_ai_tokenize(question))
+    priority_ids = set()
+    if isinstance(local_res, dict):
+        for x in (local_res.get("detail_answered") or []):
+            if isinstance(x, dict) and x.get("id") is not None:
+                priority_ids.add(x.get("id"))
+
+    def _item_relevance(item):
+        score = 0
+        if item.get("id") in priority_ids:
+            score += 100
+        if q_tokens:
+            blob = f"{item.get('texte', '')} {item.get('thematique', '')} {item.get('sujet', '')}"
+            t_set = set(_ai_tokenize(blob))
+            score += len(q_tokens & t_set) * 10
+        return -score
+
     if ctx["detailed_items"]:
-        lines.append("\nRéponses détaillées autorisées aux questions :")
-        for q in ctx["detailed_items"][:220]:
+        ranked_detailed = sorted(ctx["detailed_items"], key=_item_relevance)
+        lines.append(f"\nRéponses détaillées autorisées de {p['pseudo']} aux questions (triées par pertinence) :")
+        for q in ranked_detailed[:220]:
             ans_str = "Privé (réponse masquée par le membre)" if q.get("is_private") else q["reponse_lisible"]
             lines.append(f"- [C{q['classe']} | {q['thematique']} / {q['sujet']}] {q['texte']} -> {ans_str}")
+
+    # Signaler explicitement les questions proches NON encore répondues par le membre analysé
+    unans_source = (local_res.get("detail_unanswered") if isinstance(local_res, dict) else None) or []
+    if not unans_source and ctx.get("unanswered_items") and q_tokens:
+        for u in ctx["unanswered_items"]:
+            t_set = set(_ai_tokenize(f"{u.get('texte', '')} {u.get('thematique', '')} {u.get('sujet', '')}"))
+            if q_tokens & t_set:
+                unans_source.append(u)
+    if unans_source:
+        lines.append(f"\nQuestions pertinentes NON encore répondues par {p['pseudo']} :")
+        for u in unans_source[:15]:
+            lines.append(f"- [C{u.get('classe', '?')} | {u.get('thematique', '')} / {u.get('sujet', '')}] {u.get('texte', '')}")
 
     if ctx["percentage_classes"]:
         cls_str = ", ".join(f"Catégorie {c}" for c in ctx["percentage_classes"])
@@ -5656,13 +5691,25 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None):
     if blocked_cls_names:
         lines.append(f"Catégories SANS accès autorisé sur ce match : {blocked_cls_names}.")
 
+    target_role_hint = (
+        f"IMPORTANT — Sens de la question : c'est **{asker_pseudo}** qui t'interroge **à propos de {p['pseudo']}** ({p['sexe']}). "
+        f"Réponds toujours **au sujet de {p['pseudo']}** en respectant strictement son genre ({p['sexe']}). "
+        f"Si le demandeur utilise un pronom incompatible avec le genre de {p['pseudo']} (ex. « elle » pour un homme ou « il » pour une femme), "
+        f"signale-le poliment en une courte phrase (en précisant qu'il/elle interroge actuellement le profil de {p['pseudo']}), puis réponds sur {p['pseudo']}. "
+        if asker_pseudo else
+        f"IMPORTANT : tu réponds **à propos de {p['pseudo']}** ({p['sexe']}). Respecte strictement son genre. "
+    )
+
     system_prompt = (
         "Tu es l'assistant bienveillant de la plateforme Affinity, à la voix humaine, empathique et chaleureuse, "
         "comme une confidente attentive qui aide deux personnes à mieux se découvrir. "
         "Réponds exclusivement en français avec des phrases naturelles et fluides, en tutoyant ou vousvoyant avec tact. "
+        + target_role_hint +
         "ÉVITE absolument les listes techniques, les pourcentages chiffrés, les scores de compatibilité et les références directes "
         "aux intitulés de questions du questionnaire (l'utilisateur a déjà un bouton Détail pour consulter ces rapprochements exacts). "
         "Appuie-toi UNIQUEMENT sur les données autorisées fournies ci-dessous. "
+        "Si une question précise sur le sujet demandé figure dans les « Questions pertinentes NON encore répondues », "
+        "mentionne naturellement que le membre n'a pas encore précisé ce point exact tout en indiquant ce que ses goûts généraux laissent penser. "
         "Si la question de l'utilisateur porte sur un sujet appartenant à une catégorie SANS accès autorisé (ex: sexualité/fantasmes en Classe 4/5/9 alors que seules les catégories 1/2 sont autorisées), "
         "indique-le explicitement sans inventer ni rapprocher sur un faux-ami (comme des romans ou opinions politiques). "
         "Tiens compte de l'historique de l'échange s'il y en a un pour répondre directement aux relances."
@@ -6615,7 +6662,7 @@ def answer_ai_about_member(target_id: int, question: str, viewer_id=None, match_
             engine_name = cfg_engine
             engine_label = cfg_engine_label
         else:
-            ext_res = _answer_ai_via_external_llm(question_clean, ctx, history=history)
+            ext_res = _answer_ai_via_external_llm(question_clean, ctx, history=history, local_res=local_res)
             if ext_res:
                 answer_text, engine_name, engine_label = ext_res
             else:

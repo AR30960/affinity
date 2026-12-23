@@ -10141,6 +10141,19 @@ function onAdminAiSelectionChange() {
   renderAffinityAiChat('admin');
 }
 
+function swapAdminAiSelection() {
+  const selTarget = document.getElementById('selectAdminAiTarget');
+  const selPartner = document.getElementById('selectAdminAiPartner');
+  if (!selTarget || !selPartner) return;
+  const t = selTarget.value;
+  const p = selPartner.value;
+  if (!p) return;
+  selTarget.value = p;
+  selPartner.value = t;
+  onAdminAiSelectionChange();
+}
+window.swapAdminAiSelection = swapAdminAiSelection;
+
 function focusAdminAiOnMatch(matchId) {
   const m = (state.adminSupervisionMatches || []).find(x => x.id === matchId);
   if (!m) return;

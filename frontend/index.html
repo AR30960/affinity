@@ -1521,12 +1521,15 @@
 
           <div class="ai-qa-admin-controls">
             <div>
-              <label for="selectAdminAiTarget" class="ai-qa-label">👤 Membre analysé (cible des questions) :</label>
-              <select id="selectAdminAiTarget" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
+              <label for="selectAdminAiPartner" class="ai-qa-label">🙋 Demandeur (pose la question) :</label>
+              <select id="selectAdminAiPartner" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
             </div>
             <div>
-              <label for="selectAdminAiPartner" class="ai-qa-label">🤝 Membre de référence (comparaison optionnelle) :</label>
-              <select id="selectAdminAiPartner" class="custom-select select-lg" style="width: 100%;" onchange="onAdminAiSelectionChange()"></select>
+              <label for="selectAdminAiTarget" class="ai-qa-label">🎯 Membre interrogé (cible de la réponse) :</label>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <select id="selectAdminAiTarget" class="custom-select select-lg" style="flex:1; width: 100%;" onchange="onAdminAiSelectionChange()"></select>
+                <button type="button" class="btn btn-sm btn-outline" onclick="swapAdminAiSelection()" title="Inverser Demandeur et Membre interrogé" style="white-space:nowrap;">⇄</button>
+              </div>
             </div>
             <div>
               <label for="selectAdminAiScope" class="ai-qa-label">📚 Périmètre simulé :</label>
@@ -4848,6 +4851,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=93"></script>
+  <script src="app.js?v=94"></script>
 </body>
 </html>
