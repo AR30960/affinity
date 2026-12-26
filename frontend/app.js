@@ -12244,6 +12244,7 @@ function openAddQuestionModal() {
   document.getElementById('editQCible').value = '0';
   const newRelSel = document.getElementById('editQRelationRule');
   if (newRelSel) newRelSel.value = '';
+  syncEditQPublicConcernedUI(0, '');
   document.getElementById('editQTexte').value = '';
 
   // Configuration des réponses
@@ -12277,6 +12278,35 @@ function openAddQuestionModal() {
   document.getElementById('modalEditQuestion').style.display = 'flex';
 }
 window.openAddQuestionModal = openAddQuestionModal;
+
+function onEditQPublicConcernedChange() {
+  const pubSel = document.getElementById('editQPublicConcerned');
+  const cibleInp = document.getElementById('editQCible');
+  const ruleInp = document.getElementById('editQRelationRule');
+  if (!pubSel || !cibleInp || !ruleInp) return;
+  const val = String(pubSel.value || 'cible:0');
+  if (val.startsWith('rule:')) {
+    const rule = val.slice(5);
+    cibleInp.value = '0';
+    ruleInp.value = rule;
+  } else {
+    const c = val.startsWith('cible:') ? val.slice(6) : '0';
+    cibleInp.value = c;
+    ruleInp.value = '';
+  }
+  toggleConfigReponsesSection();
+}
+window.onEditQPublicConcernedChange = onEditQPublicConcernedChange;
+
+function syncEditQPublicConcernedUI(cibleVal, ruleVal) {
+  const pubSel = document.getElementById('editQPublicConcerned');
+  if (!pubSel) return;
+  if (ruleVal) {
+    pubSel.value = `rule:${ruleVal}`;
+  } else {
+    pubSel.value = `cible:${String(cibleVal ?? 0)}`;
+  }
+}
 
 function openEditQuestionModal(qid) {
   const q = state.questions.find(item => item.id === qid) || (state.pendingQuestions || []).find(item => item.id === qid);
@@ -12352,9 +12382,11 @@ function openEditQuestionModal(qid) {
 
   // Hydratation du profil d'échelle et des axes actifs pour type M
   const editRelSel = document.getElementById('editQRelationRule');
+  const relRuleHydrated = (cfg && cfg.relation_rule) ? String(cfg.relation_rule) : '';
   if (editRelSel) {
-    editRelSel.value = (cfg && cfg.relation_rule) ? String(cfg.relation_rule) : '';
+    editRelSel.value = relRuleHydrated;
   }
+  syncEditQPublicConcernedUI(q.cible ?? 0, relRuleHydrated);
   const scaleProfSel = document.getElementById('editQScaleProfile');
   if (scaleProfSel) {
     scaleProfSel.value = (cfg && cfg.scale_profile) ? cfg.scale_profile : 'auto';

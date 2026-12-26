@@ -3186,31 +3186,27 @@
             </select>
           </div>
           <div class="form-group col">
-            <label for="editQCible">Cible *</label>
-            <select id="editQCible" class="form-control" onchange="toggleConfigReponsesSection()">
-              <option value="0">0 - Mixte (Tous)</option>
-              <option value="1">1 - Hommes</option>
-              <option value="2">2 - Femmes</option>
+            <label for="editQPublicConcerned">Public concerné *</label>
+            <select id="editQPublicConcerned" class="form-control" onchange="onEditQPublicConcernedChange()">
+              <optgroup label="Standard">
+                <option value="cible:0">Tout le monde (Mixte)</option>
+                <option value="cible:1">Hommes uniquement</option>
+                <option value="cible:2">Femmes uniquement</option>
+              </optgroup>
+              <optgroup label="Pratiques asymétriques (selon sexe &amp; orientation)">
+                <option value="rule:involves_male">Implique un homme (tous sauf F homo)</option>
+                <option value="rule:give_to_male">Pratiquer envers un homme (F hétéro, F bi, H homo, H bi)</option>
+                <option value="rule:receive_male">Recevoir en tant qu'homme (H hétéro, H homo, H bi)</option>
+                <option value="rule:involves_female">Implique une femme (tous sauf H homo)</option>
+                <option value="rule:give_to_female">Pratiquer envers une femme (H hétéro, H bi, F homo, F bi)</option>
+                <option value="rule:receive_female">Recevoir en tant que femme (F hétéro, F homo, F bi)</option>
+              </optgroup>
             </select>
+            <input type="hidden" id="editQCible" value="0">
+            <input type="hidden" id="editQRelationRule" value="">
             <div id="hintCibleTypeT" style="display:none; font-size:11px; color:var(--text-dim); margin-top:4px; line-height:1.35;">
-              ℹ️ Type T : indique le sexe <strong>décrit par le critère</strong> (ex. <em>1 - Hommes</em> pour « chez un homme »).
+              ℹ️ Type T : choisissez le sexe <strong>décrit par le critère</strong> (ex. <em>Hommes uniquement</em> pour « chez un homme »).
             </div>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="editQRelationRule">Public concerné (sexe &amp; orientation)</label>
-          <select id="editQRelationRule" class="form-control">
-            <option value="">Standard (selon le champ Cible uniquement)</option>
-            <option value="give_to_male">Pratiquer envers un homme (F hétéro, F bi, H homo, H bi)</option>
-            <option value="receive_male">Recevoir en tant qu'homme (H hétéro, H homo, H bi)</option>
-            <option value="give_to_female">Pratiquer envers une femme (H hétéro, H bi, F homo, F bi)</option>
-            <option value="receive_female">Recevoir en tant que femme (F hétéro, F homo, F bi)</option>
-            <option value="involves_male">Implique un homme (tous sauf F homo — ex. Fellation)</option>
-            <option value="involves_female">Implique une femme (tous sauf H homo — ex. Cunnilingus)</option>
-          </select>
-          <div style="font-size:11px; color:var(--text-dim); margin-top:4px; line-height:1.35;">
-            ℹ️ Utile pour les pratiques asymétriques comme <em>Pratiquer / Recevoir une fellation</em> ou <em>un cunnilingus</em>.
           </div>
         </div>
 
@@ -4876,6 +4872,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=101"></script>
+  <script src="app.js?v=102"></script>
 </body>
 </html>
