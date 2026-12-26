@@ -7275,10 +7275,11 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         } for r in partner_rows
                     }
 
-                    # Sexe du profil (stocké dans identity_cards)
-                    c.execute("SELECT sexe FROM identity_cards WHERE profile_id = ?", (pid,))
+                    # Sexe et orientation sexuelle du profil (stockés dans identity_cards)
+                    c.execute("SELECT sexe, COALESCE(orientation_sexuelle, '') as orientation_sexuelle FROM identity_cards WHERE profile_id = ?", (pid,))
                     prof_row = c.fetchone()
                     prof_sexe = prof_row["sexe"] if prof_row and prof_row["sexe"] is not None else 0
+                    prof_orient = (prof_row["orientation_sexuelle"] if prof_row else "") or ""
 
                     # Questions Type P (pour + sur vous / + sur moi) filtrées selon le sexe
                     # Cible 0 = Mixte, 1 = Homme, 2 = Femme
@@ -7290,12 +7291,27 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         c.execute("SELECT id, cible, sujet, texte, type, thematique, config_reponses FROM questions WHERE classe = 8 AND type = 'P' ORDER BY id ASC")
                     qs_self_rows = c.fetchall()
 
-                    # Questions Type T (pour + sur l'autre) : critères acceptés chez le/la partenaire
-                    # Si homme hétérosexuel cherchant femme ou selon son choix : il peut renseigner les critères de tolérance
+                    # Questions Type T (pour + sur l'autre) : filtrées selon le sexe ET l'orientation sexuelle
+                    # Homme hétéro -> cibles (0, 2) ; Homme homo -> cibles (0, 1) ; Femme hétéro -> cibles (0, 1) ; Femme homo -> cibles (0, 2) ; Bi/non défini -> toutes
+                    orient_low = prof_orient.strip().lower()
+                    partner_cible_allowed = None
                     if prof_sexe == 1:
-                        c.execute("SELECT id, cible, sujet, texte, type, thematique, config_reponses FROM questions WHERE classe = 8 AND type = 'T' AND cible IN (0, 2) ORDER BY id ASC")
+                        if orient_low.startswith("homo"):
+                            partner_cible_allowed = (0, 1)
+                        elif orient_low.startswith("bi"):
+                            partner_cible_allowed = None
+                        else:
+                            partner_cible_allowed = (0, 2)
                     elif prof_sexe == 2:
-                        c.execute("SELECT id, cible, sujet, texte, type, thematique, config_reponses FROM questions WHERE classe = 8 AND type = 'T' AND cible IN (0, 1) ORDER BY id ASC")
+                        if orient_low.startswith("homo"):
+                            partner_cible_allowed = (0, 2)
+                        elif orient_low.startswith("bi"):
+                            partner_cible_allowed = None
+                        else:
+                            partner_cible_allowed = (0, 1)
+
+                    if partner_cible_allowed is not None:
+                        c.execute(f"SELECT id, cible, sujet, texte, type, thematique, config_reponses FROM questions WHERE classe = 8 AND type = 'T' AND cible IN ({partner_cible_allowed[0]}, {partner_cible_allowed[1]}) ORDER BY id ASC")
                     else:
                         c.execute("SELECT id, cible, sujet, texte, type, thematique, config_reponses FROM questions WHERE classe = 8 AND type = 'T' ORDER BY id ASC")
                     qs_partner_rows = c.fetchall()

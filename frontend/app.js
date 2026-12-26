@@ -1526,6 +1526,7 @@ function initEventListeners() {
           setTimeout(() => { feedback.textContent = ''; }, 3500);
         }
         await loadProfiles();
+        await loadIdentityAnswers(profileId);
         updateActiveProfileWidget();
         updateAffinitySelectors();
         checkProfileCompleteness();
@@ -11561,8 +11562,8 @@ function renderBankDeck() {
       const cibleBadgeHtml = mainQ.cible === 0 
         ? '<span class="badge-tag" style="background:rgba(148,163,184,0.15); color:#cbd5e1;">Mixte (0)</span>'
         : (mainQ.cible === 1 
-            ? '<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;">Homme (1)</span>'
-            : '<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;">Femme (2)</span>');
+            ? `<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;" title="${mainQ.type === 'T' ? 'Critère sur l’autre concernant un homme — affiché pour les femmes hétérosexuelles, hommes homosexuels et profils bisexuels' : 'Question concernant un homme'}">Homme (1)${mainQ.type === 'T' ? ' • F hétéro / H homo / Bi' : ''}</span>`
+            : `<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;" title="${mainQ.type === 'T' ? 'Critère sur l’autre concernant une femme — affiché pour les hommes hétérosexuels, femmes homosexuelles et profils bisexuels' : 'Question concernant une femme'}">Femme (2)${mainQ.type === 'T' ? ' • H hétéro / F homo / Bi' : ''}</span>`);
 
       const hasSubs = (subsToDisplay.length > 0);
       const totalChildrenCount = totalAttachedSubs.length;
