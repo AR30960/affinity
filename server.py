@@ -8617,12 +8617,19 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 recherche_val = match_choice
 
             sit_famille_val = str(data.get("situation_famille", "")).strip() if data.get("situation_famille") else (str(data.get("statut", "")).strip() if data.get("statut") else "")
+            CHOIX_ORIENTATION = ("Hétérosexuel(le)", "Homosexuel(le)", "Bisexuel(le)")
             orientation_val = str(data.get("orientation_sexuelle", "")).strip() if data.get("orientation_sexuelle") is not None else ""
 
             c.execute("SELECT * FROM identity_cards WHERE profile_id = ?", (pid,))
             old_card_row = c.fetchone()
             if data.get("orientation_sexuelle") is None and old_card_row and "orientation_sexuelle" in old_card_row.keys():
                 orientation_val = old_card_row["orientation_sexuelle"] or ""
+            if not orientation_val:
+                conn.close()
+                return self._send_json({"error": "Le champ 'Orientation sexuelle' est obligatoire (Hétérosexuel(le), Homosexuel(le) ou Bisexuel(le))."}, 400)
+            if orientation_val not in CHOIX_ORIENTATION:
+                conn.close()
+                return self._send_json({"error": "Choix invalide pour 'Orientation sexuelle'. Choix attendus : Hétérosexuel(le), Homosexuel(le), Bisexuel(le)."}, 400)
 
             c.execute("""
                 INSERT INTO identity_cards (

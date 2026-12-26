@@ -457,16 +457,12 @@
                       </select>
                     </div>
                     <div class="ckp-form-field">
-                      <label for="ckpSelectOrientation">Orientation / Tendance sexuelle</label>
-                      <select id="ckpSelectOrientation" class="ckp-input" onchange="if(typeof renderIdentityDeckQuestions==='function') renderIdentityDeckQuestions();">
-                        <option value="">-- Non précisé --</option>
+                      <label for="ckpSelectOrientation">Orientation sexuelle <span class="req-star">*</span></label>
+                      <select id="ckpSelectOrientation" class="ckp-input" required onchange="if(typeof renderIdentityDeckQuestions==='function') renderIdentityDeckQuestions();">
+                        <option value="">-- Sélectionner * --</option>
                         <option value="Hétérosexuel(le)">Hétérosexuel(le)</option>
                         <option value="Homosexuel(le)">Homosexuel(le)</option>
                         <option value="Bisexuel(le)">Bisexuel(le)</option>
-                        <option value="Pansexuel(le)">Pansexuel(le)</option>
-                        <option value="Asexuel(le)">Asexuel(le)</option>
-                        <option value="En questionnement">En questionnement</option>
-                        <option value="Autre">Autre</option>
                       </select>
                     </div>
                     <div class="ckp-form-field" style="grid-column: span 2;">
