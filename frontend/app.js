@@ -14477,13 +14477,26 @@ function resolveQuestionScaleProfile(qOrProfile) {
   return 'pratique';
 }
 
-function resolveQuestionEnabledAxes(qObj) {
+function resolveQuestionEnabledAxes(qObj, profileOverride = null) {
   if (!qObj || typeof qObj !== 'object') return ['V', 'A', 'D', 'P'];
   const qType = String(qObj.type || 'M').toUpperCase();
   if (qType === 'G') return ['G'];
   if (qType === 'P' || qType === 'T') return [];
   const qCible = Number(qObj.cible || 0);
-  const allowedOrder = (qCible === 1 || qCible === 2) ? ['V', 'A', 'D'] : ['V', 'A', 'D', 'P'];
+  let includePForGendered = false;
+  if (qCible === 1 || qCible === 2) {
+    const prof = profileOverride || (typeof getActiveProfile === 'function' ? getActiveProfile() : null);
+    const orientRaw = (prof?.orientation_sexuelle || document.getElementById('ckpSelectOrientation')?.value || '').trim().toLowerCase();
+    const profSexe = Number(prof?.sexe ?? 0);
+    if (orientRaw.startsWith('bi')) {
+      includePForGendered = true;
+    } else if (orientRaw.startsWith('homo')) {
+      includePForGendered = (profSexe === 0 || profSexe === qCible);
+    }
+  }
+  const allowedOrder = (qCible === 1 || qCible === 2)
+    ? (includePForGendered ? ['V', 'A', 'D', 'P'] : ['V', 'A', 'D'])
+    : ['V', 'A', 'D', 'P'];
   const cfg = parseQuestionConfig(qObj.config_reponses);
   const raw = Array.isArray(cfg.enabled_axes) && cfg.enabled_axes.length > 0
     ? cfg.enabled_axes

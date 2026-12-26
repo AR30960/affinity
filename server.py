@@ -3417,9 +3417,11 @@ def resolve_question_scale_profile(q_meta=None):
         return SUBJECT_SCALE_PROFILE_MAP[sujet]
     return "pratique"
 
-def resolve_question_enabled_axes(q_meta=None):
+def resolve_question_enabled_axes(q_meta=None, profile_orientation=None, profile_sexe=None):
     """Retourne les axes actifs pour une question (tout ou sous-ensemble de V, A, D, P).
-    Pour les questions ciblées Homme (1) ou Femme (2), l'axe P (Partage) n'est jamais demandé.
+    Pour les questions ciblées Homme (1) ou Femme (2) :
+    - Profil Hétérosexuel(le) (ou non précisé) : axe P (Partage / Chez l'autre) masqué -> (V, A, D).
+    - Profil Homosexuel(le) ou Bisexuel(le) : axe P activé -> (V, A, D, P) car le/la partenaire peut appartenir à ce sexe.
     """
     if not isinstance(q_meta, dict):
         return ["V", "A", "D", "P"]
@@ -3432,7 +3434,19 @@ def resolve_question_enabled_axes(q_meta=None):
         cible_val = int(q_meta.get("cible") if q_meta.get("cible") is not None else 0)
     except (ValueError, TypeError):
         cible_val = 0
-    allowed_order = ("V", "A", "D") if cible_val in (1, 2) else ("V", "A", "D", "P")
+    orient_low = (profile_orientation or "").strip().lower()
+    include_p_for_gendered = False
+    if cible_val in (1, 2) and orient_low:
+        if orient_low.startswith("bi"):
+            include_p_for_gendered = True
+        elif orient_low.startswith("homo"):
+            try:
+                p_sexe = int(profile_sexe or 0)
+            except (ValueError, TypeError):
+                p_sexe = 0
+            # Homo : partenaire du même sexe que le profil
+            include_p_for_gendered = (p_sexe == 0 or p_sexe == cible_val)
+    allowed_order = ("V", "A", "D", "P") if (cible_val not in (1, 2) or include_p_for_gendered) else ("V", "A", "D")
     cfg = parse_question_config(q_meta.get("config_reponses"))
     raw_axes = cfg.get("enabled_axes")
     if isinstance(raw_axes, list) and len(raw_axes) > 0:
