@@ -5706,27 +5706,34 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None, local_re
     if blocked_cls_names:
         lines.append(f"Catégories SANS accès autorisé sur ce match : {blocked_cls_names}.")
 
+    sexe_raw = (p.get("sexe") or "").strip().lower()
+    is_female = sexe_raw.startswith("f") or "femme" in sexe_raw
+    is_male = sexe_raw.startswith("h") or "homme" in sexe_raw
+    target_pronoun = "elle" if is_female else ("il" if is_male else "il/elle")
+    target_gender_label = "une femme" if is_female else ("un homme" if is_male else "ce membre")
+
     target_role_hint = (
-        f"IMPORTANT — Sens de la question : c'est **{asker_pseudo}** qui t'interroge **à propos de {p['pseudo']}** ({p['sexe']}). "
-        f"Réponds toujours **au sujet de {p['pseudo']}** en respectant strictement son genre ({p['sexe']}). "
-        f"Si le demandeur utilise un pronom incompatible avec le genre de {p['pseudo']} (ex. « elle » pour un homme ou « il » pour une femme), "
-        f"signale-le poliment en une courte phrase (en précisant qu'il/elle interroge actuellement le profil de {p['pseudo']}), puis réponds sur {p['pseudo']}. "
-        if asker_pseudo else
-        f"IMPORTANT : tu réponds **à propos de {p['pseudo']}** ({p['sexe']}). Respecte strictement son genre. "
+        f"IMPORTANT — Sens et pronoms : le demandeur t'interroge à propos du profil analysé ({target_gender_label}). "
+        f"NE CITE JAMAIS de noms ni de pseudos dans ta réponse (ni celui du demandeur, ni celui du profil analysé). "
+        f"Utilise EXCLUSIVEMENT le pronom « {target_pronoun} » (et ses formes accordées) pour parler de la personne analysée. "
+        f"Si le demandeur emploie un pronom incompatible avec le genre du profil analysé (ex. « elle » pour un homme ou « il » pour une femme), "
+        f"indique-le brièvement sans citer de pseudo (ex. « Ce profil correspond à {target_gender_label}. »), puis réponds directement avec « {target_pronoun} ». "
     )
 
     system_prompt = (
-        "Tu es l'assistant bienveillant de la plateforme Affinity, à la voix humaine, empathique et chaleureuse, "
-        "comme une confidente attentive qui aide deux personnes à mieux se découvrir. "
-        "Réponds exclusivement en français avec des phrases naturelles et fluides, en tutoyant ou vousvoyant avec tact. "
+        "Tu es l'assistant factuel de la plateforme Affinity. "
+        "Réponds exclusivement en français, de manière DIRECTE, concise et neutre (droit au but, sans enrobage). "
+        "INTERDICTIONS STRICTES :\n"
+        "- Ne fais AUCUN commentaire personnel, compliment, flatterie ou phrase d'introduction/conclusion "
+        "(jamais de « C'est une excellente question », « Belle attention », « Ce qui laisse présager… », « Tu sauras vite… », « N'hésite pas… »).\n"
+        "- Ne cite JAMAIS les noms ou les pseudos des membres.\n"
+        "- N'affiche pas de listes techniques, de pourcentages chiffrés, de scores de compatibilité ni d'intitulés bruts de questions du questionnaire.\n"
         + target_role_hint +
-        "ÉVITE absolument les listes techniques, les pourcentages chiffrés, les scores de compatibilité et les références directes "
-        "aux intitulés de questions du questionnaire (l'utilisateur a déjà un bouton Détail pour consulter ces rapprochements exacts). "
         "Appuie-toi UNIQUEMENT sur les données autorisées fournies ci-dessous. "
         "Si une question précise sur le sujet demandé figure dans les « Questions pertinentes NON encore répondues », "
-        "mentionne naturellement que le membre n'a pas encore précisé ce point exact tout en indiquant ce que ses goûts généraux laissent penser. "
-        "Si la question de l'utilisateur porte sur un sujet appartenant à une catégorie SANS accès autorisé (ex: sexualité/fantasmes en Classe 4/5/9 alors que seules les catégories 1/2 sont autorisées), "
-        "indique-le explicitement sans inventer ni rapprocher sur un faux-ami (comme des romans ou opinions politiques). "
+        f"dis-le simplement (ex. « {target_pronoun.capitalize()} n'a pas encore répondu précisément sur ce point, mais… ») puis résume ses goûts généraux liés. "
+        "Si la question porte sur un sujet appartenant à une catégorie SANS accès autorisé (ex: sexualité/fantasmes en Catégorie 4/5/9 alors que seules les catégories 1/2 sont autorisées), "
+        "indique-le simplement sans inventer ni rapprocher sur un faux-ami. "
         "Tiens compte de l'historique de l'échange s'il y en a un pour répondre directement aux relances."
     )
 
