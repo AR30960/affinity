@@ -841,15 +841,40 @@ function switchIdentityDeckTab(mode) {
   renderIdentityDeckQuestions();
 }
 
+function getExpectedPartnerCible(prof) {
+  const sexe = Number(prof?.sexe ?? 0);
+  const orientRaw = (document.getElementById('ckpSelectOrientation')?.value ?? prof?.orientation_sexuelle ?? '').trim().toLowerCase();
+  if (!sexe || !orientRaw) return 0; // 0 = toutes cibles (0, 1, 2)
+  if (orientRaw.startsWith('hétéro') || orientRaw.startsWith('hetero')) {
+    return sexe === 1 ? 2 : (sexe === 2 ? 1 : 0);
+  }
+  if (orientRaw.startsWith('homo')) {
+    return sexe === 1 ? 1 : (sexe === 2 ? 2 : 0);
+  }
+  // Bisexuel(le), Pansexuel(le), Asexuel(le), En questionnement, Autre -> toutes cibles
+  return 0;
+}
+
 function renderIdentityDeckQuestions() {
   const container = document.getElementById('identityDeckQuestionsContainer');
   const summaryEl = document.getElementById('deckFooterSummary');
   if (!container) return;
 
   const mode = state.identityDeckMode || 'self';
-  const questions = (mode === 'self')
+  const rawQuestions = (mode === 'self')
     ? (state.identityQuestionsSelf && state.identityQuestionsSelf.length > 0 ? state.identityQuestionsSelf : state.identityQuestions)
     : (state.identityQuestionsPartner && state.identityQuestionsPartner.length > 0 ? state.identityQuestionsPartner : state.identityQuestions);
+
+  // Filtrage des questions "+ sur l'autre" (Type T) selon le sexe et l'orientation sexuelle du profil actif
+  const activeProf = (state.profiles || []).find(p => p.id === state.activeProfileId) || null;
+  const partnerTargetCible = (mode === 'partner') ? getExpectedPartnerCible(activeProf) : 0;
+  const questions = (Array.isArray(rawQuestions) ? rawQuestions : []).filter(q => {
+    if (mode === 'partner' && partnerTargetCible !== 0) {
+      const qc = Number(q.cible ?? 0);
+      if (qc !== 0 && qc !== partnerTargetCible) return false;
+    }
+    return true;
+  });
 
   if (!Array.isArray(questions) || questions.length === 0) {
     container.innerHTML = `
@@ -1463,6 +1488,7 @@ function initEventListeners() {
 
       const sitFamille = document.getElementById('ckpSelectSituationFamille')?.value.trim() || '';
       const rechercheDe = document.getElementById('ckpSelectRecherche')?.value.trim() || '';
+      const orientationSexuelle = document.getElementById('ckpSelectOrientation')?.value.trim() || '';
       const habPays = document.getElementById('ckpHabitePays')?.value.trim() || 'France';
       const habDept = (document.getElementById('ckpHabiteRegionSelect')?.value.trim() || document.getElementById('ckpHabiteRegionText')?.value.trim() || document.getElementById('ckpHabiteRegion')?.value.trim() || '');
       const userEmail = (document.getElementById('ckpInputEmail')?.value || '').trim();
@@ -1476,6 +1502,7 @@ function initEventListeners() {
         situation_famille: sitFamille,
         statut: sitFamille,
         recherche_de: rechercheDe,
+        orientation_sexuelle: orientationSexuelle,
         habite_pays: habPays,
         habite_region_dept: habDept,
         habite_commune: document.getElementById('ckpHabiteCommune')?.value.trim() || '',
@@ -3902,6 +3929,8 @@ async function renderSingleUserProfile() {
   }
   if (fSitFamille) fSitFamille.value = p.situation_famille || p.statut || '';
   if (fRecherche) fRecherche.value = p.recherche_de || '';
+  const fOrientation = document.getElementById('ckpSelectOrientation');
+  if (fOrientation) fOrientation.value = p.orientation_sexuelle || '';
 
   const fPaysNaiss = document.getElementById('ckpInputPaysNaissance');
   const fHabPays = document.getElementById('ckpHabitePays');

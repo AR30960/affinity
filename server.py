@@ -712,7 +712,7 @@ def get_full_profile_data(c, profile_id):
                COALESCE(p.is_ai, 0) as is_ai,
                (SELECT COUNT(*) FROM connection_history WHERE profile_id = p.id) as login_count,
                i.prenom, i.nom, i.sexe, i.date_naissance, i.ville, i.statut, i.bio,
-               i.situation_famille, i.recherche_de,
+               i.situation_famille, i.recherche_de, i.orientation_sexuelle,
                i.pays_naissance, i.habite_pays, i.habite_region_dept, i.habite_commune,
                i.travail_pays, i.travail_region_dept, i.travail_commune,
                i.taille, i.poids, i.pointure, i.tour_poitrine, i.tour_taille, i.tour_hanches, i.mensurations,
@@ -1001,7 +1001,8 @@ def init_db():
         ("travail_region_dept", "TEXT"),
         ("travail_commune", "TEXT"),
         ("situation_famille", "TEXT"),
-        ("recherche_de", "TEXT")
+        ("recherche_de", "TEXT"),
+        ("orientation_sexuelle", "TEXT")
     ]:
         if col_name not in id_cols:
             c.execute(f"ALTER TABLE identity_cards ADD COLUMN {col_name} {col_type}")
@@ -5344,6 +5345,7 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             "age": age,
             "ville": ville,
             "statut": card.get("statut") or "",
+            "orientation_sexuelle": card.get("orientation_sexuelle") or "",
             "bio": card.get("bio") or "",
             "aime_chez_moi": card.get("aime_chez_moi") or "",
             "aime_pas_chez_moi": card.get("aime_pas_chez_moi") or ""
@@ -5672,6 +5674,7 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None, local_re
     lines.extend([
         f"MEMBRE ANALYSÉ (cible de la question) : {p['pseudo']} ({p['sexe']}, {p['age']} ans)" if p.get("age") else f"MEMBRE ANALYSÉ (cible de la question) : {p['pseudo']} ({p['sexe']})",
         f"Ville : {p['ville'] or 'Non précisée'} | Statut : {p['statut'] or 'Non précisé'}",
+        f"Orientation sexuelle : {p.get('orientation_sexuelle') or 'Non précisée'}",
         f"Présentation : {p['bio'] or 'Non renseignée'}",
         f"Ce qu'il/elle aime chez soi : {p['aime_chez_moi'] or 'Non renseigné'}",
         f"Ce qu'il/elle n'aime pas chez soi : {p['aime_pas_chez_moi'] or 'Non renseigné'}",
@@ -6934,7 +6937,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                            COALESCE(p.is_ai, 0) as is_ai,
                            (SELECT COUNT(*) FROM connection_history WHERE profile_id = p.id) as login_count,
                            i.prenom, i.nom, i.sexe, i.date_naissance, i.ville, i.statut, i.bio,
-                           i.situation_famille, i.recherche_de,
+                           i.situation_famille, i.recherche_de, i.orientation_sexuelle,
                            i.pays_naissance, i.habite_pays, i.habite_region_dept, i.habite_commune,
                            i.travail_pays, i.travail_region_dept, i.travail_commune,
                            i.taille, i.poids, i.pointure, i.tour_poitrine, i.tour_taille, i.tour_hanches, i.mensurations,
@@ -8614,20 +8617,23 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 recherche_val = match_choice
 
             sit_famille_val = str(data.get("situation_famille", "")).strip() if data.get("situation_famille") else (str(data.get("statut", "")).strip() if data.get("statut") else "")
+            orientation_val = str(data.get("orientation_sexuelle", "")).strip() if data.get("orientation_sexuelle") is not None else ""
 
             c.execute("SELECT * FROM identity_cards WHERE profile_id = ?", (pid,))
             old_card_row = c.fetchone()
+            if data.get("orientation_sexuelle") is None and old_card_row and "orientation_sexuelle" in old_card_row.keys():
+                orientation_val = old_card_row["orientation_sexuelle"] or ""
 
             c.execute("""
                 INSERT INTO identity_cards (
                     profile_id, nom, prenom, date_naissance, sexe, ville, statut, bio,
-                    situation_famille, recherche_de,
+                    situation_famille, recherche_de, orientation_sexuelle,
                     pays_naissance, habite_pays, habite_region_dept, habite_commune,
                     travail_pays, travail_region_dept, travail_commune,
                     taille, poids, pointure, tour_poitrine, tour_taille, tour_hanches, mensurations,
                     origines, couleur_cheveux, style, aime_chez_moi, aime_pas_chez_moi, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 ON CONFLICT(profile_id) DO UPDATE SET
                     nom = CASE WHEN excluded.nom != '' THEN excluded.nom ELSE identity_cards.nom END,
                     prenom = CASE WHEN excluded.prenom != '' THEN excluded.prenom ELSE identity_cards.prenom END,
@@ -8638,6 +8644,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     bio = excluded.bio,
                     situation_famille = excluded.situation_famille,
                     recherche_de = excluded.recherche_de,
+                    orientation_sexuelle = excluded.orientation_sexuelle,
                     pays_naissance = excluded.pays_naissance,
                     habite_pays = excluded.habite_pays,
                     habite_region_dept = excluded.habite_region_dept,
@@ -8669,6 +8676,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 data.get("bio", ""),
                 sit_famille_val,
                 recherche_val,
+                orientation_val,
                 pays_naiss,
                 hab_pays,
                 hab_reg_dept,
@@ -8724,6 +8732,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             check_field_diff("Poids", old_card_row["poids"] if old_card_row else None, data.get("poids"), "kg")
             check_field_diff("Statut", old_card_row["situation_famille"] if old_card_row else None, sit_famille_val)
             check_field_diff("Recherche", old_card_row["recherche_de"] if old_card_row else None, recherche_val)
+            check_field_diff("Orientation sexuelle", old_card_row["orientation_sexuelle"] if (old_card_row and "orientation_sexuelle" in old_card_row.keys()) else None, orientation_val)
 
             summ_str = "Mise à jour Fiche : " + (", ".join(summ_parts) if summ_parts else "Informations enregistrées")
             det_data = dict(data)

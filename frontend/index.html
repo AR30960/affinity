@@ -446,7 +446,7 @@
                         <option value="Autre">Autre</option>
                       </select>
                     </div>
-                    <div class="ckp-form-field" style="grid-column: span 2;">
+                    <div class="ckp-form-field">
                       <label for="ckpSelectRecherche">À la recherche de <span class="req-star">*</span></label>
                       <select id="ckpSelectRecherche" class="ckp-input" required>
                         <option value="">-- Sélectionner votre attente * --</option>
@@ -454,6 +454,19 @@
                         <option value="Recherche d’un(e) partenaire">Recherche d’un(e) partenaire</option>
                         <option value="Plus si affinité">Plus si affinité</option>
                         <option value="Je ne sais pas vraiment">Je ne sais pas vraiment</option>
+                      </select>
+                    </div>
+                    <div class="ckp-form-field">
+                      <label for="ckpSelectOrientation">Orientation / Tendance sexuelle</label>
+                      <select id="ckpSelectOrientation" class="ckp-input" onchange="if(typeof renderIdentityDeckQuestions==='function') renderIdentityDeckQuestions();">
+                        <option value="">-- Non précisé --</option>
+                        <option value="Hétérosexuel(le)">Hétérosexuel(le)</option>
+                        <option value="Homosexuel(le)">Homosexuel(le)</option>
+                        <option value="Bisexuel(le)">Bisexuel(le)</option>
+                        <option value="Pansexuel(le)">Pansexuel(le)</option>
+                        <option value="Asexuel(le)">Asexuel(le)</option>
+                        <option value="En questionnement">En questionnement</option>
+                        <option value="Autre">Autre</option>
                       </select>
                     </div>
                     <div class="ckp-form-field" style="grid-column: span 2;">
@@ -4851,6 +4864,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=95"></script>
+  <script src="app.js?v=96"></script>
 </body>
 </html>
