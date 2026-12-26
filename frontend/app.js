@@ -6181,6 +6181,7 @@ async function loadActiveProfileAnswers() {
     const data = await res.json();
     state.answersMap = {};
     state.answersPrivacyMap = {};
+    state.answersNotesMap = data.notes || {};
     (data.answers || []).forEach(ans => {
       state.answersMap[`${ans.question_id}_${ans.axis}`] = ans.value;
       if (ans.is_private) {
@@ -6752,6 +6753,7 @@ function renderQuestionsDeck() {
         </div>
         <div class="q-text">${isSub ? '<span class="subquestion-indicator">↳</span> ' : ''}${escapeHtml(q.texte || '')}</div>
         ${answersUi}
+        ${!isContextOnly ? renderQuestionNoteBox(q.id) : ''}
       </div>
     `;
   }
@@ -7387,6 +7389,74 @@ async function toggleQuestionPrivacy(questionId, isPrivate) {
     showToast('⚠️ Impossible de mettre à jour la confidentialité de cette question.');
   }
 }
+
+function renderQuestionNoteBox(questionId) {
+  const noteVal = (state.answersNotesMap && state.answersNotesMap[String(questionId)]) || '';
+  const hasNote = Boolean(noteVal.trim());
+  return `
+    <div class="q-note-wrap" id="qNoteWrap_${questionId}">
+      <button type="button" class="q-note-toggle ${hasNote ? 'has-note' : ''}" onclick="toggleQuestionNoteEditor(${questionId})" title="Ajouter ou modifier une explication complémentaire à votre réponse">
+        <span>💬 ${hasNote ? 'Explication complémentaire' : 'Ajouter une explication'}</span>
+        ${hasNote ? `<span class="q-note-preview">${escapeHtml(noteVal.slice(0, 80))}${noteVal.length > 80 ? '…' : ''}</span>` : ''}
+      </button>
+      <div class="q-note-editor" id="qNoteEditor_${questionId}" style="display:none;">
+        <textarea id="qNoteInput_${questionId}" class="q-note-textarea" rows="2" maxlength="1000" placeholder="Précisez votre réponse (contexte, exception, nuance…) — visible dans les matchs autorisés et prise en compte par l'IA Affinity.">${escapeHtml(noteVal)}</textarea>
+        <div class="q-note-actions">
+          <span class="q-note-hint">Visible uniquement si la réponse n'est pas masquée en « Privé ».</span>
+          <div style="display:flex; gap:6px;">
+            ${hasNote ? `<button type="button" class="btn btn-xs btn-outline" onclick="saveQuestionNote(${questionId}, true)" title="Supprimer l'explication">🗑️</button>` : ''}
+            <button type="button" class="btn btn-xs btn-outline" onclick="toggleQuestionNoteEditor(${questionId}, false)">Annuler</button>
+            <button type="button" class="btn btn-xs btn-primary" onclick="saveQuestionNote(${questionId}, false)">💾 Enregistrer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function toggleQuestionNoteEditor(questionId, forceState = null) {
+  const editor = document.getElementById(`qNoteEditor_${questionId}`);
+  if (!editor) return;
+  const open = forceState !== null ? Boolean(forceState) : (editor.style.display === 'none');
+  editor.style.display = open ? 'block' : 'none';
+  if (open) {
+    const inp = document.getElementById(`qNoteInput_${questionId}`);
+    if (inp) setTimeout(() => inp.focus(), 20);
+  }
+}
+
+async function saveQuestionNote(questionId, clearNote = false) {
+  if (!state.activeProfileId) return;
+  const inp = document.getElementById(`qNoteInput_${questionId}`);
+  const noteText = clearNote ? '' : (inp ? inp.value.trim() : '');
+  try {
+    const res = await authFetch(`${API_BASE}/api/answers/note`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        profile_id: state.activeProfileId,
+        question_id: questionId,
+        note: noteText
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Erreur enregistrement explication');
+    if (!state.answersNotesMap) state.answersNotesMap = {};
+    if (data.note) {
+      state.answersNotesMap[String(questionId)] = data.note;
+      showToast('💬 Explication complémentaire enregistrée.');
+    } else {
+      delete state.answersNotesMap[String(questionId)];
+      showToast('🗑️ Explication complémentaire supprimée.');
+    }
+    renderQuestionsDeck();
+  } catch (err) {
+    console.error(err);
+    showToast(`⚠️ ${err.message || 'Impossible d\'enregistrer l\'explication.'}`);
+  }
+}
+window.toggleQuestionNoteEditor = toggleQuestionNoteEditor;
+window.saveQuestionNote = saveQuestionNote;
 
 // ==========================================
 // CALCULATEUR & RADAR D'AFFINITÉ
@@ -9972,7 +10042,7 @@ function renderAiDetailTables() {
                   : `<span class="ai-detail-type-pill is-m">M</span>`;
                 const memCell = r.member_is_private
                   ? `<span class="ai-private-badge">🔒 Privé</span>`
-                  : formatAiAnswerLinesHtml(r.member_answer_lines, r.member_answer || 'Non renseigné');
+                  : `${formatAiAnswerLinesHtml(r.member_answer_lines, r.member_answer || 'Non renseigné')}${r.member_note ? `<div class="q-note-display">💬 ${escapeHtml(r.member_note)}</div>` : ''}`;
                 const viewCell = formatAiAnswerLinesHtml(r.viewer_answer_lines, r.viewer_answer || 'Non répondu');
                 const scCell = (r.compat_score !== null && r.compat_score !== undefined)
                   ? `<strong>${escapeHtml(String(r.compat_score))}%</strong>`
@@ -10968,6 +11038,12 @@ function filterQuestionsDetailView() {
           </div>
         </div>
         ${answersComparisonHtml}
+        ${(q.note_p1 || q.note_p2) ? `
+          <div class="q-notes-comparison">
+            ${q.note_p1 ? `<div class="q-note-display"><strong>${escapeHtml(p1Pseudo)} :</strong> 💬 ${escapeHtml(q.note_p1)}</div>` : ''}
+            ${q.note_p2 ? `<div class="q-note-display"><strong>${escapeHtml(p2Pseudo)} :</strong> 💬 ${escapeHtml(q.note_p2)}</div>` : ''}
+          </div>
+        ` : ''}
       </div>
     `;
   }).join('');

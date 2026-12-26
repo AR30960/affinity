@@ -1320,6 +1320,20 @@ def init_db():
         c.execute("ALTER TABLE answers ADD COLUMN is_private INTEGER DEFAULT 0")
         conn.commit()
 
+    # Table des explications complémentaires attachées aux réponses d'un membre sur une question
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS answer_notes (
+            profile_id INTEGER NOT NULL,
+            question_id INTEGER NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (profile_id, question_id),
+            FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE,
+            FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+        )
+    ''')
+    conn.commit()
+
     # Table générique de paramètres applicatifs persistants (ex: fournisseur IA, modèle, clé API)
     c.execute('''
         CREATE TABLE IF NOT EXISTS app_settings (
@@ -4667,6 +4681,16 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
     c1 = (id1["habite_commune"] or id1["ville"] or "") if id1 else ""
     c2 = (id2["habite_commune"] or id2["ville"] or "") if id2 else ""
     dist = calculate_distance_km(c1, c2)
+    # Charger les explications complémentaires des deux membres (en respectant strictement la confidentialité)
+    c.execute("SELECT profile_id, question_id, note FROM answer_notes WHERE profile_id IN (?, ?) AND TRIM(note) != ''", (profile1_id, profile2_id))
+    notes_p1 = {}
+    notes_p2 = {}
+    for nr in c.fetchall():
+        if int(nr["profile_id"]) == int(profile1_id):
+            notes_p1[int(nr["question_id"])] = nr["note"]
+        else:
+            notes_p2[int(nr["question_id"])] = nr["note"]
+
     conn.close()
 
     # Filtrage du détail question par question selon le mode de restitution retenu pour chaque catégorie
@@ -4692,6 +4716,11 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
             cl_mode = "percentage"
 
         if cl_mode == "detail":
+            qid_int = int(qd.get("id", 0))
+            if not qd.get("p1_private_masked") and notes_p1.get(qid_int):
+                qd["note_p1"] = notes_p1[qid_int]
+            if not qd.get("p2_private_masked") and notes_p2.get(qid_int):
+                qd["note_p2"] = notes_p2[qid_int]
             final_questions_details.append(qd)
 
     return {
@@ -5242,6 +5271,10 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
         except Exception:
             allowed_priv_set = set()
 
+    # Charger les explications complémentaires du membre analysé (respect strict de la confidentialité)
+    c.execute("SELECT question_id, note FROM answer_notes WHERE profile_id = ? AND TRIM(note) != ''", (int(target_id),))
+    target_notes_map = {int(r["question_id"]): r["note"] for r in c.fetchall()}
+
     for qid, qitem in grouped_answers.items():
         cl = qitem["classe"]
         if cl not in class_modes:
@@ -5255,9 +5288,11 @@ def _build_member_ai_context(c, target_id: int, class_modes: dict, viewer_id=Non
             if qitem["is_private"]:
                 qitem["reponse_lines"] = ["Privé"]
                 qitem["reponse_lisible"] = "Privé"
+                qitem["note"] = None
             else:
                 qitem["reponse_lines"] = _format_answer_lines_fr(qitem["type"], qitem["axes"], qitem)
                 qitem["reponse_lisible"] = " ; ".join(qitem["reponse_lines"])
+                qitem["note"] = target_notes_map.get(int(qid)) or None
             if qid in detailed_viewer_axes:
                 qitem["viewer_axes"] = detailed_viewer_axes[qid]
                 qitem["viewer_reponse_lines"] = _format_answer_lines_fr(qitem["type"], detailed_viewer_axes[qid], qitem)
@@ -5682,7 +5717,8 @@ def _answer_ai_via_external_llm(question: str, ctx: dict, history=None, local_re
         lines.append(f"\nRéponses détaillées autorisées de {p['pseudo']} aux questions (triées par pertinence) :")
         for q in ranked_detailed[:220]:
             ans_str = "Privé (réponse masquée par le membre)" if q.get("is_private") else q["reponse_lisible"]
-            lines.append(f"- [C{q['classe']} | {q['thematique']} / {q['sujet']}] {q['texte']} -> {ans_str}")
+            note_suffix = f" | Explication du membre : {q['note']}" if (not q.get("is_private") and q.get("note")) else ""
+            lines.append(f"- [C{q['classe']} | {q['thematique']} / {q['sujet']}] {q['texte']} -> {ans_str}{note_suffix}")
 
     # Signaler explicitement les questions proches NON encore répondues par le membre analysé
     unans_source = (local_res.get("detail_unanswered") if isinstance(local_res, dict) else None) or []
@@ -6371,6 +6407,7 @@ def _answer_ai_locally(question: str, ctx: dict, history=None):
                 "member_answer": "Privé" if is_priv else q["reponse_lisible"],
                 "member_answer_lines": ["Privé"] if is_priv else (q.get("reponse_lines") or [q["reponse_lisible"]]),
                 "member_is_private": is_priv,
+                "member_note": None if is_priv else (q.get("note") or None),
                 "viewer_answer": q.get("viewer_reponse_lisible") or "Non répondu",
                 "viewer_answer_lines": q.get("viewer_reponse_lines") or ["Non répondu"],
                 "compat_score": q.get("compat_score")
@@ -7210,8 +7247,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     """, (pid,))
                     answers = [dict(row) for row in c.fetchall()]
                     priv_qids = sorted({r["question_id"] for r in answers if r.get("is_private")})
+                    c.execute("SELECT question_id, note FROM answer_notes WHERE profile_id = ? AND TRIM(note) != ''", (pid,))
+                    notes_map = {str(r["question_id"]): r["note"] for r in c.fetchall()}
                     conn.close()
-                    return self._send_json({"answers": answers, "private_question_ids": priv_qids})
+                    return self._send_json({"answers": answers, "private_question_ids": priv_qids, "notes": notes_map})
                 elif len(parts) == 5 and parts[4] == "identity-answers":
                     c.execute("SELECT * FROM identity_answers_self WHERE profile_id = ?", (pid,))
                     self_rows = [dict(r) for r in c.fetchall()]
@@ -10533,6 +10572,37 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "success": True,
                 "updated_attached_count": updated_attached_count,
                 "message": "Question modifiée avec succès."
+            })
+
+        # Mise à jour de l'explication complémentaire attachée à une réponse d'un membre
+        elif path == "/api/answers/note":
+            pid = int(data.get("profile_id") or 0)
+            qid = int(data.get("question_id") or 0)
+            note_txt = (data.get("note") or "").strip()[:1000]
+            cur_u = self.get_current_user()
+            if cur_u and cur_u.get("role") != "admin" and int(cur_u.get("id")) != pid:
+                conn.close()
+                return self._send_json({"error": "Action non autorisée pour ce profil."}, 403)
+            if not pid or not qid:
+                conn.close()
+                return self._send_json({"error": "profile_id et question_id requis."}, 400)
+            if note_txt:
+                c.execute("""
+                    INSERT INTO answer_notes (profile_id, question_id, note, updated_at)
+                    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(profile_id, question_id) DO UPDATE SET
+                        note = excluded.note,
+                        updated_at = CURRENT_TIMESTAMP
+                """, (pid, qid, note_txt))
+            else:
+                c.execute("DELETE FROM answer_notes WHERE profile_id = ? AND question_id = ?", (pid, qid))
+            conn.commit()
+            conn.close()
+            return self._send_json({
+                "success": True,
+                "profile_id": pid,
+                "question_id": qid,
+                "note": note_txt
             })
 
         # Mise à jour du caractère privé d'une question répondue par un membre
