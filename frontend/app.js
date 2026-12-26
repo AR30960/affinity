@@ -14500,9 +14500,10 @@ function resolveQuestionEnabledAxes(qObj, profileOverride = null) {
   const cfg = parseQuestionConfig(qObj.config_reponses);
   const raw = Array.isArray(cfg.enabled_axes) && cfg.enabled_axes.length > 0
     ? cfg.enabled_axes
-    : (Array.isArray(qObj.enabled_axes) && qObj.enabled_axes.length > 0 ? qObj.enabled_axes : null);
+    : null;
   if (raw) {
     const wanted = new Set(raw.map(x => String(x).toUpperCase()));
+    if (includePForGendered) wanted.add('P');
     const valid = allowedOrder.filter(ax => wanted.has(ax));
     if (valid.length > 0) return valid;
   }
