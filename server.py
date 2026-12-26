@@ -4129,6 +4129,10 @@ def is_question_eligible_for_profile(cible, config_reponses_raw, prof_sexe, prof
             return (s == 2 and (is_hetero or is_bi)) or (s == 1 and (is_homo or is_bi))
         if rule == "give_to_female":
             return (s == 1 and (is_hetero or is_bi)) or (s == 2 and (is_homo or is_bi))
+        if rule == "involves_male":
+            return not (s == 2 and is_homo)
+        if rule == "involves_female":
+            return not (s == 1 and is_homo)
 
     try:
         c_val = int(cible or 0)

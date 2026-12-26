@@ -6246,7 +6246,9 @@ const RELATION_RULE_BADGES = {
   give_to_male: { label: 'Pratiquer → Homme', title: 'Visible par : Femme hétéro, Femme bi, Homme homo, Homme bi' },
   receive_male: { label: 'Recevoir (Homme)', title: 'Visible par : Homme hétéro, Homme homo, Homme bi' },
   give_to_female: { label: 'Pratiquer → Femme', title: 'Visible par : Homme hétéro, Homme bi, Femme homo, Femme bi' },
-  receive_female: { label: 'Recevoir (Femme)', title: 'Visible par : Femme hétéro, Femme homo, Femme bi' }
+  receive_female: { label: 'Recevoir (Femme)', title: 'Visible par : Femme hétéro, Femme homo, Femme bi' },
+  involves_male: { label: 'Implique un homme', title: 'Visible par tous sauf Femme homosexuelle (ex. Fellation)' },
+  involves_female: { label: 'Implique une femme', title: 'Visible par tous sauf Homme homosexuel (ex. Cunnilingus)' }
 };
 
 function getQuestionRelationRule(q) {
@@ -6272,6 +6274,12 @@ function isQuestionEligibleForProfile(q, prof) {
     }
     if (rule === 'give_to_female') {
       return (profSexe === 1 && (isHetero || isBi)) || (profSexe === 2 && (isHomo || isBi));
+    }
+    if (rule === 'involves_male') {
+      return !(profSexe === 2 && isHomo);
+    }
+    if (rule === 'involves_female') {
+      return !(profSexe === 1 && isHomo);
     }
   }
 
