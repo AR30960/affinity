@@ -142,6 +142,21 @@ if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
         except Exception as err:
             print(f"[PERSISTENCE SYNC v4] Erreur lors de la synchronisation du disque persistant : {err}")
 
+# Synchronisation ponctuelle et idempotente du disque persistant (Render) avec la base locale de référence (v5 : 26/12/2026, sans clés API)
+# Un fichier marqueur garantit une seule exécution, avec sauvegarde préalable de l'ancienne base.
+if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
+    _prod_sync_marker_v5 = os.path.join(os.path.dirname(DB_PATH), ".seed_sync_20261226_v5.done")
+    if not os.path.exists(_prod_sync_marker_v5):
+        try:
+            if os.path.exists(DB_PATH):
+                shutil.copy2(DB_PATH, DB_PATH + ".before_sync_20261226_v5.bak")
+            shutil.copy2(SEED_DB_PATH, DB_PATH)
+            with open(_prod_sync_marker_v5, "w", encoding="utf-8") as _mf:
+                _mf.write(datetime.now(timezone.utc).isoformat())
+            print(f"[PERSISTENCE SYNC v5] Disque persistant mis à jour avec la base du dépôt ({DB_PATH})")
+        except Exception as err:
+            print(f"[PERSISTENCE SYNC v5] Erreur lors de la synchronisation du disque persistant : {err}")
+
 print(f"[DATABASE] Chemin de base actif : {DB_PATH}")
 
 CITY_COORDINATES = {
