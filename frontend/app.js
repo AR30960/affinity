@@ -1644,11 +1644,18 @@ function initEventListeners() {
       const allowedFull = (cibleInt === 1 || cibleInt === 2) ? ['V', 'A', 'D'] : ['V', 'A', 'D', 'P'];
       const enabledAxes = allowedFull.filter(ax => document.getElementById(`chkAxis${ax}`)?.checked);
       const isDefaultAxes = enabledAxes.length === allowedFull.length || enabledAxes.length === 0;
-      if (scaleProfile !== 'auto' || !isDefaultAxes) {
+      const relationRuleVal = (document.getElementById('editQRelationRule')?.value || '').trim();
+      if (scaleProfile !== 'auto' || !isDefaultAxes || relationRuleVal) {
         configReponses = {
           scale_profile: scaleProfile,
           enabled_axes: enabledAxes.length > 0 ? enabledAxes : allowedFull
         };
+        if (relationRuleVal) configReponses.relation_rule = relationRuleVal;
+      }
+    } else {
+      const relationRuleVal = (document.getElementById('editQRelationRule')?.value || '').trim();
+      if (relationRuleVal) {
+        configReponses = Object.assign({}, configReponses || {}, { relation_rule: relationRuleVal });
       }
     }
 
@@ -6235,6 +6242,45 @@ async function loadActiveProfileAnswers() {
   }
 }
 
+const RELATION_RULE_BADGES = {
+  give_to_male: { label: 'Pratiquer → Homme', title: 'Visible par : Femme hétéro, Femme bi, Homme homo, Homme bi' },
+  receive_male: { label: 'Recevoir (Homme)', title: 'Visible par : Homme hétéro, Homme homo, Homme bi' },
+  give_to_female: { label: 'Pratiquer → Femme', title: 'Visible par : Homme hétéro, Homme bi, Femme homo, Femme bi' },
+  receive_female: { label: 'Recevoir (Femme)', title: 'Visible par : Femme hétéro, Femme homo, Femme bi' }
+};
+
+function getQuestionRelationRule(q) {
+  if (!q) return '';
+  const cfg = parseQuestionConfig(q.config_reponses);
+  return (cfg && typeof cfg.relation_rule === 'string') ? cfg.relation_rule.trim() : '';
+}
+
+function isQuestionEligibleForProfile(q, prof) {
+  const rule = getQuestionRelationRule(q);
+  const profSexe = Number(prof?.sexe ?? 0);
+  const orientRaw = (prof?.orientation_sexuelle || '').trim().toLowerCase();
+  const isHomo = orientRaw.startsWith('homo');
+  const isBi = orientRaw.startsWith('bi');
+  const isHetero = orientRaw.startsWith('hétéro') || orientRaw.startsWith('hetero') || (!isHomo && !isBi);
+
+  if (rule) {
+    if (profSexe !== 1 && profSexe !== 2) return true;
+    if (rule === 'receive_male') return profSexe === 1;
+    if (rule === 'receive_female') return profSexe === 2;
+    if (rule === 'give_to_male') {
+      return (profSexe === 2 && (isHetero || isBi)) || (profSexe === 1 && (isHomo || isBi));
+    }
+    if (rule === 'give_to_female') {
+      return (profSexe === 1 && (isHetero || isBi)) || (profSexe === 2 && (isHomo || isBi));
+    }
+  }
+
+  // Fallback classique selon N_CIBLE
+  if (profSexe === 1 && Number(q.cible) === 2) return false;
+  if (profSexe === 2 && Number(q.cible) === 1) return false;
+  return true;
+}
+
 function getActiveProfileEligibleQuestions() {
   if (!state.activeProfileId) return state.questions;
   const prof = state.profiles.find(p => p.id === state.activeProfileId);
@@ -6242,12 +6288,9 @@ function getActiveProfileEligibleQuestions() {
 
   // L'administrateur dispose d'un accès complet aux questionnaires (comme un rôle abonné, hors classe 8 Identité)
   if (prof.role === 'admin') {
-    const profSexe = prof.sexe ?? 0;
     return state.questions.filter(q => {
       if (q.classe === 8 || q.classe === '8' || q.type === 'P' || q.type === 'T') return false;
-      if (profSexe === 1 && q.cible === 2) return false;
-      if (profSexe === 2 && q.cible === 1) return false;
-      return true;
+      return isQuestionEligibleForProfile(q, prof);
     });
   }
 
@@ -6267,10 +6310,8 @@ function getActiveProfileEligibleQuestions() {
     // Règle stricte : les questions de classe 8 (Identité) se renseignent uniquement dans '+ sur vous' et '+ sur l'autre'
     if (q.classe === 8 || q.classe === '8' || q.type === 'P' || q.type === 'T') return false;
 
-    // Prise en compte stricte de N_CIBLE selon le sexe du profil actif (0: mixte/tous, 1: homme, 2: femme)
-    const profSexe = prof.sexe ?? 0;
-    if (profSexe === 1 && q.cible === 2) return false; // Un profil Homme ne reçoit pas les questions réservées aux Femmes
-    if (profSexe === 2 && q.cible === 1) return false; // Un profil Femme ne reçoit pas les questions réservées aux Hommes
+    // Prise en compte de la règle relationnelle (si définie) ou de N_CIBLE selon sexe et orientation sexuelle
+    if (!isQuestionEligibleForProfile(q, prof)) return false;
 
     const pkOk = allPacks || allowedPackIds.map(Number).includes(Number(q.pack_id));
     const clOk = allClasses || allowedClassIds.map(Number).includes(Number(q.classe));
@@ -11565,6 +11606,12 @@ function renderBankDeck() {
             ? `<span class="badge-tag" style="background:rgba(56,189,248,0.15); color:#38bdf8;" title="${mainQ.type === 'T' ? 'Critère sur l’autre concernant un homme — affiché pour les femmes hétérosexuelles, hommes homosexuels et profils bisexuels' : 'Question concernant un homme'}">Homme (1)${mainQ.type === 'T' ? ' • F hétéro / H homo / Bi' : ''}</span>`
             : `<span class="badge-tag" style="background:rgba(236,72,153,0.15); color:#f472b6;" title="${mainQ.type === 'T' ? 'Critère sur l’autre concernant une femme — affiché pour les hommes hétérosexuels, femmes homosexuelles et profils bisexuels' : 'Question concernant une femme'}">Femme (2)${mainQ.type === 'T' ? ' • H hétéro / F homo / Bi' : ''}</span>`);
 
+      const relRuleKey = getQuestionRelationRule(mainQ);
+      const relRuleMeta = relRuleKey ? RELATION_RULE_BADGES[relRuleKey] : null;
+      const relRuleBadgeHtml = relRuleMeta
+        ? `<span class="badge-tag" style="background:rgba(168,85,247,0.18); color:#d8b4fe; border:1px solid rgba(168,85,247,0.35);" title="${escapeHtml(relRuleMeta.title)}">🎯 ${escapeHtml(relRuleMeta.label)}</span>`
+        : '';
+
       const hasSubs = (subsToDisplay.length > 0);
       const totalChildrenCount = totalAttachedSubs.length;
       const canAttachAsSub = (!hasSubs && totalChildrenCount === 0 && Number(mainQ.classe) !== 8 && Number(mainQ.id) !== 0);
@@ -11586,6 +11633,7 @@ function renderBankDeck() {
               <span class="badge-tag classe">${classeLabels[mainQ.classe] || `Catégorie ${mainQ.classe}`}</span>
               ${typeBadgeHtml}
               ${cibleBadgeHtml}
+              ${relRuleBadgeHtml}
               ${parentCountBadge}
               ${contextPackBadge}
             </div>
@@ -12186,6 +12234,8 @@ function openAddQuestionModal() {
   document.getElementById('editQClasse').value = '8';
   document.getElementById('editQType').value = 'P';
   document.getElementById('editQCible').value = '0';
+  const newRelSel = document.getElementById('editQRelationRule');
+  if (newRelSel) newRelSel.value = '';
   document.getElementById('editQTexte').value = '';
 
   // Configuration des réponses
@@ -12293,6 +12343,10 @@ function openEditQuestionModal(qid) {
   }
 
   // Hydratation du profil d'échelle et des axes actifs pour type M
+  const editRelSel = document.getElementById('editQRelationRule');
+  if (editRelSel) {
+    editRelSel.value = (cfg && cfg.relation_rule) ? String(cfg.relation_rule) : '';
+  }
   const scaleProfSel = document.getElementById('editQScaleProfile');
   if (scaleProfSel) {
     scaleProfSel.value = (cfg && cfg.scale_profile) ? cfg.scale_profile : 'auto';

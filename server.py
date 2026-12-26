@@ -4105,6 +4105,40 @@ def _mask_affinity_private_answers(aff_result, viewer_id, sender_id, receiver_id
 # ==========================================
 # ALGORITHME DE CALCUL D'AFFINITÉ (MOTEUR)
 # ==========================================
+def is_question_eligible_for_profile(cible, config_reponses_raw, prof_sexe, prof_orientation=""):
+    """Détermine si une question est applicable à un profil selon relation_rule (si défini) ou cible."""
+    cfg = parse_question_config(config_reponses_raw)
+    rule = (cfg.get("relation_rule") or "").strip() if isinstance(cfg, dict) else ""
+    try:
+        s = int(prof_sexe or 0)
+    except (ValueError, TypeError):
+        s = 0
+    orient_low = (prof_orientation or "").strip().lower()
+    is_homo = orient_low.startswith("homo")
+    is_bi = orient_low.startswith("bi")
+    is_hetero = orient_low.startswith("hétéro") or orient_low.startswith("hetero") or (not is_homo and not is_bi)
+
+    if rule:
+        if s not in (1, 2):
+            return True
+        if rule == "receive_male":
+            return s == 1
+        if rule == "receive_female":
+            return s == 2
+        if rule == "give_to_male":
+            return (s == 2 and (is_hetero or is_bi)) or (s == 1 and (is_homo or is_bi))
+        if rule == "give_to_female":
+            return (s == 1 and (is_hetero or is_bi)) or (s == 2 and (is_homo or is_bi))
+
+    try:
+        c_val = int(cible or 0)
+    except (ValueError, TypeError):
+        c_val = 0
+    if s in (1, 2) and c_val in (1, 2) and c_val != s:
+        return False
+    return True
+
+
 def compute_category_completion_eligibility(c, profile1_id, profile2_id, min_pct=50.0):
     """Calcule le taux de réponse par couple (Jeu, Catégorie) ET agrégé par catégorie (1,2,3,4,5,9).
     Un couple jeu/catégorie n'est éligible au calcul d'affinité que si LES DEUX profils ont répondu à >= min_pct% des questions.
@@ -4113,14 +4147,16 @@ def compute_category_completion_eligibility(c, profile1_id, profile2_id, min_pct
     p1_id = int(profile1_id)
     p2_id = int(profile2_id)
 
-    def _get_sexe(pid):
-        row = c.execute("SELECT sexe FROM identity_cards WHERE profile_id = ?", (pid,)).fetchone()
-        return int(row["sexe"] or 0) if row and row["sexe"] in (1, 2) else 0
+    def _get_profile_meta(pid):
+        row = c.execute("SELECT sexe, COALESCE(orientation_sexuelle, '') as orientation_sexuelle FROM identity_cards WHERE profile_id = ?", (pid,)).fetchone()
+        s_val = int(row["sexe"] or 0) if row and row["sexe"] in (1, 2) else 0
+        o_val = (row["orientation_sexuelle"] if row else "") or ""
+        return s_val, o_val
 
     def _get_answered_set(pid):
         return {r[0] for r in c.execute("SELECT DISTINCT question_id FROM answers WHERE profile_id = ? AND question_id > 0", (pid,)).fetchall()}
 
-    s1, s2 = _get_sexe(p1_id), _get_sexe(p2_id)
+    (s1, o1), (s2, o2) = _get_profile_meta(p1_id), _get_profile_meta(p2_id)
     a1, a2 = _get_answered_set(p1_id), _get_answered_set(p2_id)
 
     # Couples (pack_id, classe) existants en base
@@ -4142,14 +4178,12 @@ def compute_category_completion_eligibility(c, profile1_id, profile2_id, min_pct
         cl = int(pr["classe"])
         key = f"{pk_id}:{cl}"
 
-        if s1 in (1, 2):
-            q1_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated' AND cible IN (0, ?)", (pk_id, cl, s1)).fetchall()]
-        else:
-            q1_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated'", (pk_id, cl)).fetchall()]
-        if s2 in (1, 2):
-            q2_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated' AND cible IN (0, ?)", (pk_id, cl, s2)).fetchall()]
-        else:
-            q2_ids = [r[0] for r in c.execute("SELECT id FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated'", (pk_id, cl)).fetchall()]
+        all_pair_qs = c.execute(
+            "SELECT id, cible, config_reponses FROM questions WHERE id > 0 AND pack_id = ? AND classe = ? AND COALESCE(status, 'validated') = 'validated'",
+            (pk_id, cl)
+        ).fetchall()
+        q1_ids = [r[0] for r in all_pair_qs if is_question_eligible_for_profile(r[1], r[2], s1, o1)]
+        q2_ids = [r[0] for r in all_pair_qs if is_question_eligible_for_profile(r[1], r[2], s2, o2)]
 
         t1, t2 = len(q1_ids), len(q2_ids)
         c1 = sum(1 for qid in q1_ids if qid in a1)
