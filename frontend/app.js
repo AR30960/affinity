@@ -6712,6 +6712,29 @@ function renderQuestionsDeck() {
     P: '(P) Chez votre partenaire, que souhaitez-vous ?'
   };
 
+  const axisMetaLabelsByProfile = {
+    valeurs: {
+      V: '(V) Par le passé, quelle importance cela avait-il ?',
+      A: '(A) Aujourd’hui, quelle importance cela a-t-il ?',
+      D: '(D) À l’avenir, quelle importance voulez-vous lui donner ?',
+      P: '(P) Chez votre partenaire, que souhaitez-vous ?'
+    },
+    partenaire: {
+      V: '(V) Par le passé, avez-vous connu ce profil ?',
+      A: '(A) Aujourd’hui, est-ce le cas de votre partenaire ?',
+      D: '(D) À l’avenir, est-ce ce que vous recherchez ?',
+      P: '(P) Chez votre partenaire, que souhaitez-vous ?'
+    }
+  };
+
+  function getAxisMetaLabelForQuestion(qObj, ax) {
+    const profKey = (typeof resolveQuestionScaleProfile === 'function')
+      ? resolveQuestionScaleProfile(qObj)
+      : 'pratique';
+    const override = axisMetaLabelsByProfile[profKey];
+    return (override && override[ax]) ? override[ax] : (axisMetaLabels[ax] || ax);
+  }
+
   function renderSingleQuestionCard(q, isSub = false, isContextOnly = false) {
     const isMulti = (q.type === 'M' || q.type === 'MULTI');
     let answersUi = '';
@@ -6752,7 +6775,7 @@ function renderQuestionsDeck() {
             return `
               <div class="axis-row">
                 <div class="axis-label-col"${labelColStyle}>
-                  <span class="axis-tag">${ax}</span> ${escapeHtml(axisMetaLabels[ax] || ax)}
+                  <span class="axis-tag">${ax}</span> ${escapeHtml(getAxisMetaLabelForQuestion(q, ax))}
                 </div>
                 <div class="btn-scale-group">
                   ${axScales.map(s => `
