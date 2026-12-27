@@ -3339,19 +3339,19 @@
   <!-- MODAL 4B : RATTACHER UNE QUESTION EXISTANTE À UNE AUTRE QUESTION (RECHERCHE PAR PREMIÈRES LETTRES) -->
   <div class="modal-backdrop" id="modalAttachQuestionParent" style="display:none;">
     <div class="modal-window modal-lg">
-      <div class="modal-header">
+      <div class="modal-header" style="flex-shrink: 0;">
         <div>
-          <h3><span>🔗</span> Rattacher à une question principale <span id="attachModalQBadge" class="badge-tag">#0</span></h3>
-          <p class="modal-desc">Transformez cette question en <strong>question attachée</strong> en recherchant la question cible par ses premières lettres.</p>
+          <h3><span>🔗</span> Rattacher / Détacher <span id="attachModalQBadge" class="badge-tag">#0</span></h3>
+          <p class="modal-desc">Transformez cette question en <strong>question attachée</strong> ou détachez-la pour qu'elle redevienne principale.</p>
         </div>
         <button class="modal-close" onclick="closeModals()">&times;</button>
       </div>
 
-      <div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px;">
+      <div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; overflow-y: auto;">
         <div style="background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.28); border-radius: 10px; padding: 12px 14px;">
-          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #7dd3fc; margin-bottom: 4px;">Question à rattacher</div>
+          <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #7dd3fc; margin-bottom: 4px;">Question concernée</div>
           <div id="attachModalSourceText" style="font-size: 14px; font-weight: 600; color: #ffffff;">-</div>
-          <div id="attachModalCurrentInfo" style="font-size: 12px; color: var(--text-muted); margin-top: 6px; display: none;"></div>
+          <div id="attachModalCurrentInfo" style="font-size: 12px; color: var(--text-muted); margin-top: 8px; display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;"></div>
         </div>
 
         <div class="parent-picker-box">
@@ -3363,11 +3363,11 @@
           </div>
           <input type="text" id="attachParentSearchInput" class="form-control parent-search-input" placeholder="Saisissez les premières lettres de la question cible (ou son #ID)..." oninput="filterAttachParentModalList()" autocomplete="off">
           <div id="attachParentResultsCount" style="font-size: 11.5px; color: var(--text-muted); margin: 6px 0 4px 0;"></div>
-          <div id="attachParentResultsList" class="parent-results-list" style="max-height: 290px;"></div>
+          <div id="attachParentResultsList" class="parent-results-list" style="max-height: 240px;"></div>
         </div>
       </div>
 
-      <div class="modal-footer" style="justify-content: space-between;">
+      <div class="modal-footer" style="justify-content: space-between; flex-shrink: 0;">
         <button type="button" id="btnConfirmDetachParent" class="btn btn-outline" onclick="detachQuestionFromModal()" style="display: none; color: #f87171; border-color: rgba(248,113,113,0.4);">
           <span>🔓</span> Détacher (revenir principale)
         </button>
@@ -4872,6 +4872,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=105"></script>
+  <script src="app.js?v=106"></script>
 </body>
 </html>

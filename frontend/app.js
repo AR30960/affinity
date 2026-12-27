@@ -11866,8 +11866,8 @@ function openAttachQuestionModal(qid) {
   if (attachModalState.selectedParentId > 0) {
     const curParent = (state.questions || []).find(p => Number(p.id) === Number(attachModalState.selectedParentId));
     if (curInfo) {
-      curInfo.style.display = 'block';
-      curInfo.innerHTML = `Actuellement attachée à <strong>#${attachModalState.selectedParentId}</strong> : ${escapeHtml(curParent ? curParent.texte : '')}`;
+      curInfo.style.display = 'flex';
+      curInfo.innerHTML = `<span>Actuellement attachée à <strong>#${attachModalState.selectedParentId}</strong> : ${escapeHtml(curParent ? curParent.texte : '')}</span><button type="button" class="btn btn-xs btn-outline" onclick="detachQuestionFromModal()" style="color:#f87171; border-color:rgba(248,113,113,0.45); white-space:nowrap;">🔓 Détacher maintenant</button>`;
     }
     if (btnDetach) btnDetach.style.display = 'inline-flex';
     if (selBadge) {
