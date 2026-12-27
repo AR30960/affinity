@@ -6706,10 +6706,10 @@ function renderQuestionsDeck() {
   ];
 
   const axisMetaLabels = {
-    V: '(V) Le Vécu (Passé)',
-    A: '(A) Actuel (Présent)',
-    D: '(D) Découverte ou Poursuite (Futur)',
-    P: '(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)'
+    V: '(V) Par le passé, l’avez-vous déjà fait ?',
+    A: '(A) Aujourd’hui, le faites-vous ?',
+    D: '(D) À l’avenir, en avez-vous envie ?',
+    P: '(P) Chez votre partenaire, que souhaitez-vous ?'
   };
 
   function renderSingleQuestionCard(q, isSub = false, isContextOnly = false) {
@@ -11437,7 +11437,7 @@ function renderBankSubCard(sq) {
   const isMulti = (sq.type === 'M' || sq.type === 'MULTI');
   const sqAxesStr = isMulti ? resolveQuestionEnabledAxes(sq).join('-') : 'V-A-D-P';
   const typeBadgeHtml = isMulti
-    ? `<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (${sqAxesStr})</span>`
+    ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Chez votre partenaire, que souhaitez-vous ?">Multi-Axes (${sqAxesStr})</span>`
     : (sq.type === 'G' 
         ? '<span class="badge-tag type">Goût (G)</span>' 
         : (sq.type === 'P'
@@ -11599,7 +11599,7 @@ function renderBankDeck() {
       const isMulti = (mainQ.type === 'M' || mainQ.type === 'MULTI');
       const mainAxesStr = isMulti ? resolveQuestionEnabledAxes(mainQ).join('-') : 'V-A-D-P';
       const typeBadgeHtml = isMulti
-        ? `<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (${mainAxesStr})</span>`
+        ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Chez votre partenaire, que souhaitez-vous ?">Multi-Axes (${mainAxesStr})</span>`
         : (mainQ.type === 'G' 
             ? '<span class="badge-tag type">Goût (G)</span>' 
             : (mainQ.type === 'P'
@@ -13421,7 +13421,7 @@ function renderPendingQuestionsTable() {
     const isMulti = (q.type === 'M' || q.type === 'MULTI');
     const qAxesStr = isMulti ? resolveQuestionEnabledAxes(q).join('-') : 'V-A-D-P';
     const typeBadgeHtml = isMulti
-      ? `<span class="badge-tag type" title="(V) Le Vécu (Passé)&#10;(A) Actuel (Présent)&#10;(D) Découverte ou Poursuite (Futur)&#10;(P) Partage (Chez la personne qui partage votre quotidien ou chez les autres)">Multi-Axes (${qAxesStr})</span>`
+      ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Chez votre partenaire, que souhaitez-vous ?">Multi-Axes (${qAxesStr})</span>`
       : (q.type === 'P'
           ? '<span class="badge-tag type" style="background:rgba(59,130,246,0.18); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">Sur Moi (P)</span>'
           : (q.type === 'T'
@@ -14441,8 +14441,8 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
       { val: 1, label: 'Je veux l\'éviter', meaning: 'Souhaite limiter ou éviter cette attitude à l\'avenir' },
       { val: 2, label: 'Je peux faire un effort', meaning: 'Prêt(e) à s\'adapter avec effort à l\'avenir' },
       { val: 3, label: 'Peu importe', meaning: 'Neutralité sur l\'évolution future' },
-      { val: 4, label: 'Découvrir ou Poursuivre', meaning: 'Envie positive de découvrir ou poursuivre cela' },
-      { val: 5, label: 'Prioritaire pour moi', meaning: 'Priorité personnelle importante' },
+      { val: 4, label: "J'en ai envie", meaning: 'Envie positive pour l\'avenir' },
+      { val: 5, label: 'Indispensable pour moi', meaning: 'Attente personnelle prioritaire' },
       { val: 9, label: 'Hors de question', meaning: 'Exclusion catégorique pour l\'avenir' }
     ],
     P: [
