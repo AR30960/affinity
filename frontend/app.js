@@ -14485,7 +14485,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
       { val: 2, label: 'J\'accepte la différence', meaning: 'Ouverture à la différence sans blocage' },
       { val: 3, label: 'Peu importe', meaning: 'Indifférence sur ce point chez l\'autre' },
       { val: 4, label: 'Souhaitable', meaning: 'Convergence souhaitée avec le partenaire' },
-      { val: 5, label: 'Doit me correspondre', meaning: 'Convergence indispensable chez l\'autre' },
+      { val: 5, label: 'Indispensable', meaning: 'Convergence indispensable chez l\'autre' },
       { val: 9, label: 'Incompatible', meaning: 'Code rédhibitoire : divergence impossible' }
     ]
   },

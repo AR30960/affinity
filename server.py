@@ -3412,7 +3412,7 @@ MULTI_SCALE_PROFILES = {
         "V": {1: "Très peu", 2: "Modéré", 3: "Important", 4: "Très important", 5: "Fondamental", 9: "Aucune", 0: "Non renseigné"},
         "A": {1: "Très peu", 2: "Modéré", 3: "Important", 4: "Très important", 5: "Fondamental", 9: "Aucune", 0: "Non renseigné"},
         "D": {1: "Je m'en éloigne", 2: "Secondaire", 3: "Neutre", 4: "Important pour moi", 5: "Essentiel", 9: "Rejet total", 0: "Non renseigné"},
-        "P": {1: "Me gêne", 2: "J'accepte la différence", 3: "Peu importe", 4: "Souhaitable", 5: "Doit me correspondre", 9: "Incompatible", 0: "Non renseigné"},
+        "P": {1: "Me gêne", 2: "J'accepte la différence", 3: "Peu importe", 4: "Souhaitable", 5: "Indispensable", 9: "Incompatible", 0: "Non renseigné"},
     },
     "partenaire": {
         "label": "Attirance / Critères partenaire",
