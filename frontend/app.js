@@ -3336,24 +3336,30 @@ function setupAuthListeners() {
           if (targetNotice) targetNotice.textContent = data.email_masked ? `${data.pseudo} (${data.email_masked})` : data.pseudo;
           
           const banner = document.getElementById('resetCodeBanner');
-          if (banner && data.reset_code) {
-            banner.textContent = data.reset_code;
-          }
-
-          // Préremplir le code de réinitialisation pour une expérience directe et fluide
           const codeInput = document.getElementById('resetCodeInput');
-          if (codeInput && data.reset_code) {
-            codeInput.value = data.reset_code;
-          }
-          
           switchAuthView('reset');
           const resetFeed = document.getElementById('resetFeedback');
-          if (resetFeed) {
-            resetFeed.innerHTML = `✅ <strong>Code de réinitialisation :</strong> <span style="color:#38bdf8; font-size:16px; font-weight:bold; letter-spacing:2px;">${data.reset_code}</span><br><span style="font-size:12px;">Le code est déjà renseigné ci-dessous. Définissez simplement votre nouveau mot de passe.</span>`;
-            resetFeed.style.display = 'block';
-            resetFeed.style.background = 'rgba(16, 185, 129, 0.15)';
-            resetFeed.style.color = '#34d399';
-            resetFeed.style.border = '1px solid rgba(16, 185, 129, 0.3)';
+
+          if (data.email_sent) {
+            if (banner) banner.textContent = 'Envoyé par e-mail';
+            if (codeInput) codeInput.value = '';
+            if (resetFeed) {
+              resetFeed.innerHTML = `📧 <strong>Code envoyé par e-mail</strong> à <strong>${escapeHtml(data.email_masked || 'votre adresse')}</strong>.<br><span style="font-size:12px;">Consultez votre boîte de réception (et vos courriers indésirables), puis saisissez le code à 6 chiffres ci-dessous (valable 15 minutes).</span>`;
+              resetFeed.style.display = 'block';
+              resetFeed.style.background = 'rgba(16, 185, 129, 0.15)';
+              resetFeed.style.color = '#34d399';
+              resetFeed.style.border = '1px solid rgba(16, 185, 129, 0.3)';
+            }
+          } else {
+            if (banner && data.reset_code) banner.textContent = data.reset_code;
+            if (codeInput && data.reset_code) codeInput.value = data.reset_code;
+            if (resetFeed) {
+              resetFeed.innerHTML = `✅ <strong>Code de réinitialisation (mode local) :</strong> <span style="color:#38bdf8; font-size:16px; font-weight:bold; letter-spacing:2px;">${escapeHtml(data.reset_code || '')}</span><br><span style="font-size:12px;">Le code est déjà renseigné ci-dessous. Définissez simplement votre nouveau mot de passe.</span>`;
+              resetFeed.style.display = 'block';
+              resetFeed.style.background = 'rgba(16, 185, 129, 0.15)';
+              resetFeed.style.color = '#34d399';
+              resetFeed.style.border = '1px solid rgba(16, 185, 129, 0.3)';
+            }
           }
         }
       } catch (err) {

@@ -12,6 +12,8 @@ import unicodedata
 import math
 import hashlib
 import secrets
+import smtplib
+from email.message import EmailMessage
 import shutil
 import subprocess
 import threading
@@ -171,6 +173,59 @@ if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
             print(f"[PERSISTENCE SYNC v6] Disque persistant mis à jour avec la base du dépôt ({DB_PATH})")
         except Exception as err:
             print(f"[PERSISTENCE SYNC v6] Erreur lors de la synchronisation du disque persistant : {err}")
+
+def send_reset_email_smtp(to_email: str, pseudo: str, reset_code: str):
+    """Envoie le code de réinitialisation par e-mail via SMTP (variables d'env SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM).
+    Retourne (ok: bool, error_msg: str | None).
+    """
+    smtp_host = (os.environ.get("SMTP_HOST") or "").strip()
+    smtp_user = (os.environ.get("SMTP_USER") or "").strip()
+    smtp_password = (os.environ.get("SMTP_PASSWORD") or "").strip()
+    smtp_from = (os.environ.get("SMTP_FROM") or smtp_user or "no-reply@affinity30.fr").strip()
+    try:
+        smtp_port = int((os.environ.get("SMTP_PORT") or "587").strip())
+    except ValueError:
+        smtp_port = 587
+
+    if not smtp_host:
+        return False, "SMTP_NOT_CONFIGURED"
+
+    msg = EmailMessage()
+    msg["Subject"] = "Affinity — Votre code de réinitialisation de mot de passe"
+    msg["From"] = smtp_from
+    msg["To"] = to_email
+    body = (
+        f"Bonjour {pseudo},\n\n"
+        f"Voici votre code de réinitialisation de mot de passe Affinity :\n\n"
+        f"    {reset_code}\n\n"
+        f"Ce code est valable 15 minutes.\n"
+        f"Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail.\n\n"
+        f"— L'équipe Affinity"
+    )
+    msg.set_content(body)
+
+    try:
+        if smtp_port == 465:
+            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=12) as server:
+                if smtp_user and smtp_password:
+                    server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(smtp_host, smtp_port, timeout=12) as server:
+                server.ehlo()
+                try:
+                    server.starttls()
+                    server.ehlo()
+                except Exception:
+                    pass
+                if smtp_user and smtp_password:
+                    server.login(smtp_user, smtp_password)
+                server.send_message(msg)
+        return True, None
+    except Exception as exc:
+        print(f"[SMTP] Échec envoi code de réinitialisation : {exc}")
+        return False, str(exc)
+
 
 # Synchronisation ponctuelle et idempotente du disque persistant (Render) avec la base locale de référence (v7 : 27/12/2026, sans clés API)
 # Un fichier marqueur garantit une seule exécution, avec sauvegarde préalable de l'ancienne base.
@@ -589,6 +644,11 @@ def create_session(profile_id: int) -> str:
     c.execute("INSERT INTO sessions (token, profile_id, expires_at) VALUES (?, ?, ?)",
               (token, profile_id, expires.isoformat()))
     conn.commit()
+    try:
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_pseudo_unique_nocase ON profiles(LOWER(TRIM(pseudo)))")
+        conn.commit()
+    except sqlite3.IntegrityError:
+        pass
     conn.close()
     return token
 
@@ -851,6 +911,11 @@ def delete_session(token: str):
     c = conn.cursor()
     c.execute("DELETE FROM sessions WHERE token = ?", (token,))
     conn.commit()
+    try:
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_pseudo_unique_nocase ON profiles(LOWER(TRIM(pseudo)))")
+        conn.commit()
+    except sqlite3.IntegrityError:
+        pass
     conn.close()
 
 def get_db():
@@ -3405,6 +3470,11 @@ def init_db():
         """, default_ai_suggs)
 
     conn.commit()
+    try:
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_pseudo_unique_nocase ON profiles(LOWER(TRIM(pseudo)))")
+        conn.commit()
+    except sqlite3.IntegrityError:
+        pass
     conn.close()
         
 MULTI_SCALE_PROFILES = {
@@ -8493,6 +8563,11 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if not password or len(password) < 4:
                 conn.close()
                 return self._send_json({"error": "Le mot de passe doit contenir au moins 4 caractères."}, 400)
+
+            c.execute("SELECT id FROM profiles WHERE LOWER(TRIM(pseudo)) = LOWER(?)", (pseudo,))
+            if c.fetchone():
+                conn.close()
+                return self._send_json({"error": "Ce pseudo est déjà utilisé. Le pseudo doit être unique."}, 409)
             
             salt, p_hash = hash_password(password)
             try:
@@ -8529,27 +8604,64 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             prof = c.fetchone()
             if not prof:
                 conn.close()
-                return self._send_json({"error": "Aucun profil trouvé avec cet identifiant ou cette adresse e-mail."}, 404)
+                return self._send_json({"error": "Réinitialisation impossible : aucun compte trouvé avec cet identifiant ou pseudo."}, 404)
             
             user_email = (prof["email"] or "").strip()
-            masked = mask_email(user_email) if user_email else None
+            if not user_email:
+                conn.close()
+                return self._send_json({"error": "Réinitialisation impossible : aucune adresse e-mail n'est renseignée sur ce compte."}, 400)
+            masked = mask_email(user_email)
+            is_prod = self._is_production_request()
             
             # Génération du code temporaire à 6 chiffres (valable 15 minutes)
             reset_code = f"{secrets.randbelow(900000) + 100000}"
             expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
             
+            if is_prod:
+                sent_ok, sent_err = send_reset_email_smtp(user_email, prof["pseudo"], reset_code)
+                if not sent_ok:
+                    conn.close()
+                    if sent_err == "SMTP_NOT_CONFIGURED":
+                        return self._send_json({"error": "Réinitialisation impossible : l'envoi d'e-mails (SMTP) n'est pas encore configuré en production."}, 503)
+                    return self._send_json({"error": "Réinitialisation impossible : échec lors de l'envoi de l'e-mail. Veuillez réessayer plus tard."}, 502)
+                c.execute("INSERT INTO password_resets (profile_id, reset_code, expires_at) VALUES (?, ?, ?)",
+                          (prof["id"], reset_code, expires_at))
+                conn.commit()
+                conn.close()
+                return self._send_json({
+                    "success": True,
+                    "profile_id": prof["id"],
+                    "pseudo": prof["pseudo"],
+                    "email_masked": masked,
+                    "email_sent": True,
+                    "message": f"Un code de réinitialisation a été envoyé à {masked}."
+                })
+
+            # Environnement local : tentative d'envoi SMTP si configuré, sinon affichage du code à l'écran
+            sent_ok, _ = send_reset_email_smtp(user_email, prof["pseudo"], reset_code)
             c.execute("INSERT INTO password_resets (profile_id, reset_code, expires_at) VALUES (?, ?, ?)",
                       (prof["id"], reset_code, expires_at))
             conn.commit()
             conn.close()
             
+            if sent_ok:
+                return self._send_json({
+                    "success": True,
+                    "profile_id": prof["id"],
+                    "pseudo": prof["pseudo"],
+                    "email_masked": masked,
+                    "email_sent": True,
+                    "message": f"Un code de réinitialisation a été envoyé à {masked}."
+                })
+
             return self._send_json({
                 "success": True,
                 "profile_id": prof["id"],
                 "pseudo": prof["pseudo"],
                 "email_masked": masked,
+                "email_sent": False,
                 "reset_code": reset_code,
-                "message": f"Code de réinitialisation généré : {reset_code}"
+                "message": f"Code de réinitialisation généré (mode local) : {reset_code}"
             })
 
         elif path == "/api/auth/reset-password":
@@ -8669,13 +8781,19 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
         elif path.startswith("/api/profiles/") and path.endswith("/identity"):
             pid = int(path.split("/")[3])
             
-            # Mise à jour du pseudo si renseigné
+            # Mise à jour du pseudo si renseigné (unicité stricte insensible à la casse)
             new_pseudo = data.get("pseudo")
             if new_pseudo and str(new_pseudo).strip():
+                clean_pseudo = str(new_pseudo).strip()
+                c.execute("SELECT id FROM profiles WHERE LOWER(TRIM(pseudo)) = LOWER(?) AND id != ?", (clean_pseudo, pid))
+                if c.fetchone():
+                    conn.close()
+                    return self._send_json({"error": "Ce pseudo est déjà utilisé par un autre membre. Le pseudo doit être unique."}, 409)
                 try:
-                    c.execute("UPDATE profiles SET pseudo = ? WHERE id = ?", (str(new_pseudo).strip(), pid))
+                    c.execute("UPDATE profiles SET pseudo = ? WHERE id = ?", (clean_pseudo, pid))
                 except sqlite3.IntegrityError:
-                    pass
+                    conn.close()
+                    return self._send_json({"error": "Ce pseudo est déjà utilisé par un autre membre. Le pseudo doit être unique."}, 409)
 
             # Mise à jour de l'adresse e-mail si transmise
             if "email" in data:
