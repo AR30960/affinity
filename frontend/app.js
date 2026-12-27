@@ -6721,9 +6721,8 @@ function renderQuestionsDeck() {
     },
     partenaire: {
       V: '(V) Par le passé, avez-vous connu ce profil ?',
-      A: '(A) Aujourd’hui, est-ce le cas de votre partenaire ?',
-      D: '(D) À l’avenir, est-ce ce que vous recherchez ?',
-      P: '(P) Chez votre partenaire, que souhaitez-vous ?'
+      A: '(A) Aujourd’hui, fréquentez-vous ce profil ?',
+      D: '(D) À l’avenir, est-ce ce que vous recherchez ?'
     }
   };
 
@@ -14611,16 +14610,22 @@ function resolveQuestionEnabledAxes(qObj, profileOverride = null) {
       includePForGendered = (profSexe === 0 || profSexe === qCible);
     }
   }
-  const allowedOrder = (qCible === 1 || qCible === 2)
+  const cfg = parseQuestionConfig(qObj.config_reponses);
+  const scaleProf = (typeof resolveQuestionScaleProfile === 'function')
+    ? resolveQuestionScaleProfile(qObj)
+    : ((cfg && cfg.scale_profile) ? cfg.scale_profile : '');
+  // Sur les questions "Attirance / Critères partenaire", l'axe (P) est redondant avec (D)
+  const isPartnerCriteria = (scaleProf === 'partenaire');
+  const rawAllowedOrder = (qCible === 1 || qCible === 2)
     ? (includePForGendered ? ['V', 'A', 'D', 'P'] : ['V', 'A', 'D'])
     : ['V', 'A', 'D', 'P'];
-  const cfg = parseQuestionConfig(qObj.config_reponses);
+  const allowedOrder = isPartnerCriteria ? rawAllowedOrder.filter(ax => ax !== 'P') : rawAllowedOrder;
   const raw = Array.isArray(cfg.enabled_axes) && cfg.enabled_axes.length > 0
     ? cfg.enabled_axes
     : null;
   if (raw) {
     const wanted = new Set(raw.map(x => String(x).toUpperCase()));
-    if (includePForGendered) wanted.add('P');
+    if (includePForGendered && !isPartnerCriteria) wanted.add('P');
     const valid = allowedOrder.filter(ax => wanted.has(ax));
     if (valid.length > 0) return valid;
   }

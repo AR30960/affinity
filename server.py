@@ -3491,8 +3491,12 @@ def resolve_question_enabled_axes(q_meta=None, profile_orientation=None, profile
                 p_sexe = 0
             # Homo : partenaire du même sexe que le profil
             include_p_for_gendered = (p_sexe == 0 or p_sexe == cible_val)
-    allowed_order = ("V", "A", "D", "P") if (cible_val not in (1, 2) or include_p_for_gendered) else ("V", "A", "D")
     cfg = parse_question_config(q_meta.get("config_reponses"))
+    # Sur les questions "Attirance / Critères partenaire", l'axe P est redondant avec D
+    sujet_low = str(q_meta.get("sujet") or "").strip().lower()
+    is_partner_criteria = (str(cfg.get("scale_profile") or "").strip().lower() == "partenaire") or (sujet_low == "partenaires")
+    base_allowed = ("V", "A", "D", "P") if (cible_val not in (1, 2) or include_p_for_gendered) else ("V", "A", "D")
+    allowed_order = tuple(ax for ax in base_allowed if ax != "P") if is_partner_criteria else base_allowed
     raw_axes = cfg.get("enabled_axes")
     if isinstance(raw_axes, list) and len(raw_axes) > 0:
         wanted = {str(x).upper() for x in raw_axes}
