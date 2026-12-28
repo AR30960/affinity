@@ -3367,7 +3367,7 @@ function setupAuthListeners() {
         feedback.style.display = 'block';
       } finally {
         btnSubmit.disabled = false;
-        btnSubmit.innerHTML = '<span>🔑</span> Afficher le code de réinitialisation';
+        btnSubmit.innerHTML = '<span>📧</span> Envoyer le code de réinitialisation';
       }
     });
   }

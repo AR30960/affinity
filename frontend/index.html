@@ -3806,7 +3806,7 @@
       <!-- Formulaire Étape 1 : Mot de passe oublié (Demande de réinitialisation) -->
       <form id="formForgotPassword" class="auth-form" style="display: none;">
         <div style="margin-bottom: 16px; font-size: 0.85rem; color: var(--text-muted); line-height: 1.45;">
-          Saisissez votre pseudo ou identifiant profil. Le code de réinitialisation sera généré et s'affichera directement à l'écran pour définir immédiatement votre nouveau mot de passe.
+          Saisissez votre pseudo ou identifiant profil. Un code de réinitialisation à 6 chiffres sera envoyé à l'adresse e-mail associée à votre compte.
         </div>
         <div class="form-group" style="margin-bottom: 16px;">
           <label for="forgotLoginInput" style="display: block; font-size: 0.85rem; margin-bottom: 6px; font-weight: 500;">Pseudo ou Code profil *</label>
@@ -3814,7 +3814,7 @@
         </div>
         <div id="forgotFeedback" class="auth-feedback" style="display: none; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.85rem;"></div>
         <button type="submit" class="btn btn-primary" id="btnSubmitForgot" style="width: 100%; justify-content: center; padding: 12px; font-size: 0.95rem; margin-bottom: 10px;">
-          <span>🔑</span> Afficher le code de réinitialisation
+          <span>📧</span> Envoyer le code de réinitialisation
         </button>
         <button type="button" class="btn btn-outline" onclick="switchAuthView('login')" style="width: 100%; justify-content: center; padding: 10px; font-size: 0.88rem;">
           ← Retour à la connexion
@@ -3848,7 +3848,7 @@
         </button>
       </form>
       <div id="authVersionLabel" style="margin-top: 14px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.108 &bull; 27/12/2026
+        Version 1.0.109 &bull; 28/12/2026
       </div>
     </div>
 
@@ -4875,6 +4875,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=108"></script>
+  <script src="app.js?v=109"></script>
 </body>
 </html>
