@@ -1440,6 +1440,7 @@ function initEventListeners() {
       pseudo: document.getElementById('idPseudo')?.value.trim() || undefined,
       email: document.getElementById('idEmail')?.value.trim() || '',
       sexe: parseInt(document.getElementById('idSexe')?.value, 10) || 0,
+      orientation_sexuelle: document.getElementById('idOrientationSexuelle')?.value.trim() || '',
       date_naissance: document.getElementById('idDateNaiss')?.value || '',
       pays_naissance: document.getElementById('idPaysNaissance')?.value.trim() || '',
       habite_pays: document.getElementById('idHabitePays')?.value.trim() || '',
@@ -4972,6 +4973,59 @@ async function loadProfileCockpitMatches(profileId) {
 // ==========================================
 // GESTION DE L'ADMINISTRATION DES RÔLES
 // ==========================================
+function openAdminForcePasswordModal(profileId, pseudo) {
+  const modal = document.getElementById('modalAdminForcePassword');
+  if (!modal) return;
+  document.getElementById('adminForcePwdProfileId').value = String(profileId);
+  document.getElementById('adminForcePwdTargetLabel').textContent = `#${profileId} — ${pseudo || 'Profil'}`;
+  document.getElementById('adminForcePwdInput').value = '';
+  const fb = document.getElementById('adminForcePwdFeedback');
+  if (fb) { fb.style.display = 'none'; fb.textContent = ''; }
+  modal.style.display = 'flex';
+  setTimeout(() => document.getElementById('adminForcePwdInput')?.focus(), 40);
+}
+
+function closeAdminForcePasswordModal() {
+  const modal = document.getElementById('modalAdminForcePassword');
+  if (modal) modal.style.display = 'none';
+}
+
+async function submitAdminForcePassword() {
+  const profileId = parseInt(document.getElementById('adminForcePwdProfileId')?.value || '0', 10);
+  const newPassword = (document.getElementById('adminForcePwdInput')?.value || '').trim();
+  const fb = document.getElementById('adminForcePwdFeedback');
+  if (!profileId || newPassword.length < 4) {
+    if (fb) {
+      fb.textContent = '⚠️ Le mot de passe doit contenir au moins 4 caractères.';
+      fb.style.display = 'block';
+      fb.style.background = 'rgba(239,68,68,0.15)';
+      fb.style.color = '#f87171';
+    }
+    return;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profile_id: profileId, new_password: newPassword })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de modifier le mot de passe.');
+    showToast(`🔑 ${data.message || 'Mot de passe mis à jour !'}`);
+    closeAdminForcePasswordModal();
+  } catch (err) {
+    if (fb) {
+      fb.textContent = `⚠️ ${err.message}`;
+      fb.style.display = 'block';
+      fb.style.background = 'rgba(239,68,68,0.15)';
+      fb.style.color = '#f87171';
+    }
+  }
+}
+window.openAdminForcePasswordModal = openAdminForcePasswordModal;
+window.closeAdminForcePasswordModal = closeAdminForcePasswordModal;
+window.submitAdminForcePassword = submitAdminForcePassword;
+
 function renderAdminUsersTable() {
   const tbody = document.getElementById('adminUsersTableBody');
   if (!tbody) return;
@@ -5063,6 +5117,9 @@ function renderAdminUsersTable() {
         <td style="text-align:right;">
           <div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">
             ${quickActionBtn}
+            <button class="btn btn-xs btn-outline" onclick="openAdminForcePasswordModal(${p.id}, decodeURIComponent('${encodeURIComponent(p.pseudo || '')}'))" title="Forcer / réinitialiser le mot de passe de ${escapeHtml(p.pseudo || '')}" style="border-color:rgba(245,158,11,0.45); color:#fbbf24; display:inline-flex; align-items:center; gap:4px; padding:4px 8px;">
+              <span>🔑</span> MDP
+            </button>
             ${p.role !== 'admin' ? `
               <button class="btn btn-xs btn-outline" onclick="openMemberAnswersHistory(decodeURIComponent('${encodeURIComponent(p.pseudo || '')}'))" title="Consulter l'historique horodaté des réponses de ${p.pseudo}" style="border-color:rgba(16,185,129,0.4); color:#34d399; display:inline-flex; align-items:center; gap:4px; padding:4px 8px;">
                 <span>📜</span> Réponses
@@ -6132,6 +6189,8 @@ async function openIdentityCardModal(profileId) {
     const res = await fetch(`${API_BASE}/api/profiles/${profileId}/identity`);
     const card = await res.json();
     document.getElementById('idSexe').value = card.sexe ?? 0;
+    const idOrientEl = document.getElementById('idOrientationSexuelle');
+    if (idOrientEl) idOrientEl.value = card.orientation_sexuelle || '';
     const modBirth = document.getElementById('idDateNaiss');
     if (modBirth) {
       modBirth.value = card.date_naissance || '';

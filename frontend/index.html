@@ -2997,6 +2997,18 @@
             </select>
           </div>
           <div class="form-group col">
+            <label for="idOrientationSexuelle">Orientation sexuelle <span class="req-star">*</span></label>
+            <select id="idOrientationSexuelle" class="form-control" required>
+              <option value="">-- Sélectionner * --</option>
+              <option value="Hétérosexuel(le)">Hétérosexuel(le)</option>
+              <option value="Homosexuel(le)">Homosexuel(le)</option>
+              <option value="Bisexuel(le)">Bisexuel(le)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group col">
             <label for="idStatut">Statut relationnel</label>
             <input type="text" id="idStatut" class="form-control" placeholder="Ex: Célibataire, En recherche...">
           </div>
@@ -3842,7 +3854,7 @@
         </button>
       </form>
       <div id="authVersionLabel" style="margin-top: 14px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.110 &bull; 28/12/2026
+        Version 1.0.111 &bull; 28/12/2026
       </div>
     </div>
 
@@ -3852,6 +3864,31 @@
         <span>Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
         <span aria-hidden="true">&nbsp;&nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;&nbsp;</span>
         <span aria-hidden="true">Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE : FORCER LE MOT DE PASSE D'UN PROFIL (ADMIN) -->
+  <div id="modalAdminForcePassword" class="modal-backdrop" style="display: none; z-index: 2600;">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3 style="margin:0; font-size:16px; color:var(--text-bright);">🔑 Définir le mot de passe d'un profil</h3>
+        <button type="button" class="btn-close-modal" onclick="closeAdminForcePasswordModal()">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <p style="font-size:13px; color:var(--text-dim); margin:0 0 14px 0;">
+          Membre ciblé : <strong id="adminForcePwdTargetLabel" style="color:var(--text-bright);">-</strong>
+        </p>
+        <input type="hidden" id="adminForcePwdProfileId" value="">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="adminForcePwdInput" style="font-size:12.5px;">Nouveau mot de passe (min. 4 caractères) *</label>
+          <input type="text" id="adminForcePwdInput" class="form-control" placeholder="Saisissez le nouveau mot de passe" autocomplete="off">
+        </div>
+        <div id="adminForcePwdFeedback" style="display:none; font-size:12px; padding:8px 10px; border-radius:6px; margin-top:8px;"></div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn btn-outline" onclick="closeAdminForcePasswordModal()">Annuler</button>
+        <button type="button" class="btn btn-primary" onclick="submitAdminForcePassword()">💾 Forcer le mot de passe</button>
       </div>
     </div>
   </div>
@@ -4869,6 +4906,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=109"></script>
+  <script src="app.js?v=110"></script>
 </body>
 </html>
