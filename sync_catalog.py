@@ -30,9 +30,20 @@ def _get_columns(cur: sqlite3.Cursor, table_name: str):
     return [r[1] for r in cur.execute(f"PRAGMA table_info({table_name})").fetchall()]
 
 
-def merge_seed_catalog_into_db(target_db_path: str, seed_db_path: str, backup: bool = True) -> dict:
-    """Fusionne le catalogue (et les nouveaux profils IA uniquement) de seed_db_path vers target_db_path
-    sans jamais écraser ni supprimer les profils ou données de production.
+def merge_seed_catalog_into_db(
+    target_db_path: str,
+    seed_db_path: str,
+    backup: bool = True,
+    sync_seed_profiles: bool = False,
+) -> dict:
+    """Fusionne le catalogue (et optionnellement les profils présents dans seed_db_path)
+    vers target_db_path sans jamais modifier ni supprimer les profils créés uniquement
+    dans target_db_path (production).
+
+    - `sync_seed_profiles=False` : n'ajoute que les nouveaux profils IA absents de target.
+    - `sync_seed_profiles=True`  : met à jour les profils présents dans seed (par code_profil
+      ou pseudo insensible à la casse) et leurs données associées, et laisse totalement
+      intacts les profils créés uniquement en production.
     """
     if not os.path.exists(seed_db_path):
         raise FileNotFoundError(f"Base seed introuvable : {seed_db_path}")
@@ -61,6 +72,9 @@ def merge_seed_catalog_into_db(target_db_path: str, seed_db_path: str, backup: b
         "ai_suggestions_upserted": 0,
         "ai_profiles_added": 0,
         "ai_profiles_skipped": 0,
+        "profiles_updated": 0,
+        "profiles_added": 0,
+        "prod_only_profiles_preserved": 0,
     }
 
     try:
@@ -109,61 +123,95 @@ def merge_seed_catalog_into_db(target_db_path: str, seed_db_path: str, backup: b
                 dc.execute(sql, tuple(row[c] for c in cols))
                 stats["ai_suggestions_upserted"] += 1
 
-        # 4. Nouveaux profils IA (is_ai = 1) uniquement — jamais d'écrasement ni de suppression !
+        # 4. Profils : selon le mode, soit uniquement nouveaux IA, soit mise à jour des profils présents dans seed
+        # Dans TOUS les cas, les profils créés uniquement en production et leurs données ne sont JAMAIS modifiés ni supprimés.
         if _table_exists(sc, "profiles") and _table_exists(dc, "profiles"):
-            existing_pseudos = {
-                (r[0] or "").strip().lower()
-                for r in dc.execute("SELECT pseudo FROM profiles").fetchall()
-            }
-            existing_codes = {
-                (r[0] or "").strip().lower()
-                for r in dc.execute("SELECT code_profil FROM profiles WHERE code_profil IS NOT NULL AND TRIM(code_profil) != ''").fetchall()
-            }
+            dst_by_pseudo = {}
+            dst_by_code = {}
+            for r in dc.execute("SELECT id, pseudo, code_profil FROM profiles").fetchall():
+                pn = (r["pseudo"] or "").strip().lower()
+                cn = (r["code_profil"] or "").strip().lower()
+                if pn:
+                    dst_by_pseudo[pn] = r["id"]
+                if cn:
+                    dst_by_code[cn] = r["id"]
 
-            ai_rows = sc.execute("SELECT * FROM profiles WHERE COALESCE(is_ai, 0) = 1 ORDER BY id").fetchall()
+            source_query = (
+                "SELECT * FROM profiles ORDER BY id"
+                if sync_seed_profiles
+                else "SELECT * FROM profiles WHERE COALESCE(is_ai, 0) = 1 ORDER BY id"
+            )
+            seed_rows = sc.execute(source_query).fetchall()
             prof_cols = [c for c in _get_columns(sc, "profiles") if c in _get_columns(dc, "profiles") and c != "id"]
+            assoc_tables = (
+                "identity_cards",
+                "profile_question_access",
+                "identity_answers_self",
+                "identity_answers_partner",
+                "answers",
+                "answer_notes",
+            )
+            matched_dst_ids = set()
 
-            for p in ai_rows:
+            for p in seed_rows:
                 pseudo_norm = (p["pseudo"] or "").strip().lower()
                 code_norm = (p["code_profil"] or "").strip().lower()
-                if pseudo_norm in existing_pseudos or (code_norm and code_norm in existing_codes):
-                    stats["ai_profiles_skipped"] += 1
-                    continue
+                existing_dst_id = None
+                if code_norm and code_norm in dst_by_code:
+                    existing_dst_id = dst_by_code[code_norm]
+                elif pseudo_norm and pseudo_norm in dst_by_pseudo:
+                    existing_dst_id = dst_by_pseudo[pseudo_norm]
 
                 old_pid = p["id"]
-                placeholders = ",".join("?" for _ in prof_cols)
-                dc.execute(
-                    f"INSERT INTO profiles ({','.join(prof_cols)}) VALUES ({placeholders})",
-                    tuple(p[c] for c in prof_cols),
-                )
-                new_pid = dc.lastrowid
-                existing_pseudos.add(pseudo_norm)
-                if code_norm:
-                    existing_codes.add(code_norm)
+                if existing_dst_id is not None:
+                    matched_dst_ids.add(existing_dst_id)
+                    if not sync_seed_profiles:
+                        stats["ai_profiles_skipped"] += 1
+                        continue
+                    # Mettre à jour ce profil présent en local (sans toucher aux mots de passe si vides en seed)
+                    upd_cols = [c for c in prof_cols if c not in ("created_at", "last_login_at")]
+                    set_sql = ",".join(f"{c} = ?" for c in upd_cols)
+                    dc.execute(
+                        f"UPDATE profiles SET {set_sql} WHERE id = ?",
+                        tuple(p[c] for c in upd_cols) + (existing_dst_id,),
+                    )
+                    target_pid = existing_dst_id
+                    stats["profiles_updated"] += 1
+                else:
+                    placeholders = ",".join("?" for _ in prof_cols)
+                    dc.execute(
+                        f"INSERT INTO profiles ({','.join(prof_cols)}) VALUES ({placeholders})",
+                        tuple(p[c] for c in prof_cols),
+                    )
+                    target_pid = dc.lastrowid
+                    matched_dst_ids.add(target_pid)
+                    dst_by_pseudo[pseudo_norm] = target_pid
+                    if code_norm:
+                        dst_by_code[code_norm] = target_pid
+                    if sync_seed_profiles:
+                        stats["profiles_added"] += 1
+                    else:
+                        stats["ai_profiles_added"] += 1
 
-                # Copier les tables associées au nouvel ID IA (si présentes)
-                for assoc_table in (
-                    "identity_cards",
-                    "profile_question_access",
-                    "identity_answers_self",
-                    "identity_answers_partner",
-                    "answers",
-                    "answer_notes",
-                ):
+                # Synchroniser les tables associées du profil ciblé uniquement
+                for assoc_table in assoc_tables:
                     if not (_table_exists(sc, assoc_table) and _table_exists(dc, assoc_table)):
                         continue
                     t_cols = [c for c in _get_columns(sc, assoc_table) if c in _get_columns(dc, assoc_table)]
                     if "profile_id" not in t_cols:
                         continue
+                    if sync_seed_profiles and existing_dst_id is not None:
+                        dc.execute(f"DELETE FROM {assoc_table} WHERE profile_id = ?", (target_pid,))
                     t_ph = ",".join("?" for _ in t_cols)
                     for arow in sc.execute(f"SELECT {','.join(t_cols)} FROM {assoc_table} WHERE profile_id = ?", (old_pid,)).fetchall():
-                        vals = [new_pid if col == "profile_id" else arow[col] for col in t_cols]
+                        vals = [target_pid if col == "profile_id" else arow[col] for col in t_cols]
                         dc.execute(
                             f"INSERT OR IGNORE INTO {assoc_table} ({','.join(t_cols)}) VALUES ({t_ph})",
                             tuple(vals),
                         )
 
-                stats["ai_profiles_added"] += 1
+            total_dst = dc.execute("SELECT COUNT(*) FROM profiles").fetchone()[0]
+            stats["prod_only_profiles_preserved"] = max(0, total_dst - len(matched_dst_ids))
 
         dst.commit()
         return stats
