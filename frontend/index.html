@@ -469,7 +469,7 @@
                     </div>
                     <div class="ckp-form-field" style="grid-column: span 2;">
                       <label for="ckpInputEmail">Adresse e-mail <span style="font-weight: 400; color: var(--text-muted);">(non obligatoire)</span></label>
-                      <input type="email" id="ckpInputEmail" class="ckp-input" placeholder="exemple@domaine.com" autocomplete="email">
+                      <input type="email" id="ckpInputEmail" name="profile_contact_mail" class="ckp-input" placeholder="exemple@domaine.com" autocomplete="new-password" readonly onmousedown="this.removeAttribute('readonly')" onfocus="this.removeAttribute('readonly')">
                       <div style="margin-top: 5px; padding: 6px 10px; background: rgba(56, 189, 248, 0.1); border-left: 3px solid #38bdf8; border-radius: 4px; font-size: 0.76rem; color: #bae6fd; line-height: 1.35;">
                         ℹ️ <strong>Adresse e-mail</strong> : Recommandée — obligatoire pour recevoir le code de réinitialisation de mot de passe par e-mail en production.
                       </div>
@@ -2959,7 +2959,7 @@
         <div class="form-row" style="margin-bottom: 14px;">
           <div class="form-group col">
             <label for="idEmail">Adresse e-mail <span style="font-weight: 400; color: var(--text-muted); font-size: 0.85em;">(non obligatoire)</span></label>
-            <input type="email" id="idEmail" class="form-control" placeholder="Ex: contact@domaine.com">
+            <input type="email" id="idEmail" name="profile_contact_mail_modal" class="form-control" placeholder="Ex: contact@domaine.com" autocomplete="new-password" readonly onmousedown="this.removeAttribute('readonly')" onfocus="this.removeAttribute('readonly')">
             <div style="margin-top: 5px; padding: 6px 10px; background: rgba(245, 158, 11, 0.12); border-left: 3px solid #f59e0b; border-radius: 4px; font-size: 11.5px; color: #fbbf24; line-height: 1.35;">
               ⚠️ <strong>Information sécurité</strong> : Si elle n'est pas renseignée = pas de récupération en cas de mot de passe oublié et certaines fonctionnalités de l'application ne pourront être activées.
             </div>
@@ -3854,7 +3854,7 @@
         </button>
       </form>
       <div id="authVersionLabel" style="margin-top: 14px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.111 &bull; 28/12/2026
+        Version 1.0.112 &bull; 28/12/2026
       </div>
     </div>
 
