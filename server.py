@@ -242,6 +242,28 @@ if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
         except Exception as err:
             print(f"[PERSISTENCE SYNC v7] Erreur lors de la synchronisation du disque persistant : {err}")
 
+# Synchronisation NON DESTRUCTIVE du disque persistant (Render) via sync_catalog.py (v8 : 30/12/2026)
+# - Met à jour : question_packs, questions, ai_suggested_questions et les profils présents en local
+#   (et leurs données associées) par correspondance code_profil / pseudo insensible à la casse.
+# - Ne modifie ni ne supprime JAMAIS les profils créés uniquement en production.
+# - Ne touche JAMAIS à app_settings (clés API).
+if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
+    _prod_sync_marker_v8 = os.path.join(os.path.dirname(DB_PATH), ".seed_sync_20261230_v8_merge.done")
+    if not os.path.exists(_prod_sync_marker_v8):
+        try:
+            from sync_catalog import merge_seed_catalog_into_db
+            _merge_stats = merge_seed_catalog_into_db(
+                target_db_path=DB_PATH,
+                seed_db_path=SEED_DB_PATH,
+                backup=True,
+                sync_seed_profiles=True,
+            )
+            with open(_prod_sync_marker_v8, "w", encoding="utf-8") as _mf:
+                _mf.write(datetime.now(timezone.utc).isoformat() + "\n" + json.dumps(_merge_stats, ensure_ascii=False))
+            print(f"[PERSISTENCE MERGE v8] Fusion non destructive terminée : {_merge_stats}")
+        except Exception as err:
+            print(f"[PERSISTENCE MERGE v8] Erreur lors de la fusion non destructive : {err}")
+
 print(f"[DATABASE] Chemin de base actif : {DB_PATH}")
 
 CITY_COORDINATES = {
