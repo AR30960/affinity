@@ -5187,11 +5187,11 @@ function renderAdminUsersTable() {
 
     let quickActionBtn = '';
     if (role === 'guest') {
-      quickActionBtn = `<button class="btn btn-sm btn-secondary" onclick="changeProfileRole(${p.id}, 'subscriber')" title="Accorder le statut d'abonné">⭐ Accorder statut Abonné</button>`;
+      quickActionBtn = `<button class="btn btn-xs btn-secondary" onclick="changeProfileRole(${p.id}, 'subscriber')" title="Accorder le statut d'abonné" style="white-space:nowrap; padding:4px 8px; font-size:11px;">⭐ Passer Abonné</button>`;
     } else if (role === 'subscriber') {
-      quickActionBtn = `<button class="btn btn-sm btn-outline" onclick="changeProfileRole(${p.id}, 'guest')" title="Définir en statut invité">👤 Définir statut Invité</button>`;
+      quickActionBtn = `<button class="btn btn-xs btn-outline" onclick="changeProfileRole(${p.id}, 'guest')" title="Définir en statut invité" style="white-space:nowrap; padding:4px 8px; font-size:11px;">👤 Passer Invité</button>`;
     } else {
-      quickActionBtn = `<span style="font-size:12px; color:var(--text-dim);">Titulaire Admin</span>`;
+      quickActionBtn = `<span style="font-size:11px; color:var(--text-dim); white-space:nowrap;">Titulaire Admin</span>`;
     }
 
     // Résumé exact du périmètre de questionnaires accordé
@@ -5250,16 +5250,16 @@ function renderAdminUsersTable() {
           </select>
         </td>
         <td style="text-align:right;">
-          <div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:5px; max-width:260px; margin-left:auto;">
             ${quickActionBtn}
-            <button class="btn btn-xs btn-outline" onclick="openAdminForcePasswordModal(${p.id}, decodeURIComponent('${encodeURIComponent(p.pseudo || '')}'))" title="Forcer / réinitialiser le mot de passe de ${escapeHtml(p.pseudo || '')}" style="border-color:rgba(245,158,11,0.45); color:#fbbf24; display:inline-flex; align-items:center; gap:4px; padding:4px 8px;">
+            <button class="btn btn-xs btn-outline" onclick="openAdminForcePasswordModal(${p.id}, decodeURIComponent('${encodeURIComponent(p.pseudo || '')}'))" title="Forcer / réinitialiser le mot de passe de ${escapeHtml(p.pseudo || '')}" style="border-color:rgba(245,158,11,0.45); color:#fbbf24; display:inline-flex; align-items:center; gap:4px; padding:4px 8px; white-space:nowrap;">
               <span>🔑</span> MDP
             </button>
             ${p.role !== 'admin' ? `
-              <button class="btn btn-xs btn-outline" onclick="openMemberAnswersHistory(decodeURIComponent('${encodeURIComponent(p.pseudo || '')}'))" title="Consulter l'historique horodaté des réponses de ${p.pseudo}" style="border-color:rgba(16,185,129,0.4); color:#34d399; display:inline-flex; align-items:center; gap:4px; padding:4px 8px;">
+              <button class="btn btn-xs btn-outline" onclick="openMemberAnswersHistory(decodeURIComponent('${encodeURIComponent(p.pseudo || '')}'))" title="Consulter l'historique horodaté des réponses de ${p.pseudo}" style="border-color:rgba(16,185,129,0.4); color:#34d399; display:inline-flex; align-items:center; gap:4px; padding:4px 8px; white-space:nowrap;">
                 <span>📜</span> Réponses
               </button>
-              <button class="btn btn-xs btn-outline" onclick="testViewAsProfile(${p.id})" title="Tester l'application en tant que ${p.pseudo}" style="border-color:rgba(56,189,248,0.4); color:#38BDF8; display:inline-flex; align-items:center; gap:4px; padding:4px 8px;">
+              <button class="btn btn-xs btn-outline" onclick="testViewAsProfile(${p.id})" title="Tester l'application en tant que ${p.pseudo}" style="border-color:rgba(56,189,248,0.4); color:#38BDF8; display:inline-flex; align-items:center; gap:4px; padding:4px 8px; white-space:nowrap;">
                 <span>👁️</span> Tester
               </button>
             ` : ''}
