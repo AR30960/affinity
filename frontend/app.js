@@ -1446,7 +1446,7 @@ async function applyEnvironmentBanner() {
         liveBadge.innerHTML = '<span class="pulse-dot"></span> Instance TEST connectée';
         liveBadge.classList.add('env-test');
       }
-    } else if (env === 'production') {
+    } else if (env === 'production' || data.is_production === true) {
       document.body.dataset.appEnv = 'production';
       if (banner) banner.style.display = 'none';
       if (brandTag) {
