@@ -1535,7 +1535,10 @@ body {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
 }
 
 .custom-table {
@@ -1560,6 +1563,18 @@ body {
   font-size: 13.5px;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-muted);
+}
+
+#adminUsersTable th,
+#adminUsersTable td {
+  padding: 10px 10px;
+  font-size: 12.5px;
+  vertical-align: middle;
+}
+
+#adminUsersTable th {
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .custom-table tr:hover td {
