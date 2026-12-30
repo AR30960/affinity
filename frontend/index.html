@@ -2419,6 +2419,27 @@
 
         <!-- Sous-Panneau 5 : Configuration des IA (Local & Fournisseurs externes) -->
         <div class="admin-subpane" id="adminSubpaneAi" style="display: none;">
+          <div class="admin-content-card" style="margin-bottom: 18px;">
+            <div class="admin-table-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0 0 4px 0; display:flex; align-items:center; gap:8px;">
+                  <span>⏱️</span> Sécurité &amp; Déconnexion automatique (Production)
+                </h3>
+                <p class="text-dim-sm" style="margin:0;">
+                  Déconnecte automatiquement les sessions inactives en <strong>production</strong>. Saisissez <code>0</code> pour désactiver.
+                </p>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <label for="inputAdminInactivityMinutes" style="font-size:13px; font-weight:600; color:var(--text-bright);">Délai (minutes) :</label>
+                <input type="number" id="inputAdminInactivityMinutes" min="0" max="1440" step="1" value="10" class="select-compact" style="width:90px; font-size:13px; text-align:center;" />
+                <button type="button" class="btn btn-sm btn-primary" onclick="saveAdminSecuritySettings()">💾 Enregistrer</button>
+              </div>
+            </div>
+            <div id="adminSecurityStatusBanner" class="admin-ai-status-banner" style="margin-bottom:0;">
+              Chargement du paramètre d'inactivité...
+            </div>
+          </div>
+
           <div class="admin-content-card">
             <div class="admin-table-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
               <div>
@@ -3812,7 +3833,7 @@
         </button>
       </form>
       <div id="authVersionLabel" style="margin-top: 14px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.113 &bull; 30/12/2026
+        Version 1.0.114 &bull; 30/12/2026
       </div>
     </div>
 
@@ -4864,6 +4885,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=110"></script>
+  <script src="app.js?v=111"></script>
 </body>
 </html>

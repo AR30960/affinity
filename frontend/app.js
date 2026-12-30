@@ -1236,13 +1236,124 @@ function removeAuthToken() {
   localStorage.removeItem('affinity_token');
 }
 
-function authFetch(url, options = {}) {
+// === GESTION DE LA DÉCONNEXION AUTOMATIQUE POUR INACTIVITÉ (PRODUCTION) ===
+let _inactivityTimerId = null;
+let _inactivityWatcherBound = false;
+let _lastActivityResetTs = 0;
+let _inactivityLogoutInProgress = false;
+const _inactivityConfig = {
+  minutes: 10,
+  active: false,
+  isProduction: false,
+};
+
+function _onUserActivityDetected() {
+  if (!_inactivityConfig.active || !state.currentUser) return;
+  const now = Date.now();
+  // Throttle : au plus une réinitialisation toutes les 5 secondes
+  if (now - _lastActivityResetTs < 5000) return;
+  _lastActivityResetTs = now;
+  resetInactivityTimer();
+}
+
+function initInactivityWatcher() {
+  if (_inactivityWatcherBound) return;
+  _inactivityWatcherBound = true;
+  ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(evt => {
+    window.addEventListener(evt, _onUserActivityDetected, { passive: true });
+  });
+}
+
+function stopInactivityWatcher() {
+  if (_inactivityTimerId) {
+    clearTimeout(_inactivityTimerId);
+    _inactivityTimerId = null;
+  }
+}
+
+function resetInactivityTimer() {
+  stopInactivityWatcher();
+  if (!_inactivityConfig.active || !_inactivityConfig.minutes || _inactivityConfig.minutes <= 0 || !state.currentUser) {
+    return;
+  }
+  const delayMs = _inactivityConfig.minutes * 60 * 1000;
+  _inactivityTimerId = setTimeout(() => {
+    handleAutoInactivityLogout(
+      `Vous avez été déconnecté automatiquement après ${_inactivityConfig.minutes} minute${_inactivityConfig.minutes > 1 ? 's' : ''} d'inactivité.`
+    );
+  }, delayMs);
+}
+
+function applyInactivityConfig(cfg = {}) {
+  if (typeof cfg.inactivity_timeout_minutes === 'number') {
+    _inactivityConfig.minutes = cfg.inactivity_timeout_minutes;
+  }
+  if (typeof cfg.is_production === 'boolean') {
+    _inactivityConfig.isProduction = cfg.is_production;
+  }
+  if (typeof cfg.inactivity_timeout_active === 'boolean') {
+    _inactivityConfig.active = cfg.inactivity_timeout_active;
+  } else {
+    _inactivityConfig.active = Boolean(_inactivityConfig.isProduction && _inactivityConfig.minutes > 0);
+  }
+  if (_inactivityConfig.active && state.currentUser) {
+    initInactivityWatcher();
+    _lastActivityResetTs = Date.now();
+    resetInactivityTimer();
+  } else {
+    stopInactivityWatcher();
+  }
+}
+
+async function handleAutoInactivityLogout(message) {
+  if (_inactivityLogoutInProgress) return;
+  _inactivityLogoutInProgress = true;
+  try {
+    stopInactivityWatcher();
+    try {
+      await fetch(`${API_BASE}/api/auth/logout`, {
+        method: 'POST',
+        headers: getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {},
+      });
+    } catch (e) {}
+    removeAuthToken();
+    state.currentUser = null;
+    state.activeProfileId = null;
+    state.realAdminId = null;
+    if (typeof closeClioDock === 'function') closeClioDock(true);
+    openAuthModal();
+    const msgText = message || `Vous avez été déconnecté automatiquement après ${_inactivityConfig.minutes || 10} minutes d'inactivité.`;
+    const feedback = document.getElementById('loginFeedback');
+    if (feedback) {
+      feedback.textContent = msgText;
+      feedback.style.display = 'block';
+      feedback.style.background = 'rgba(245, 158, 11, 0.15)';
+      feedback.style.color = '#fbbf24';
+      feedback.style.border = '1px solid rgba(245, 158, 11, 0.35)';
+    }
+    showToast(msgText, 'warning');
+  } finally {
+    _inactivityLogoutInProgress = false;
+  }
+}
+
+async function authFetch(url, options = {}) {
   const token = getAuthToken();
   const headers = Object.assign({}, options.headers || {});
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-  return fetch(url, Object.assign({}, options, { headers }));
+  const res = await fetch(url, Object.assign({}, options, { headers }));
+  if (res.status === 401 && token && !String(url).includes('/api/auth/me') && !String(url).includes('/api/auth/login')) {
+    try {
+      const cloned = res.clone();
+      const errData = await cloned.json();
+      if (errData && errData.reason === 'inactivity_timeout') {
+        handleAutoInactivityLogout(errData.error);
+      }
+    } catch (e) {}
+  }
+  return res;
 }
 
 let state = {
@@ -3456,8 +3567,12 @@ function closeLogoutConfirmModal() {
 
 async function confirmLogoutAction() {
   closeLogoutConfirmModal();
+  stopInactivityWatcher();
   try {
-    await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST' });
+    await fetch(`${API_BASE}/api/auth/logout`, {
+      method: 'POST',
+      headers: getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {},
+    });
   } catch (e) {}
   removeAuthToken();
   state.currentUser = null;
@@ -3482,8 +3597,27 @@ async function loadInitialData() {
   try {
     const meRes = await authFetch(`${API_BASE}/api/auth/me`);
     if (!meRes.ok) {
+      let errMsg = null;
+      let errReason = null;
+      try {
+        const errData = await meRes.json();
+        errMsg = errData && errData.error;
+        errReason = errData && errData.reason;
+      } catch (e) {}
       removeAuthToken();
+      stopInactivityWatcher();
       openAuthModal();
+      if (errReason === 'inactivity_timeout' && errMsg) {
+        const feedback = document.getElementById('loginFeedback');
+        if (feedback) {
+          feedback.textContent = errMsg;
+          feedback.style.display = 'block';
+          feedback.style.background = 'rgba(245, 158, 11, 0.15)';
+          feedback.style.color = '#fbbf24';
+          feedback.style.border = '1px solid rgba(245, 158, 11, 0.35)';
+        }
+        showToast(errMsg, 'warning');
+      }
       return;
     }
     const meData = await meRes.json();
@@ -3494,6 +3628,7 @@ async function loadInitialData() {
     } else {
       state.realAdminId = null;
     }
+    applyInactivityConfig(meData);
     closeAuthModal();
   } catch (err) {
     console.error('Erreur vérification session:', err);
@@ -14219,10 +14354,63 @@ function switchAdminSubTab(subTabName, options = {}) {
   } else if (subTabName === 'backups') {
     loadAdminBackupStatus();
   } else if (subTabName === 'ai') {
+    loadAdminSecuritySettings();
     loadAdminAiConfig();
   }
 }
 window.switchAdminSubTab = switchAdminSubTab;
+
+// ==========================================================================
+// PARAMÈTRES DE SÉCURITÉ & SESSION (ADMINISTRATION)
+// ==========================================================================
+async function loadAdminSecuritySettings() {
+  const input = document.getElementById('inputAdminInactivityMinutes');
+  const banner = document.getElementById('adminSecurityStatusBanner');
+  if (!input || !banner) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/security-settings`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de charger les paramètres de sécurité');
+    const mins = typeof data.inactivity_timeout_minutes === 'number' ? data.inactivity_timeout_minutes : 10;
+    input.value = mins;
+    applyInactivityConfig(data);
+    if (mins === 0) {
+      banner.innerHTML = `<span style="color:#f59e0b; font-weight:700;">⚪ Désactivée</span> — Aucune déconnexion automatique pour inactivité n'est appliquée en production.`;
+    } else if (data.is_production) {
+      banner.innerHTML = `<span style="color:#10b981; font-weight:700;">🟢 Active en production</span> — Déconnexion automatique après <strong>${mins} minute${mins > 1 ? 's' : ''}</strong> d'inactivité.`;
+    } else {
+      banner.innerHTML = `<span style="color:#60a5fa; font-weight:700;">ℹ️ Environnement ${escapeHtml(data.env || 'local')}</span> — Réglage enregistré à <strong>${mins} minute${mins > 1 ? 's' : ''}</strong> (s'applique automatiquement en <strong>production</strong>).`;
+    }
+  } catch (err) {
+    banner.innerHTML = `<span style="color:#ef4444;">Erreur : ${escapeHtml(err.message)}</span>`;
+  }
+}
+
+async function saveAdminSecuritySettings() {
+  const input = document.getElementById('inputAdminInactivityMinutes');
+  if (!input) return;
+  const val = parseInt(input.value, 10);
+  if (Number.isNaN(val) || val < 0 || val > 1440) {
+    showToast("Veuillez saisir un nombre entier entre 0 et 1440 minutes.", 'error');
+    return;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/security-settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inactivity_timeout_minutes: val }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Échec de la sauvegarde');
+    applyInactivityConfig(data);
+    showToast(val > 0 ? `Déconnexion automatique réglée sur ${val} minute${val > 1 ? 's' : ''} (production).` : 'Déconnexion automatique désactivée.', 'success');
+    await loadAdminSecuritySettings();
+  } catch (err) {
+    showToast(err.message || 'Erreur lors de la sauvegarde.', 'error');
+  }
+}
+window.loadAdminSecuritySettings = loadAdminSecuritySettings;
+window.saveAdminSecuritySettings = saveAdminSecuritySettings;
 
 // ==========================================================================
 // CONFIGURATION DES FOURNISSEURS IA (ADMINISTRATION & RENDER)

@@ -658,13 +658,57 @@ def mask_email(email: str) -> str:
         masked_user = user[0] + "*" * min(len(user) - 2, 6) + user[-1]
     return f"{masked_user}@{domain}"
 
+DEFAULT_INACTIVITY_TIMEOUT_MINUTES = 10
+
+def _parse_iso_utc(ts_str: str):
+    if not ts_str:
+        return None
+    s = str(ts_str).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        try:
+            dt = datetime.strptime(s[:19], "%Y-%m-%d %H:%M:%S")
+            return dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            return None
+
+def get_inactivity_timeout_minutes(conn=None) -> int:
+    """Lit le délai de déconnexion automatique (en minutes) depuis app_settings.
+    Défaut : 10 minutes. 0 = désactivé."""
+    close_after = False
+    try:
+        if conn is None:
+            conn = get_db()
+            close_after = True
+        row = conn.execute(
+            "SELECT value FROM app_settings WHERE key = 'inactivity_timeout_minutes'"
+        ).fetchone()
+        if not row or row[0] is None or str(row[0]).strip() == "":
+            return DEFAULT_INACTIVITY_TIMEOUT_MINUTES
+        val = int(str(row[0]).strip())
+        return max(0, min(1440, val))
+    except Exception:
+        return DEFAULT_INACTIVITY_TIMEOUT_MINUTES
+    finally:
+        if close_after and conn is not None:
+            conn.close()
+
 def create_session(profile_id: int) -> str:
     token = secrets.token_hex(32)
+    now_iso = datetime.now(timezone.utc).isoformat()
     expires = datetime.now(timezone.utc) + timedelta(days=30)
     conn = get_db()
     c = conn.cursor()
-    c.execute("INSERT INTO sessions (token, profile_id, expires_at) VALUES (?, ?, ?)",
-              (token, profile_id, expires.isoformat()))
+    c.execute(
+        "INSERT INTO sessions (token, profile_id, expires_at, last_activity_at) VALUES (?, ?, ?, ?)",
+        (token, profile_id, expires.isoformat(), now_iso),
+    )
     conn.commit()
     try:
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_pseudo_unique_nocase ON profiles(LOWER(TRIM(pseudo)))")
@@ -903,20 +947,40 @@ def get_full_profile_data(c, profile_id):
     p["is_completed"] = True if p.get("role") == "admin" else bool(has_card and p_self_pct >= 95 and p_partner_pct >= 95)
     return p
 
-def get_session_profile(token: str):
+def get_session_profile_with_reason(token: str, is_production: bool = False):
+    """Retourne (prof_data, reason, timeout_minutes).
+    Si is_production=True et inactivity_timeout_minutes > 0, expire la session après inactivité."""
     if not token:
-        return None
+        return None, "missing_token", DEFAULT_INACTIVITY_TIMEOUT_MINUTES
     conn = get_db()
     c = conn.cursor()
-    now_str = datetime.now(timezone.utc).isoformat()
+    timeout_min = get_inactivity_timeout_minutes(conn)
+    now_dt = datetime.now(timezone.utc)
+    now_str = now_dt.isoformat()
     row = c.execute("""
-        SELECT profile_id
+        SELECT profile_id, created_at, last_activity_at
         FROM sessions
         WHERE token = ? AND expires_at > ?
     """, (token, now_str)).fetchone()
     if not row:
         conn.close()
-        return None
+        return None, "invalid_session", timeout_min
+
+    # Vérification du délai d'inactivité en production uniquement
+    last_dt = _parse_iso_utc(row["last_activity_at"]) or _parse_iso_utc(row["created_at"])
+    if is_production and timeout_min > 0 and last_dt is not None:
+        elapsed_sec = (now_dt - last_dt).total_seconds()
+        if elapsed_sec >= timeout_min * 60:
+            c.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+            conn.close()
+            return None, "inactivity_timeout", timeout_min
+
+    # Mise à jour throttlé de last_activity_at (au plus une écriture toutes les 30 secondes)
+    if last_dt is None or (now_dt - last_dt).total_seconds() >= 30:
+        c.execute("UPDATE sessions SET last_activity_at = ? WHERE token = ?", (now_str, token))
+        conn.commit()
+
     prof_data = get_full_profile_data(c, row["profile_id"])
     conn.close()
     if prof_data and not prof_data.get("last_login_at"):
@@ -924,6 +988,10 @@ def get_session_profile(token: str):
         if recorded_ts:
             prof_data["last_login_at"] = recorded_ts
             prof_data["login_count"] = max(1, prof_data.get("login_count") or 0)
+    return prof_data, None, timeout_min
+
+def get_session_profile(token: str, is_production: bool = False):
+    prof_data, _, _ = get_session_profile_with_reason(token, is_production=is_production)
     return prof_data
 
 def delete_session(token: str):
@@ -972,10 +1040,18 @@ def init_db():
             profile_id INTEGER NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             expires_at TIMESTAMP NOT NULL,
+            last_activity_at TIMESTAMP,
             FOREIGN KEY (profile_id) REFERENCES profiles(id)
         )
     ''')
     conn.commit()
+    # Migration automatique de la colonne last_activity_at si absente
+    c.execute("PRAGMA table_info(sessions)")
+    _session_cols = [col["name"] for col in c.fetchall()]
+    if "last_activity_at" not in _session_cols:
+        c.execute("ALTER TABLE sessions ADD COLUMN last_activity_at TIMESTAMP")
+        c.execute("UPDATE sessions SET last_activity_at = created_at WHERE last_activity_at IS NULL")
+        conn.commit()
     
     # Migration automatique pour ajouter les colonnes role, code_profil, password_hash, salt, email si elles n'existent pas
     c.execute("PRAGMA table_info(profiles)")
@@ -7029,7 +7105,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
     def get_current_user(self):
         token = self.get_auth_token()
-        return get_session_profile(token)
+        return get_session_profile(token, is_production=self._is_production_request())
 
     def _send_json(self, data, status=200):
         body = json.dumps(data, ensure_ascii=False).encode('utf-8')
@@ -7095,12 +7171,15 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if path == "/api/health":
                 eng_code, eng_lbl = _get_configured_ai_engine_info()
                 is_prod_req = self._is_production_request()
+                timeout_min = get_inactivity_timeout_minutes()
                 return self._send_json({
                     "ok": True,
                     "env": APP_ENV,
                     "is_test": APP_ENV == "test",
                     "is_production": is_prod_req,
                     "registration_enabled": not is_prod_req,
+                    "inactivity_timeout_minutes": timeout_min,
+                    "inactivity_timeout_active": bool(is_prod_req and timeout_min > 0),
                     "database_exists": os.path.exists(DB_PATH),
                     "ai_engine": eng_code,
                     "ai_engine_label": eng_lbl
@@ -7108,10 +7187,23 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
 
             # Session actuelle de l'utilisateur connecté
             if path == "/api/auth/me":
-                user = self.get_current_user()
+                is_prod_req = self._is_production_request()
+                token = self.get_auth_token()
+                user, reason, timeout_min = get_session_profile_with_reason(token, is_production=is_prod_req)
                 if not user:
+                    if reason == "inactivity_timeout":
+                        return self._send_json({
+                            "error": f"Vous avez été déconnecté automatiquement après {timeout_min} minute{'s' if timeout_min > 1 else ''} d'inactivité.",
+                            "reason": "inactivity_timeout",
+                            "timeout_minutes": timeout_min
+                        }, 401)
                     return self._send_json({"error": "Non authentifié"}, 401)
-                return self._send_json({"user": user})
+                return self._send_json({
+                    "user": user,
+                    "is_production": is_prod_req,
+                    "inactivity_timeout_minutes": timeout_min,
+                    "inactivity_timeout_active": bool(is_prod_req and timeout_min > 0)
+                })
 
             # Diagnostic et vérification de la persistance de stockage
             if path == "/api/system/storage":
@@ -7869,6 +7961,24 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 rows = [dict(r) for r in c.fetchall()]
                 conn.close()
                 return self._send_json({"items": rows})
+
+            # --- Paramètres de sécurité & session (Administrateur) ---
+            elif path == "/api/admin/security-settings":
+                cur_u = self.get_current_user()
+                if not cur_u or cur_u.get("role") != "admin":
+                    conn.close()
+                    return self._send_json({"error": "Accès réservé aux administrateurs."}, 403)
+                timeout_min = get_inactivity_timeout_minutes(conn)
+                is_prod_req = self._is_production_request()
+                conn.close()
+                return self._send_json({
+                    "ok": True,
+                    "env": APP_ENV,
+                    "is_production": is_prod_req,
+                    "inactivity_timeout_minutes": timeout_min,
+                    "inactivity_timeout_active": bool(is_prod_req and timeout_min > 0),
+                    "default_timeout_minutes": DEFAULT_INACTIVITY_TIMEOUT_MINUTES
+                })
 
             # --- Configuration IA (Administrateur) ---
             elif path == "/api/admin/ai-config":
@@ -10371,6 +10481,44 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "message": "Configuration IA enregistrée et activée."
             })
 
+        # Enregistrement des paramètres de sécurité & session (Administrateur)
+        elif path == "/api/admin/security-settings":
+            cur_u = self.get_current_user()
+            if not cur_u or cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Accès réservé aux administrateurs."}, 403)
+            raw_val = data.get("inactivity_timeout_minutes")
+            try:
+                timeout_min = int(raw_val)
+            except (TypeError, ValueError):
+                conn.close()
+                return self._send_json({"error": "La durée d'inactivité doit être un nombre entier (en minutes)."}, 400)
+            if timeout_min < 0 or timeout_min > 1440:
+                conn.close()
+                return self._send_json({"error": "La durée d'inactivité doit être comprise entre 0 et 1440 minutes (24h)."}, 400)
+            c.execute("""
+                INSERT INTO app_settings (key, value, updated_at) VALUES ('inactivity_timeout_minutes', ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+            """, (str(timeout_min),))
+            log_user_action(
+                c, cur_u.get("id"), cur_u.get("pseudo"),
+                action_category="modification",
+                action_type="CONFIG_SECURITE",
+                summary=f"Délai d'inactivité en production réglé sur {timeout_min} min" if timeout_min > 0 else "Déconnexion automatique pour inactivité désactivée",
+                target_label="Sécurité & Session",
+                details={"inactivity_timeout_minutes": timeout_min},
+            )
+            conn.commit()
+            is_prod_req = self._is_production_request()
+            conn.close()
+            return self._send_json({
+                "ok": True,
+                "inactivity_timeout_minutes": timeout_min,
+                "inactivity_timeout_active": bool(is_prod_req and timeout_min > 0),
+                "is_production": is_prod_req,
+                "message": "Paramètre de sécurité enregistré."
+            })
+
         # Annulation d'une suppression de question(s) depuis le journal d'audit
         elif path.startswith("/api/admin/user-actions-history/") and path.endswith("/undo-delete"):
             cur_u = self.get_current_user()
@@ -11029,6 +11177,44 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "active_engine": rt["engine_code"],
                 "active_engine_label": rt["engine_label"],
                 "message": "Configuration IA enregistrée et activée."
+            })
+
+        # Enregistrement des paramètres de sécurité & session (Administrateur)
+        elif path == "/api/admin/security-settings":
+            cur_u = self.get_current_user()
+            if not cur_u or cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Accès réservé aux administrateurs."}, 403)
+            raw_val = data.get("inactivity_timeout_minutes")
+            try:
+                timeout_min = int(raw_val)
+            except (TypeError, ValueError):
+                conn.close()
+                return self._send_json({"error": "La durée d'inactivité doit être un nombre entier (en minutes)."}, 400)
+            if timeout_min < 0 or timeout_min > 1440:
+                conn.close()
+                return self._send_json({"error": "La durée d'inactivité doit être comprise entre 0 et 1440 minutes (24h)."}, 400)
+            c.execute("""
+                INSERT INTO app_settings (key, value, updated_at) VALUES ('inactivity_timeout_minutes', ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+            """, (str(timeout_min),))
+            log_user_action(
+                c, cur_u.get("id"), cur_u.get("pseudo"),
+                action_category="modification",
+                action_type="CONFIG_SECURITE",
+                summary=f"Délai d'inactivité en production réglé sur {timeout_min} min" if timeout_min > 0 else "Déconnexion automatique pour inactivité désactivée",
+                target_label="Sécurité & Session",
+                details={"inactivity_timeout_minutes": timeout_min},
+            )
+            conn.commit()
+            is_prod_req = self._is_production_request()
+            conn.close()
+            return self._send_json({
+                "ok": True,
+                "inactivity_timeout_minutes": timeout_min,
+                "inactivity_timeout_active": bool(is_prod_req and timeout_min > 0),
+                "is_production": is_prod_req,
+                "message": "Paramètre de sécurité enregistré."
             })
 
         # Annulation d'une suppression de question(s) depuis le journal d'audit
