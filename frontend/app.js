@@ -5840,7 +5840,11 @@ async function refreshDashboardPendingHighlights() {
         ...(mrRes.received || []).filter(r => r.status === 'accepted'),
         ...(mrRes.sent || []).filter(s => s.status === 'accepted')
       ];
-      renderMatchRequests(mrRes);
+      try {
+        renderMatchRequests(mrRes);
+      } catch (e) {
+        console.warn('renderMatchRequests:', e);
+      }
     }
 
     const receivedPending = (mrRes?.received || []).filter(r => r.status === 'pending');
@@ -9095,8 +9099,8 @@ function renderMatchRequests(data) {
               ? '<span class="mrc-status-badge accepted">✅ Match Accepté &amp; Réalisé</span>' 
               : '<span class="mrc-status-badge declined">❌ Refusée</span>');
 
-        const proposedClasses = req.proposed_classes || [1, 2];
-        const validatedClasses = req.validated_classes || proposedClasses;
+        const proposedClasses = Array.isArray(req.proposed_classes) ? req.proposed_classes : [1, 2];
+        const validatedClasses = Array.isArray(req.validated_classes) ? req.validated_classes : proposedClasses;
 
         // Dictionnaire des modes proposés par catégorie
         const parsedPropRest = parseRestitutionField(req.proposed_restitution);
