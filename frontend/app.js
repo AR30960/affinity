@@ -7200,6 +7200,12 @@ function renderQuestionsDeck() {
   };
 
   const axisMetaLabelsByProfile = {
+    comportement: {
+      V: '(V) Par le passé, était-ce votre cas ?',
+      A: '(A) Aujourd’hui, est-ce votre cas ?',
+      D: '(D) À l’avenir, quelle attitude souhaitez-vous ?',
+      P: '(P) Chez votre partenaire, que souhaitez-vous ?'
+    },
     valeurs: {
       V: '(V) Par le passé, quelle importance cela avait-il ?',
       A: '(A) Aujourd’hui, quelle importance cela a-t-il ?',
@@ -15048,7 +15054,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
       { val: 1, label: 'Je veux l\'éviter', meaning: 'Souhaite limiter ou éviter cette attitude à l\'avenir' },
       { val: 2, label: 'Je peux faire un effort', meaning: 'Prêt(e) à s\'adapter avec effort à l\'avenir' },
       { val: 3, label: 'Peu importe', meaning: 'Neutralité sur l\'évolution future' },
-      { val: 4, label: "J'en ai envie", meaning: 'Envie positive pour l\'avenir' },
+      { val: 4, label: 'Je le souhaite', meaning: 'Attitude souhaitée pour l\'avenir' },
       { val: 5, label: 'Indispensable pour moi', meaning: 'Attente personnelle prioritaire' },
       { val: 9, label: 'Hors de question', meaning: 'Exclusion catégorique pour l\'avenir' }
     ],
