@@ -15168,7 +15168,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
       { val: 2, label: 'Pourquoi pas', meaning: 'Ouverture selon l\'alchimie' },
       { val: 3, label: 'Sans importance', meaning: 'Critère neutre' },
       { val: 4, label: 'Attiré(e)', meaning: 'Véritable attirance' },
-      { val: 5, label: 'Critère requis', meaning: 'Condition indispensable recherchée' },
+      { val: 5, label: 'Indispensable', meaning: 'Condition indispensable recherchée' },
       { val: 9, label: 'Exclu', meaning: 'Critère d\'exclusion formel' }
     ],
     P: [
@@ -15176,7 +15176,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
       { val: 2, label: 'Pourquoi pas', meaning: 'Accepté selon l\'affinité globale' },
       { val: 3, label: 'Sans importance', meaning: 'Sans importance chez le partenaire' },
       { val: 4, label: 'Attiré(e)', meaning: 'Qualité recherchée chez le partenaire' },
-      { val: 5, label: 'Critère requis', meaning: 'Condition indispensable chez le partenaire' },
+      { val: 5, label: 'Indispensable', meaning: 'Condition indispensable chez le partenaire' },
       { val: 9, label: 'Exclu', meaning: 'Critère rédhibitoire chez le partenaire' }
     ]
   }
