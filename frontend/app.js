@@ -9076,31 +9076,30 @@ function renderMatchRequests(data) {
   const received = data.received || [];
   const sent = data.sent || [];
 
-  // Regrouper par partenaire et afficher UNIQUEMENT le match le plus récent par défaut
-  const splitLatestAndHistory = (list, partnerIdGetter) => {
-    const sorted = list.slice().sort((a, b) => {
-      const da = String(a.created_at || a.responded_at || '');
-      const db = String(b.created_at || b.responded_at || '');
-      if (db !== da) return db.localeCompare(da);
-      return Number(b.id) - Number(a.id);
-    });
-    const seen = new Set();
-    const latest = [];
-    const history = [];
-    sorted.forEach(item => {
-      const pid = String(partnerIdGetter(item));
-      if (!seen.has(pid)) {
-        seen.add(pid);
-        latest.push(item);
-      } else {
-        history.push(item);
-      }
-    });
-    return { latest, history };
-  };
+  // Regrouper par partenaire TOUS onglets confondus (received + sent) :
+  // seul le match le plus récent avec un partenaire apparaît par défaut, dans son onglet d'origine.
+  const combinedReqs = [
+    ...received.map(r => ({ item: r, dir: 'received', partnerId: String(r.sender_id) })),
+    ...sent.map(s => ({ item: s, dir: 'sent', partnerId: String(s.receiver_id) }))
+  ].sort((a, b) => {
+    const da = String(a.item.created_at || a.item.responded_at || '');
+    const db = String(b.item.created_at || b.item.responded_at || '');
+    if (db !== da) return db.localeCompare(da);
+    return Number(b.item.id) - Number(a.item.id);
+  });
 
-  const recSplit = splitLatestAndHistory(received, r => r.sender_id);
-  const sentSplit = splitLatestAndHistory(sent, s => s.receiver_id);
+  const seenPartners = new Set();
+  const recSplit = { latest: [], history: [] };
+  const sentSplit = { latest: [], history: [] };
+  combinedReqs.forEach(entry => {
+    const targetSplit = entry.dir === 'received' ? recSplit : sentSplit;
+    if (!seenPartners.has(entry.partnerId)) {
+      seenPartners.add(entry.partnerId);
+      targetSplit.latest.push(entry.item);
+    } else {
+      targetSplit.history.push(entry.item);
+    }
+  });
 
   const pendingReceived = recSplit.latest.filter(r => r.status === 'pending');
   if (countReceivedBadge) countReceivedBadge.textContent = pendingReceived.length ? `${pendingReceived.length}` : '0';
@@ -11458,7 +11457,9 @@ function renderAffinityResults(data, options = {}) {
     if (typeof rawMode === 'string') return rawMode.toLowerCase() === 'detail';
     if (typeof rawMode === 'object' && rawMode !== null) {
       if (p.classe !== undefined && p.classe !== null) {
-        return String(rawMode[String(p.classe)] || '').toLowerCase() === 'detail';
+        const clStr = String(p.classe);
+        if (String(rawMode[clStr] || '').toLowerCase() === 'detail') return true;
+        return Object.entries(rawMode).some(([k, v]) => k.endsWith(`:${clStr}`) && String(v).toLowerCase() === 'detail');
       }
       return Object.values(rawMode).some(m => String(m).toLowerCase() === 'detail') && detailIdsSet.size > 0;
     }
