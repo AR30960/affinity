@@ -9122,7 +9122,10 @@ function renderMatchRequests(data) {
             </button>
           </div>`
         : '';
-      receivedList.innerHTML = histBtnHtml + receivedVisible.map(req => {
+      const emptyLatestMsg = receivedVisible.length === 0
+        ? '<div class="empty-requests-msg" style="padding:14px;">📬 Aucun match récent dans les demandes reçues — consultez <strong>Demandes Envoyées</strong> ou cliquez sur <strong>Historique</strong>.</div>'
+        : '';
+      receivedList.innerHTML = histBtnHtml + emptyLatestMsg + receivedVisible.map(req => {
         const isPending = req.status === 'pending';
         const isAccepted = req.status === 'accepted';
         const isDeclined = req.status === 'declined';
@@ -9292,6 +9295,13 @@ function renderMatchRequests(data) {
           </div>
         `;
       }).join('');
+    }
+    // Si l'onglet Demandes Reçues n'a aucun match récent mais Demandes Envoyées oui, afficher directement Demandes Envoyées
+    if (recSplit.latest.length === 0 && sentSplit.latest.length > 0 && !window._showReceivedMatchHistory) {
+      const btnRec = document.getElementById('btnTabReceivedMatches') || document.getElementById('btnTabRequestsReceived');
+      if (btnRec && btnRec.classList.contains('active')) {
+        switchMatchSubTab('sent');
+      }
     }
   }
 
