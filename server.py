@@ -7877,9 +7877,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         r["partner_allows_ai"] = bool(s_ai)
                         r["i_allow_ai"] = bool(r_ai) and (any(val_ai_map.values()) if val_ai_map else True)
                         val_cl_list = [1, 2, 3, 4, 5, 9] if r["validated_classes"] == "ALL" else (r["validated_classes"] if isinstance(r["validated_classes"], list) else [1, 2])
-                        r["partner_ai_classes"] = [int(cl) for cl in val_cl_list] if r["partner_allows_ai"] else []
-                        r["i_allow_ai_classes"] = [int(cl) for cl in val_cl_list if val_ai_map.get(str(cl), False)] if val_ai_map else ([int(cl) for cl in val_cl_list] if r["i_allow_ai"] else [])
-                        r["i_allow_private_classes"] = [int(cl) for cl in val_cl_list if val_priv_map.get(str(cl), False)]
+                        _cl_int = lambda x: int(str(x).split(":")[-1])
+                        r["partner_ai_classes"] = sorted(set(_cl_int(cl) for cl in val_cl_list)) if r["partner_allows_ai"] else []
+                        r["i_allow_ai_classes"] = sorted(set(_cl_int(cl) for cl in val_cl_list if val_ai_map.get(str(cl), False))) if val_ai_map else (sorted(set(_cl_int(cl) for cl in val_cl_list)) if r["i_allow_ai"] else [])
+                        r["i_allow_private_classes"] = sorted(set(_cl_int(cl) for cl in val_cl_list if val_priv_map.get(str(cl), False)))
                         r["partner_private_classes"] = []
                         if r["status"] == "accepted":
                             if r.get("result_json"):
@@ -7924,15 +7925,16 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                         s["sender_allow_ai"] = s_ai
                         s["receiver_allow_ai"] = r_ai
                         val_cl_list = [1, 2, 3, 4, 5, 9] if s["validated_classes"] == "ALL" else (s["validated_classes"] if isinstance(s["validated_classes"], list) else [1, 2])
+                        _cl_int = lambda x: int(str(x).split(":")[-1])
                         if val_ai_map:
-                            s["partner_ai_classes"] = [int(cl) for cl in val_cl_list if val_ai_map.get(str(cl), False)] if r_ai else []
+                            s["partner_ai_classes"] = sorted(set(_cl_int(cl) for cl in val_cl_list if val_ai_map.get(str(cl), False))) if r_ai else []
                             s["partner_allows_ai"] = bool(r_ai) and len(s["partner_ai_classes"]) > 0
                         else:
                             s["partner_allows_ai"] = bool(r_ai)
-                            s["partner_ai_classes"] = [int(cl) for cl in val_cl_list] if r_ai else []
-                        s["partner_private_classes"] = [int(cl) for cl in val_cl_list if val_priv_map.get(str(cl), False)]
+                            s["partner_ai_classes"] = sorted(set(_cl_int(cl) for cl in val_cl_list)) if r_ai else []
+                        s["partner_private_classes"] = sorted(set(_cl_int(cl) for cl in val_cl_list if val_priv_map.get(str(cl), False)))
                         s["i_allow_ai"] = bool(s_ai)
-                        s["i_allow_ai_classes"] = [int(cl) for cl in val_cl_list] if s_ai else []
+                        s["i_allow_ai_classes"] = sorted(set(_cl_int(cl) for cl in val_cl_list)) if s_ai else []
                         s["i_allow_private_classes"] = []
                         if s["status"] == "accepted":
                             if s.get("result_json"):
