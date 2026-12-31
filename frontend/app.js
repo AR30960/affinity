@@ -3382,6 +3382,15 @@ function setupAuthListeners() {
       const btnSubmit = document.getElementById('btnSubmitRegister');
 
       if (!pseudo || !password) return;
+      const pwdCheck = checkPasswordPolicy(password, pseudo);
+      if (!pwdCheck.valid) {
+        feedback.textContent = pwdCheck.error;
+        feedback.style.display = 'block';
+        feedback.style.background = 'rgba(239, 68, 68, 0.15)';
+        feedback.style.color = '#ef4444';
+        feedback.style.border = '1px solid rgba(239, 68, 68, 0.3)';
+        return;
+      }
       if (consentCb && !consentCb.checked) {
         feedback.textContent = 'Vous devez certifier avoir 18 ans ou plus, accepter les CGU et consentir au traitement de vos données.';
         feedback.style.display = 'block';
@@ -5134,13 +5143,51 @@ function closeAdminForcePasswordModal() {
   if (modal) modal.style.display = 'none';
 }
 
+// ==========================================================================
+// POLITIQUE DE SÉCURITÉ DES MOTS DE PASSE (CLIENT)
+// ==========================================================================
+function checkPasswordPolicy(pwd, pseudo = '') {
+  const s = String(pwd || '');
+  const checks = [
+    { ok: s.length >= 8, label: '8 caractères min.' },
+    { ok: /[A-Z]/.test(s), label: '1 majuscule (A-Z)' },
+    { ok: /[a-z]/.test(s), label: '1 minuscule (a-z)' },
+    { ok: /[0-9]/.test(s), label: '1 chiffre (0-9)' },
+    { ok: /[^A-Za-z0-9\s]/.test(s), label: '1 caractère spécial (!@#$...)' },
+  ];
+  const notPseudo = !pseudo || s.trim().toLowerCase() !== String(pseudo).trim().toLowerCase();
+  const valid = checks.every(c => c.ok) && notPseudo && s.length <= 128;
+  let error = null;
+  if (!valid) {
+    const firstMissing = checks.find(c => !c.ok);
+    if (firstMissing) error = `Mot de passe trop faible : requis — ${firstMissing.label}.`;
+    else if (!notPseudo) error = 'Le mot de passe ne peut pas être identique au pseudo.';
+    else error = 'Le mot de passe ne doit pas dépasser 128 caractères.';
+  }
+  return { valid, checks, notPseudo, error };
+}
+
+function updatePasswordPolicyHint(inputId, hintId) {
+  const inp = document.getElementById(inputId);
+  const hint = document.getElementById(hintId);
+  if (!inp || !hint) return;
+  const val = inp.value || '';
+  const { checks } = checkPasswordPolicy(val);
+  hint.innerHTML = checks.map(c =>
+    `<span style="display:inline-block; margin-right:8px; color:${c.ok ? '#34d399' : 'var(--text-dim)'}; font-weight:${c.ok ? '600' : '400'};">${c.ok ? '✔' : '○'} ${c.label}</span>`
+  ).join('');
+}
+window.updatePasswordPolicyHint = updatePasswordPolicyHint;
+
 async function submitAdminForcePassword() {
   const profileId = parseInt(document.getElementById('adminForcePwdProfileId')?.value || '0', 10);
   const newPassword = (document.getElementById('adminForcePwdInput')?.value || '').trim();
+  const targetPseudo = (document.getElementById('adminForcePwdTargetLabel')?.textContent || '').trim();
   const fb = document.getElementById('adminForcePwdFeedback');
-  if (!profileId || newPassword.length < 4) {
+  const pol = checkPasswordPolicy(newPassword, targetPseudo);
+  if (!profileId || !pol.valid) {
     if (fb) {
-      fb.textContent = '⚠️ Le mot de passe doit contenir au moins 4 caractères.';
+      fb.textContent = `⚠️ ${pol.error || 'Mot de passe non conforme.'}`;
       fb.style.display = 'block';
       fb.style.background = 'rgba(239,68,68,0.15)';
       fb.style.color = '#f87171';

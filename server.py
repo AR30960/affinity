@@ -658,6 +658,53 @@ def mask_email(email: str) -> str:
         masked_user = user[0] + "*" * min(len(user) - 2, 6) + user[-1]
     return f"{masked_user}@{domain}"
 
+# === POLITIQUE DE SÉCURITÉ DES MOTS DE PASSE & ANTI BRUTE-FORCE ===
+_FAILED_LOGINS = {}  # {(ip, login_norm): [timestamps_float]}
+_LOGIN_MAX_ATTEMPTS = 5
+_LOGIN_WINDOW_SEC = 15 * 60
+_LOGIN_LOCKOUT_SEC = 5 * 60
+
+def validate_password_policy(password: str, pseudo: str = None):
+    """Vérifie les règles de complexité d'un mot de passe.
+    Retourne (True, None) si valide, sinon (False, message_erreur_fr)."""
+    pwd = (password or "")
+    if len(pwd) < 8:
+        return False, "Le mot de passe doit contenir au moins 8 caractères."
+    if len(pwd) > 128:
+        return False, "Le mot de passe ne doit pas dépasser 128 caractères."
+    if not re.search(r"[A-Z]", pwd):
+        return False, "Le mot de passe doit contenir au moins une lettre majuscule (A-Z)."
+    if not re.search(r"[a-z]", pwd):
+        return False, "Le mot de passe doit contenir au moins une lettre minuscule (a-z)."
+    if not re.search(r"[0-9]", pwd):
+        return False, "Le mot de passe doit contenir au moins un chiffre (0-9)."
+    if not re.search(r"[^A-Za-z0-9\s]", pwd):
+        return False, "Le mot de passe doit contenir au moins un caractère spécial (ex : ! @ # $ % ? * - _)."
+    if pseudo and pwd.strip().lower() == str(pseudo).strip().lower():
+        return False, "Le mot de passe ne peut pas être identique à votre pseudo."
+    return True, None
+
+def _check_login_rate_limit(key):
+    """Retourne (is_blocked, retry_after_sec)."""
+    now = time.time()
+    attempts = [t for t in _FAILED_LOGINS.get(key, []) if now - t < _LOGIN_WINDOW_SEC]
+    _FAILED_LOGINS[key] = attempts
+    if len(attempts) >= _LOGIN_MAX_ATTEMPTS:
+        remaining = int(_LOGIN_LOCKOUT_SEC - (now - attempts[-1]))
+        if remaining > 0:
+            return True, remaining
+        _FAILED_LOGINS[key] = []
+    return False, 0
+
+def _record_failed_login(key):
+    now = time.time()
+    attempts = [t for t in _FAILED_LOGINS.get(key, []) if now - t < _LOGIN_WINDOW_SEC]
+    attempts.append(now)
+    _FAILED_LOGINS[key] = attempts
+
+def _clear_failed_logins(key):
+    _FAILED_LOGINS.pop(key, None)
+
 DEFAULT_INACTIVITY_TIMEOUT_MINUTES = 10
 
 def _parse_iso_utc(ts_str: str):
@@ -8708,6 +8755,14 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self._send_json({"error": "Identifiant et mot de passe requis."}, 400)
             
+            client_ip = (self.headers.get("X-Forwarded-For") or self.client_address[0] or "unknown").split(",")[0].strip()
+            rl_key = (client_ip, login.lower())
+            blocked, retry_sec = _check_login_rate_limit(rl_key)
+            if blocked:
+                conn.close()
+                mins = max(1, (retry_sec + 59) // 60)
+                return self._send_json({"error": f"Trop de tentatives échouées. Veuillez réessayer dans {mins} minute{'s' if mins > 1 else ''}."}, 429)
+            
             c.execute("""
                 SELECT p.id, p.pseudo, p.code_profil, p.role, p.avatar, p.email, p.password_hash, p.salt
                 FROM profiles p
@@ -8721,19 +8776,23 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             """, (login, login, login, login, login, login))
             prof = c.fetchone()
             if not prof:
+                _record_failed_login(rl_key)
                 conn.close()
                 return self._send_json({"error": "Identifiant ou mot de passe incorrect."}, 401)
             
             is_valid = verify_password(password, prof["salt"], prof["password_hash"])
-            if not is_valid and prof["role"] == "admin":
-                # Tolérance d'accès sur les variantes courantes pour l'administrateur système
+            if not is_valid and prof["role"] == "admin" and not self._is_production_request():
+                # Tolérance locale uniquement (désactivée en production pour la sécurité)
                 normalized_pw = password.strip().lower()
                 if normalized_pw in ["admin2026!", "admin2026", "admin", "ar30960", "affinity2026!", "affinity"]:
                     is_valid = True
             
             if not is_valid:
+                _record_failed_login(rl_key)
                 conn.close()
                 return self._send_json({"error": "Identifiant ou mot de passe incorrect."}, 401)
+            
+            _clear_failed_logins(rl_key)
             
             prof_id_ok = prof["id"]
             conn.close()
@@ -8758,9 +8817,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if not pseudo:
                 conn.close()
                 return self._send_json({"error": "Le pseudo est obligatoire."}, 400)
-            if not password or len(password) < 4:
+            pwd_ok, pwd_err = validate_password_policy(password, pseudo=pseudo)
+            if not pwd_ok:
                 conn.close()
-                return self._send_json({"error": "Le mot de passe doit contenir au moins 4 caractères."}, 400)
+                return self._send_json({"error": pwd_err}, 400)
             if not consent_accepted:
                 conn.close()
                 return self._send_json({"error": "Vous devez certifier avoir 18 ans ou plus, accepter les CGU et consentir au traitement de vos données."}, 400)
@@ -8876,9 +8936,10 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if not login_or_email or not reset_code or not new_password:
                 conn.close()
                 return self._send_json({"error": "Identifiant, code de réinitialisation et nouveau mot de passe requis."}, 400)
-            if len(new_password) < 4:
+            pwd_ok, pwd_err = validate_password_policy(new_password, pseudo=login_or_email)
+            if not pwd_ok:
                 conn.close()
-                return self._send_json({"error": "Le nouveau mot de passe doit comporter au moins 4 caractères."}, 400)
+                return self._send_json({"error": pwd_err}, 400)
                 
             c.execute("""
                 SELECT id, pseudo, code_profil, email
@@ -8949,9 +9010,15 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"error": "Action réservée à l'administrateur."}, 403)
             target_id = data.get("profile_id")
             new_pwd = str(data.get("new_password", "")).strip()
-            if not target_id or len(new_pwd) < 4:
+            if not target_id or not new_pwd:
                 conn.close()
-                return self._send_json({"error": "Profil cible et mot de passe (min 4 caractères) requis."}, 400)
+                return self._send_json({"error": "Profil cible et mot de passe requis."}, 400)
+            t_row = c.execute("SELECT pseudo FROM profiles WHERE id = ?", (target_id,)).fetchone()
+            t_pseudo = t_row["pseudo"] if t_row else None
+            pwd_ok, pwd_err = validate_password_policy(new_pwd, pseudo=t_pseudo)
+            if not pwd_ok:
+                conn.close()
+                return self._send_json({"error": pwd_err}, 400)
             s, h = hash_password(new_pwd)
             c.execute("UPDATE profiles SET salt = ?, password_hash = ? WHERE id = ?", (s, h, target_id))
             log_user_action(c, target_id, None, action_category="modification", action_type="PASSWORD_CHANGE", summary="Mot de passe réinitialisé par l'administrateur", target_label="Sécurité")
