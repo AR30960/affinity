@@ -2734,7 +2734,7 @@ function updateQuestionnaireProfileHeader() {
     const roleEl = document.getElementById('qActiveProfileRole');
     const subEl = document.getElementById('qActiveProfileSub');
     if (curProf) {
-      if (avatarEl) avatarEl.textContent = (curProf.pseudo || '?').charAt(0).toUpperCase();
+      if (avatarEl) applyAvatarToElement(avatarEl, curProf.pseudo, curProf.avatar);
       if (pseudoEl) pseudoEl.textContent = curProf.pseudo || 'Mon Profil';
       if (roleEl) {
         roleEl.className = `role-badge ${curProf.role}`;
@@ -3126,7 +3126,7 @@ function renderMatchCandidates(filterType = null) {
       <div class="candidate-match-card ${hasMatches ? 'has-history-card' : ''}" id="candidateCard_${p.id}" onclick="handleCandidateCardClick(event, ${p.id}, ${p.matches_count})">
         <div>
           <div class="cmc-top">
-            <div class="cmc-avatar">${p.pseudo.charAt(0).toUpperCase()}</div>
+            <div class="cmc-avatar">${renderAvatarInnerHtml(p.pseudo, p.avatar)}</div>
             <div class="cmc-info">
               <div class="cmc-pseudo-row">
                 <span class="cmc-pseudo">${p.pseudo}</span>
@@ -3780,9 +3780,9 @@ function setActiveProfile(id) {
     : prof;
   if (sidebarProf) {
     document.getElementById('activePseudo').textContent = sidebarProf.pseudo;
-    document.getElementById('activeAvatar').textContent = sidebarProf.pseudo.charAt(0).toUpperCase();
+    applyAvatarToElement(document.getElementById('activeAvatar'), sidebarProf.pseudo, sidebarProf.avatar);
     const mobAvatar = document.getElementById('mobileActiveAvatar');
-    if (mobAvatar) mobAvatar.textContent = sidebarProf.pseudo.charAt(0).toUpperCase();
+    if (mobAvatar) applyAvatarToElement(mobAvatar, sidebarProf.pseudo, sidebarProf.avatar);
 
     // Statut de la fiche d'identité (Non requis pour un Administrateur)
     const statusPill = document.getElementById('activeStatusPill');
@@ -3923,7 +3923,7 @@ function renderProfilesGrid(filter = '') {
       <div class="profile-card ${isAdmin ? 'admin-system-card' : ''}">
         <div class="profile-top">
           <div class="p-avatar-large" style="${isAdmin ? 'background: linear-gradient(135deg, #00F2FE 0%, #4FACFE 100%); color: #07090E; font-weight:800;' : ''}">
-            ${p.pseudo.charAt(0).toUpperCase()}
+            ${renderAvatarInnerHtml(p.pseudo, p.avatar)}
           </div>
           <div class="p-meta">
             <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
@@ -4102,7 +4102,11 @@ async function renderSingleUserProfile() {
   const inputProfileId = document.getElementById('ckpProfileId');
 
   if (inputProfileId) inputProfileId.value = p.id;
-  if (elAvatar) elAvatar.textContent = p.pseudo.charAt(0).toUpperCase();
+  if (elAvatar) applyAvatarToElement(elAvatar, p.pseudo, p.avatar);
+  const btnRemoveAvatar = document.getElementById('myProfileAvatarRemoveBtn');
+  if (btnRemoveAvatar) {
+    btnRemoveAvatar.style.display = isCustomAvatarUrl(p.avatar) ? 'flex' : 'none';
+  }
   if (elAffId) elAffId.textContent = affId;
   if (elRoleBadge) {
     elRoleBadge.className = `role-badge ${role}`;
@@ -8213,7 +8217,7 @@ async function updateTargetProfilePreview() {
     elAffId.textContent = formatAffId(p2.id);
     elAffId.style.display = isCurrentAdmin() ? '' : 'none';
   }
-  if (elAvatar) elAvatar.textContent = p2.pseudo.charAt(0).toUpperCase();
+  if (elAvatar) applyAvatarToElement(elAvatar, p2.pseudo, p2.avatar);
   const elTpcRole = document.getElementById('tpcRoleBadge');
   if (elTpcRole) {
     const r2 = p2.role || 'guest';
@@ -8419,7 +8423,7 @@ function openNewMatchRequestModal(partnerId) {
     elAffId.textContent = formatAffId(partner.id);
     elAffId.style.display = isCurrentAdmin() ? '' : 'none';
   }
-  if (elAvatar) elAvatar.textContent = partner.pseudo.charAt(0).toUpperCase();
+  if (elAvatar) applyAvatarToElement(elAvatar, partner.pseudo, partner.avatar);
   const partVille = partner.habite_commune || partner.ville || 'Localisation non précisée';
   const myVille = curProf.habite_commune || curProf.ville || '';
   if (elLoc) elLoc.textContent = partVille;
@@ -8728,7 +8732,7 @@ async function openMatchesHistoryForProfile(partnerId) {
   const listEl = document.getElementById('smhMatchesList');
 
   if (titleEl) titleEl.textContent = `Historique des Matchs avec ${partner.pseudo}`;
-  if (avatarEl) avatarEl.textContent = partner.pseudo.charAt(0).toUpperCase();
+  if (avatarEl) applyAvatarToElement(avatarEl, partner.pseudo, partner.avatar);
 
   if (listEl) {
     listEl.innerHTML = `<div style="text-align:center; padding:25px; color:var(--text-dim);">⏳ Chargement de l'historique des matchs...</div>`;
@@ -9231,7 +9235,7 @@ function renderMatchRequests(data) {
           <div class="match-request-card" id="matchReqCard_${req.id}">
             <div class="mrc-top">
               <div class="mrc-user-info">
-                <div class="mrc-avatar">${req.sender_pseudo.charAt(0).toUpperCase()}</div>
+                <div class="mrc-avatar">${renderAvatarInnerHtml(req.sender_pseudo, req.sender_avatar)}</div>
                 <div class="mrc-meta">
                   <h4>${req.sender_pseudo} ${isCurrentAdmin() ? `<span class="tpc-aff-id">${formatAffId(req.sender_id)}</span>` : ''} ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo }, true)}</h4>
                   <div class="mrc-subtext">${distText} &bull; Demande reçue le ${new Date(req.created_at).toLocaleDateString()}</div>
@@ -9376,7 +9380,7 @@ function renderMatchRequests(data) {
           <div class="match-request-card" id="matchReqSentCard_${req.id}">
             <div class="mrc-top">
               <div class="mrc-user-info">
-                <div class="mrc-avatar">${req.receiver_pseudo.charAt(0).toUpperCase()}</div>
+                <div class="mrc-avatar">${renderAvatarInnerHtml(req.receiver_pseudo, req.receiver_avatar)}</div>
                 <div class="mrc-meta">
                   <h4>${req.receiver_pseudo} ${isCurrentAdmin() ? `<span class="tpc-aff-id">${formatAffId(req.receiver_id)}</span>` : ''} ${getIaBadgeHtml((state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo }, true)}</h4>
                   <div class="mrc-subtext">${distText} &bull; Envoyée le ${new Date(req.created_at).toLocaleDateString()}</div>
@@ -19005,6 +19009,176 @@ window.clioPrevStep = clioPrevStep;
 window.clioSpeakCurrentPrompt = clioSpeakCurrentPrompt;
 window.toggleClioMic = toggleClioMic;
 window.submitClioTextOrNumberAnswer = submitClioTextOrNumberAnswer;
+
+// ==========================================================================
+// AVATAR PHOTO DE PROFIL (Upload, recadrage carré 256px, affichage global)
+// ==========================================================================
+function isCustomAvatarUrl(avatar) {
+  if (!avatar || typeof avatar !== 'string') return false;
+  const trimmed = avatar.trim();
+  return /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed);
+}
+
+function renderAvatarInnerHtml(pseudo, avatar) {
+  const initial = escapeHtml((pseudo || '?').trim().charAt(0).toUpperCase() || '?');
+  if (isCustomAvatarUrl(avatar)) {
+    const safeAlt = escapeHtml(pseudo || 'Avatar');
+    return `<img src="${avatar}" alt="${safeAlt}" class="avatar-photo-img">`;
+  }
+  return initial;
+}
+
+function applyAvatarToElement(el, pseudo, avatar) {
+  if (!el) return;
+  if (isCustomAvatarUrl(avatar)) {
+    el.innerHTML = renderAvatarInnerHtml(pseudo, avatar);
+  } else {
+    el.textContent = (pseudo || '?').trim().charAt(0).toUpperCase() || '?';
+  }
+}
+
+function syncAvatarInLocalState(profileId, newAvatar) {
+  const idNum = Number(profileId);
+  const patchObj = (obj) => {
+    if (obj && Number(obj.id) === idNum) obj.avatar = newAvatar;
+  };
+  if (Array.isArray(state.profiles)) state.profiles.forEach(patchObj);
+  patchObj(state.currentUser);
+  patchObj(state.authUser);
+  const active = getActiveProfile();
+  if (active && Number(active.id) === idNum) {
+    active.avatar = newAvatar;
+    applyAvatarToElement(document.getElementById('myProfileAvatar'), active.pseudo, newAvatar);
+    applyAvatarToElement(document.getElementById('qActiveProfileAvatar'), active.pseudo, newAvatar);
+  }
+  const sidebarProf = (state.adminInspectingProfileId && isRealAdmin() && !state.simulatedRole)
+    ? (getLoggedInAdmin() || active)
+    : active;
+  if (sidebarProf && Number(sidebarProf.id) === idNum) {
+    sidebarProf.avatar = newAvatar;
+    applyAvatarToElement(document.getElementById('activeAvatar'), sidebarProf.pseudo, newAvatar);
+    applyAvatarToElement(document.getElementById('mobileActiveAvatar'), sidebarProf.pseudo, newAvatar);
+  }
+  const removeBtn = document.getElementById('myProfileAvatarRemoveBtn');
+  if (removeBtn && active && Number(active.id) === idNum) {
+    removeBtn.style.display = isCustomAvatarUrl(newAvatar) ? 'flex' : 'none';
+  }
+  try {
+    const rawUser = localStorage.getItem('affinity_auth_user');
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      if (parsed && Number(parsed.id) === idNum) {
+        parsed.avatar = newAvatar;
+        localStorage.setItem('affinity_auth_user', JSON.stringify(parsed));
+      }
+    }
+  } catch (e) {}
+}
+
+function compressAvatarImageFile(file, maxSize = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Impossible de lire le fichier image."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Le fichier sélectionné n'est pas une image valide."));
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = maxSize;
+        canvas.height = maxSize;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = Math.max(0, (img.width - side) / 2);
+        const sy = Math.max(0, (img.height - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, maxSize, maxSize);
+        let dataUrl = canvas.toDataURL('image/webp', 0.86);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+        }
+        if (dataUrl.length > 340000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        }
+        if (dataUrl.length > 340000) {
+          return reject(new Error("L'image reste trop lourde même après compression. Choisissez une image plus légère."));
+        }
+        resolve(dataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function triggerProfileAvatarUpload() {
+  const input = document.getElementById('myProfileAvatarInput');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+}
+
+async function handleProfileAvatarChange(event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  const active = getActiveProfile();
+  if (!active || !active.id) {
+    showToast('Aucun profil actif sélectionné.', 'error');
+    return;
+  }
+  if (!file.type || !file.type.startsWith('image/')) {
+    showToast('Veuillez sélectionner une image (PNG, JPG, WebP ou GIF).', 'error');
+    return;
+  }
+  try {
+    const dataUrl = await compressAvatarImageFile(file, 256);
+    const res = await authFetch(`${API_BASE}/api/profiles/${active.id}/avatar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ avatar: dataUrl })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || "Erreur lors de l'enregistrement de l'avatar.");
+    }
+    syncAvatarInLocalState(active.id, json.avatar || dataUrl);
+    showToast('Avatar mis à jour avec succès.', 'success');
+  } catch (err) {
+    console.error('Erreur upload avatar:', err);
+    showToast(err.message || "Impossible de mettre à jour l'avatar.", 'error');
+  }
+}
+
+async function removeProfileAvatar() {
+  const active = getActiveProfile();
+  if (!active || !active.id) return;
+  const confirmed = typeof showAffinityConfirm === 'function'
+    ? await showAffinityConfirm('Voulez-vous supprimer votre avatar et revenir à votre initiale ?')
+    : true;
+  if (!confirmed) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/profiles/${active.id}/avatar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ avatar: '' })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error || "Erreur lors de la suppression de l'avatar.");
+    }
+    syncAvatarInLocalState(active.id, 'user');
+    showToast('Avatar supprimé.', 'success');
+  } catch (err) {
+    console.error('Erreur suppression avatar:', err);
+    showToast(err.message || "Impossible de supprimer l'avatar.", 'error');
+  }
+}
+
+window.isCustomAvatarUrl = isCustomAvatarUrl;
+window.renderAvatarInnerHtml = renderAvatarInnerHtml;
+window.applyAvatarToElement = applyAvatarToElement;
+window.triggerProfileAvatarUpload = triggerProfileAvatarUpload;
+window.handleProfileAvatarChange = handleProfileAvatarChange;
+window.removeProfileAvatar = removeProfileAvatar;
 
 
 

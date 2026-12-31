@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=62">
+  <link rel="stylesheet" href="style.css?v=63">
 </head>
 <body>
   <div class="app-container">
@@ -351,7 +351,12 @@
                 <!-- En-tête utilisateur avec Avatar et disposition ordonnée stricte en 4 lignes -->
                 <div class="ckp-user-header">
                   <div class="ckp-avatar-wrap">
-                    <div class="uph-avatar" id="myProfileAvatar">U</div>
+                    <div class="ckp-avatar-editable" id="myProfileAvatarBox" onclick="triggerProfileAvatarUpload()" title="Cliquer pour changer votre avatar">
+                      <div class="uph-avatar" id="myProfileAvatar">U</div>
+                      <button type="button" class="ckp-avatar-cam-btn" onclick="event.stopPropagation(); triggerProfileAvatarUpload()" title="Choisir une image d'avatar" aria-label="Changer l'avatar">📷</button>
+                      <button type="button" class="ckp-avatar-remove-btn" id="myProfileAvatarRemoveBtn" onclick="event.stopPropagation(); removeProfileAvatar()" title="Supprimer l'avatar et revenir à l'initiale" aria-label="Supprimer l'avatar" style="display: none;">×</button>
+                    </div>
+                    <input type="file" id="myProfileAvatarInput" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" onchange="handleProfileAvatarChange(event)">
                     <span class="role-badge" id="myProfileRoleBadge">Rôle</span>
                     <span class="role-badge ia" id="myProfileIaBadge" style="display: none;" title="Profil généré par l'Intelligence Artificielle">🤖 IA</span>
                   </div>
@@ -3867,7 +3872,7 @@
         <a href="#" onclick="openLegalModal('cgu'); return false;" style="color:inherit; text-decoration:underline; opacity:0.85;">CGU (+18 ans)</a>
       </div>
       <div id="authVersionLabel" style="margin-top: 8px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.138 &bull; 31/12/2026
+        Version 1.0.139 &bull; 31/12/2026
       </div>
     </div>
 
@@ -5045,6 +5050,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=132"></script>
+  <script src="app.js?v=133"></script>
 </body>
 </html>

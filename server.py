@@ -9081,6 +9081,56 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self._send_json({"error": "Ce pseudo existe déjà."}, 409)
 
+        # Mise à jour de la photo / avatar de profil (image encodée data:image/*;base64 ou vide pour réinitialiser)
+        elif path.startswith("/api/profiles/") and path.endswith("/avatar"):
+            try:
+                pid = int(path.split("/")[3])
+            except Exception:
+                conn.close()
+                return self._send_json({"error": "Identifiant de profil invalide."}, 400)
+
+            auth_user = self.get_current_user()
+            if not auth_user:
+                conn.close()
+                return self._send_json({"error": "Connexion requise pour modifier un avatar."}, 401)
+            if auth_user.get("role") != "admin" and int(auth_user.get("id") or 0) != pid:
+                conn.close()
+                return self._send_json({"error": "Vous ne pouvez modifier que votre propre avatar."}, 403)
+
+            c.execute("SELECT id, pseudo FROM profiles WHERE id = ?", (pid,))
+            target_prof = c.fetchone()
+            if not target_prof:
+                conn.close()
+                return self._send_json({"error": "Profil introuvable."}, 404)
+
+            raw_avatar = data.get("avatar")
+            avatar_str = "" if raw_avatar is None else str(raw_avatar).strip()
+            if avatar_str == "" or avatar_str == "user":
+                saved_avatar = "user"
+            else:
+                if len(avatar_str) > 350000:
+                    conn.close()
+                    return self._send_json({"error": "L'image est trop volumineuse (maximum 250 Ko après compression)."}, 400)
+                if not re.match(r"^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$", avatar_str):
+                    conn.close()
+                    return self._send_json({"error": "Format d'image invalide (PNG, JPG, WebP ou GIF attendu)."}, 400)
+                saved_avatar = avatar_str
+
+            c.execute("UPDATE profiles SET avatar = ? WHERE id = ?", (saved_avatar, pid))
+            log_user_action(
+                c,
+                pid,
+                target_prof["pseudo"],
+                action_category="modification",
+                action_type="AVATAR_UPDATE",
+                summary="Avatar de profil mis à jour" if saved_avatar != "user" else "Avatar de profil réinitialisé",
+                target_id=str(pid),
+                target_label=target_prof["pseudo"],
+            )
+            conn.commit()
+            conn.close()
+            return self._send_json({"success": True, "id": pid, "avatar": saved_avatar})
+
         # Mise à jour de la fiche d'identité
         elif path.startswith("/api/profiles/") and path.endswith("/identity"):
             pid = int(path.split("/")[3])
