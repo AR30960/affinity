@@ -5871,7 +5871,9 @@ async function refreshDashboardPendingHighlights() {
     // 0. Notifications de suppression effectuées par l'administrateur (avec motif)
     const adminNotices = noticesRes?.notices || [];
     adminNotices.forEach(n => {
-      rows.push(`
+      rows.push({
+        sortTs: n.created_at || '',
+        html: `
         <div class="dash-pending-row is-declined" style="border-left: 3px solid #f87171;">
           <div class="dash-pending-row-main">
             <div class="dash-pending-row-top">
@@ -5890,14 +5892,19 @@ async function refreshDashboardPendingHighlights() {
             </button>
           </div>
         </div>
-      `);
+      `
+      });
     });
 
     // 1. Demandes de match reçues en attente de validation
     receivedPending.forEach(req => {
       const senderProf = (state.profiles || []).find(p => p.id === req.sender_id) || { pseudo: req.sender_pseudo };
-      const clsTxt = Array.isArray(req.proposed_classes) ? `Catégories ${req.proposed_classes.join(', ')}` : 'Périmètre complet';
-      rows.push(`
+      const clsTxt = Array.isArray(req.proposed_classes)
+        ? `Périmètres : ${req.proposed_classes.map(c => formatMatchScopeShortLabel(c)).join(', ')}`
+        : 'Périmètre complet';
+      rows.push({
+        sortTs: req.created_at || '',
+        html: `
         <div class="dash-pending-row is-urgent">
           <div class="dash-pending-row-main">
             <div class="dash-pending-row-top">
@@ -5913,7 +5920,8 @@ async function refreshDashboardPendingHighlights() {
             </button>
           </div>
         </div>
-      `);
+      `
+      });
     });
 
     // 2. Réponses reçues aux demandes de match envoyées
@@ -5922,7 +5930,9 @@ async function refreshDashboardPendingHighlights() {
       const isAcc = req.status === 'accepted';
       const scoreVal = req.affinity_result?.score_global;
       const canAi = isAcc && req.partner_allows_ai !== false;
-      rows.push(`
+      rows.push({
+        sortTs: req.responded_at || req.created_at || '',
+        html: `
         <div class="dash-pending-row ${isAcc ? 'is-positive' : 'is-declined'}">
           <div class="dash-pending-row-main">
             <div class="dash-pending-row-top">
@@ -5951,13 +5961,16 @@ async function refreshDashboardPendingHighlights() {
             ` : ''}
           </div>
         </div>
-      `);
+      `
+      });
     });
 
     // 3. Demandes d'accès en attente
     accPending.forEach(r => {
       const targetLbl = formatTargetLabel(r);
-      rows.push(`
+      rows.push({
+        sortTs: r.created_at || '',
+        html: `
         <div class="dash-pending-row is-info">
           <div class="dash-pending-row-main">
             <div class="dash-pending-row-top">
@@ -5970,14 +5983,17 @@ async function refreshDashboardPendingHighlights() {
             <button type="button" class="btn btn-xs btn-outline" onclick="switchTab('profiles')">👤 Mon Profil</button>
           </div>
         </div>
-      `);
+      `
+      });
     });
 
     // 4. Réponses aux demandes d'accès
     accResponded.forEach(r => {
       const targetLbl = formatTargetLabel(r);
       const isOk = (r.status === 'approved');
-      rows.push(`
+      rows.push({
+        sortTs: r.responded_at || r.created_at || '',
+        html: `
         <div class="dash-pending-row ${isOk ? 'is-positive' : 'is-declined'}">
           <div class="dash-pending-row-main">
             <div class="dash-pending-row-top">
@@ -5992,13 +6008,16 @@ async function refreshDashboardPendingHighlights() {
             <button type="button" class="btn btn-xs btn-outline" onclick="switchTab('profiles')">👤 Voir mes accès</button>
           </div>
         </div>
-      `);
+      `
+      });
     });
 
     // 5. Demandes de match envoyées toujours en attente de réponse
     sentPending.forEach(req => {
       const recProf = (state.profiles || []).find(p => p.id === req.receiver_id) || { pseudo: req.receiver_pseudo };
-      rows.push(`
+      rows.push({
+        sortTs: req.created_at || '',
+        html: `
         <div class="dash-pending-row is-info">
           <div class="dash-pending-row-main">
             <div class="dash-pending-row-top">
@@ -6011,8 +6030,12 @@ async function refreshDashboardPendingHighlights() {
             <button type="button" class="btn btn-xs btn-outline" onclick="openMatchRequestFromDashboard(${req.id}, 'sent')">📤 Suivre</button>
           </div>
         </div>
-      `);
+      `
+      });
     });
+
+    // Tri chronologique décroissant : du plus récent au plus ancien
+    rows.sort((a, b) => String(b.sortTs || '').localeCompare(String(a.sortTs || '')));
 
     if (rows.length === 0) {
       box.style.display = 'none';
@@ -6040,7 +6063,7 @@ async function refreshDashboardPendingHighlights() {
           <button type="button" class="btn btn-xs btn-outline" onclick="refreshDashboardPendingHighlights()">🔄 Actualiser</button>
         </div>
       </div>
-      <div class="dash-pending-list is-compact">${rows.join('')}</div>
+      <div class="dash-pending-list is-compact">${rows.map(r => r.html).join('')}</div>
     `;
   } catch (err) {
     console.error('Erreur dashboard membre alerts:', err);
@@ -8937,9 +8960,36 @@ function switchMatchSubTab(tab) {
   }
 }
 
+function safeScopeKey(cl) {
+  return String(cl).replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function formatMatchScopeLabel(cl) {
+  const s = String(cl || '');
+  const labels = window.AFFINITY_CLASSE_LONG_LABELS || {};
+  if (s.includes(':')) {
+    const [pkStr, clStr] = s.split(':');
+    const pkObj = (state.packs || []).find(p => Number(p.id) === Number(pkStr));
+    const pkName = pkObj ? pkObj.nom : `Jeu ${pkStr}`;
+    const clName = labels[clStr] || `Catégorie ${clStr}`;
+    return `${pkName} • ${clName}`;
+  }
+  return labels[s] || `Catégorie ${s}`;
+}
+
+function formatMatchScopeShortLabel(cl) {
+  const s = String(cl || '');
+  if (s.includes(':')) {
+    const [pkStr, clStr] = s.split(':');
+    return `J${pkStr}-C${clStr}`;
+  }
+  return `C${s}`;
+}
+
 function setReqClassMode(requestId, classId, mode) {
-  const btnPct = document.getElementById(`btnReqModePct_${requestId}_${classId}`);
-  const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${classId}`);
+  const k = safeScopeKey(classId);
+  const btnPct = document.getElementById(`btnReqModePct_${requestId}_${k}`);
+  const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${k}`);
   if (btnPct && btnDet) {
     if (mode === 'percentage') {
       btnPct.classList.add('active');
@@ -8952,11 +9002,12 @@ function setReqClassMode(requestId, classId, mode) {
 }
 
 function toggleReqClassRow(requestId, classId) {
+  const k = safeScopeKey(classId);
   const cb = document.querySelector(`input[name="reqClass_${requestId}"][value="${classId}"]`);
-  const btnPct = document.getElementById(`btnReqModePct_${requestId}_${classId}`);
-  const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${classId}`);
-  const aiCb = document.getElementById(`reqAiClass_${requestId}_${classId}`);
-  const privCb = document.getElementById(`reqPrivClass_${requestId}_${classId}`);
+  const btnPct = document.getElementById(`btnReqModePct_${requestId}_${k}`);
+  const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${k}`);
+  const aiCb = document.getElementById(`reqAiClass_${requestId}_${k}`);
+  const privCb = document.getElementById(`reqPrivClass_${requestId}_${k}`);
   if (cb && btnPct && btnDet) {
     btnPct.disabled = !cb.checked;
     btnDet.disabled = !cb.checked;
@@ -9063,33 +9114,36 @@ function renderMatchRequests(data) {
         let anyInitialAiChecked = false;
         if (isPending) {
           classesConfigHtml = proposedClasses.map(cl => {
-            const propMode = proposedRestObj[String(cl)] || defaultProposedMode;
+            const clStr = String(cl);
+            const clKey = safeScopeKey(clStr);
+            const clArg = clStr.replace(/'/g, "\\'");
+            const propMode = proposedRestObj[clStr] || defaultProposedMode;
             const propModeLabel = propMode === 'detail' ? '🔍 Détail' : '📊 %';
-            const aiRequested = !!propAiMap[String(cl)];
-            const privRequested = !!propPrivMap[String(cl)];
+            const aiRequested = !!propAiMap[clStr];
+            const privRequested = !!propPrivMap[clStr];
             const aiDefaultChecked = hasGranularAiProposal ? aiRequested : true;
             if (aiDefaultChecked) anyInitialAiChecked = true;
             return `
               <div class="mrc-class-config-row" style="padding:9px 12px; background:rgba(255,255,255,0.02); border-radius:8px; margin-bottom:7px; border:1px solid rgba(255,255,255,0.06);">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                   <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer; margin:0; flex:1; flex-wrap:wrap;">
-                    <input type="checkbox" name="reqClass_${req.id}" value="${cl}" checked style="accent-color:var(--accent-teal);" onchange="toggleReqClassRow(${req.id}, ${cl})">
-                    <span style="color:var(--text-bright); font-weight:600;">${classeLabels[cl] || `Catégorie ${cl}`}</span>
+                    <input type="checkbox" name="reqClass_${req.id}" value="${escapeHtml(clStr)}" checked style="accent-color:var(--accent-teal);" onchange="toggleReqClassRow(${req.id}, '${clArg}')">
+                    <span style="color:var(--text-bright); font-weight:600;">${escapeHtml(formatMatchScopeLabel(clStr))}</span>
                     <span class="mrc-req-flag mode" title="Mode de restitution demandé par ${escapeHtml(req.sender_pseudo)}">Demandé : ${propModeLabel}</span>
                   </label>
                   <div class="nmr-rest-group" style="display:flex; gap:3px;">
-                    <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'percentage' ? 'active' : ''}" id="btnReqModePct_${req.id}_${cl}" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setReqClassMode(${req.id}, ${cl}, 'percentage')">📊 %</button>
-                    <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'detail' ? 'active' : ''}" id="btnReqModeDet_${req.id}_${cl}" title="Afficher le détail et la comparaison question par question" onclick="setReqClassMode(${req.id}, ${cl}, 'detail')">🔍 Détail</button>
+                    <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'percentage' ? 'active' : ''}" id="btnReqModePct_${req.id}_${clKey}" title="Afficher uniquement les scores en % par thématique et sujet (sans révéler les réponses)" onclick="setReqClassMode(${req.id}, '${clArg}', 'percentage')">📊 %</button>
+                    <button type="button" class="btn btn-xs nmr-btn-mode ${propMode === 'detail' ? 'active' : ''}" id="btnReqModeDet_${req.id}_${clKey}" title="Afficher le détail et la comparaison question par question" onclick="setReqClassMode(${req.id}, '${clArg}', 'detail')">🔍 Détail</button>
                   </div>
                 </div>
                 <div class="mrc-class-perms">
                   <label class="nmr-perm-pill nmr-perm-ai">
-                    <input type="checkbox" id="reqAiClass_${req.id}_${cl}" name="reqAiClass_${req.id}" value="${cl}" ${aiDefaultChecked ? 'checked' : ''} onchange="syncReqGlobalAiState(${req.id})">
+                    <input type="checkbox" id="reqAiClass_${req.id}_${clKey}" name="reqAiClass_${req.id}" value="${escapeHtml(clStr)}" ${aiDefaultChecked ? 'checked' : ''} onchange="syncReqGlobalAiState(${req.id})">
                     <span>🤖 Autoriser questions IA</span>
                     ${aiRequested ? '<span class="mrc-req-flag ai">Demandé</span>' : ''}
                   </label>
                   <label class="nmr-perm-pill nmr-perm-priv">
-                    <input type="checkbox" id="reqPrivClass_${req.id}_${cl}" name="reqPrivClass_${req.id}" value="${cl}" ${privRequested ? 'checked' : ''}>
+                    <input type="checkbox" id="reqPrivClass_${req.id}_${clKey}" name="reqPrivClass_${req.id}" value="${escapeHtml(clStr)}" ${privRequested ? 'checked' : ''}>
                     <span>🔓 Autoriser mes réponses privées</span>
                     ${privRequested ? '<span class="mrc-req-flag priv">⚠️ Demandé</span>' : ''}
                   </label>
@@ -9119,7 +9173,7 @@ function renderMatchRequests(data) {
             const privBadge = privOk ? '<span class="mrc-perm-badge priv">🔓 Privées</span>' : '';
             return `
               <span class="mrc-tag selected" style="display:inline-flex; align-items:center; gap:6px; margin-right:6px; margin-bottom:6px;">
-                <span>${classeLabels[cl] || `Catégorie ${cl}`}</span>
+                <span>${escapeHtml(formatMatchScopeLabel(cl))}</span>
                 ${modeBadge}
                 ${aiBadge}
                 ${privBadge}
@@ -9323,23 +9377,28 @@ async function respondMatchRequestAction(requestId, action) {
 
   if (action === 'accepted') {
     const cbs = Array.from(document.querySelectorAll(`input[name="reqClass_${requestId}"]`));
-    const selected = cbs.filter(cb => cb.checked).map(cb => parseInt(cb.value, 10));
+    const selected = cbs.filter(cb => cb.checked).map(cb => {
+      const v = String(cb.value || '').trim();
+      return v.includes(':') ? v : parseInt(v, 10);
+    });
     if (selected.length === 0) {
       alert('Veuillez cocher au moins une catégorie de questions à inclure dans le calcul.');
       return;
     }
     validatedClasses = selected;
 
-    // RÈGLE DEMANDÉE : Le niveau de restitution + droits IA / Privées par catégorie
+    // RÈGLE DEMANDÉE : Le niveau de restitution + droits IA / Privées par catégorie (ou couple Jeu:Catégorie)
     validatedClasses.forEach(cl => {
-      const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${cl}`);
+      const clStr = String(cl);
+      const clKey = safeScopeKey(clStr);
+      const btnDet = document.getElementById(`btnReqModeDet_${requestId}_${clKey}`);
       const isDet = btnDet && btnDet.classList.contains('active');
-      validatedRestitution[String(cl)] = isDet ? 'detail' : 'percentage';
+      validatedRestitution[clStr] = isDet ? 'detail' : 'percentage';
 
-      const aiCb = document.getElementById(`reqAiClass_${requestId}_${cl}`);
-      const privCb = document.getElementById(`reqPrivClass_${requestId}_${cl}`);
-      validatedAiClasses[String(cl)] = !!(aiCb && aiCb.checked);
-      validatedPrivateClasses[String(cl)] = !!(privCb && privCb.checked);
+      const aiCb = document.getElementById(`reqAiClass_${requestId}_${clKey}`);
+      const privCb = document.getElementById(`reqPrivClass_${requestId}_${clKey}`);
+      validatedAiClasses[clStr] = !!(aiCb && aiCb.checked);
+      validatedPrivateClasses[clStr] = !!(privCb && privCb.checked);
     });
   }
 
