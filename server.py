@@ -5298,7 +5298,9 @@ def _ai_parse_class_modes(classes_raw, restitution_raw):
             allowed = []
             for x in parsed:
                 try:
-                    allowed.append(int(x))
+                    cl_num = int(str(x).split(":")[-1])
+                    if cl_num not in allowed:
+                        allowed.append(cl_num)
                 except Exception:
                     pass
         else:
@@ -5322,7 +5324,18 @@ def _ai_parse_class_modes(classes_raw, restitution_raw):
 
     modes = {}
     for cl in allowed:
-        m = rest_dict.get(str(cl), default_mode)
+        cl_s = str(cl)
+        if cl_s in rest_dict:
+            m = rest_dict[cl_s]
+        else:
+            suffix = f":{cl_s}"
+            matched_modes = [v for k, v in rest_dict.items() if k.endswith(suffix)]
+            if "detail" in matched_modes:
+                m = "detail"
+            elif matched_modes:
+                m = matched_modes[0]
+            else:
+                m = default_mode
         modes[cl] = "detail" if m == "detail" else "percentage"
     return modes
 
@@ -5383,14 +5396,21 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
             ai_map = {}
             priv_map = {}
 
+        def _map_allows_class(bmap: dict, cl_id) -> bool:
+            cl_s = str(cl_id)
+            if bmap.get(cl_s, False):
+                return True
+            suffix = f":{cl_s}"
+            return any(bool(v) for k, v in bmap.items() if str(k).endswith(suffix))
+
         for cl, mode in modes.items():
             # Fusionner les réponses privées autorisées sur l'ensemble des matchs acceptés
-            if is_sender_asking_receiver and priv_map.get(str(cl), False):
+            if is_sender_asking_receiver and _map_allows_class(priv_map, cl):
                 merged_private_classes.add(int(cl))
             # Pour le périmètre IA, tenir compte de toutes les catégories autorisées pour l'IA sur l'ensemble des matchs
             if not row_allows_ai:
                 continue
-            if ai_map and not ai_map.get(str(cl), False):
+            if ai_map and not _map_allows_class(ai_map, cl):
                 continue
             if cl not in merged_modes or mode == "detail":
                 merged_modes[cl] = mode
