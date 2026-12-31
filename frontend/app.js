@@ -5671,7 +5671,8 @@ async function refreshDashboardPendingHighlights() {
             : '<span class="dash-pending-type-pill is-access">🔑 Demande d\'accès</span>',
           titleHtml: `<strong>${escapeHtml(pseudo)}</strong> ${getIaBadgeHtml(prof, true)} &bull; <strong>${escapeHtml(targetLbl)}</strong>`,
           metaHtml: `${escapeHtml(r.target_type || 'périmètre')} ${r.created_at ? `&bull; Reçue le ${escapeHtml(formatShortDateFr(r.created_at))}` : ''}`,
-          actionHtml: `<button type="button" class="btn btn-xs btn-primary" onclick="switchTab('admin'); switchAdminSubTab('requests');">🛡️ Traiter</button>`
+          actionHtml: `<button type="button" class="btn btn-xs btn-primary" onclick="switchTab('admin'); switchAdminSubTab('requests');">🛡️ Traiter</button>
+            <button type="button" class="btn btn-xs btn-outline" style="border-color:rgba(248,113,113,0.45); color:#f87171;" onclick="openAdminDeletePendingModal('access_request', ${r.id}, decodeURIComponent('${encodeURIComponent(`${pseudo} • ${targetLbl}`)}'))">🗑️ Supprimer</button>`
         });
       });
 
@@ -5686,7 +5687,8 @@ async function refreshDashboardPendingHighlights() {
           typeBadge: '<span class="dash-pending-type-pill is-arbitrage">⚖️ Arbitrage question</span>',
           titleHtml: `<strong>${escapeHtml(q.texte || `Question #${q.id}`)}</strong>`,
           metaHtml: `Catégorie ${cl} &bull; ${escapeHtml(th)} &bull; ${escapeHtml(suj)} &bull; ${escapeHtml(q.pack_nom || `Jeu ${q.pack_id || 1}`)}`,
-          actionHtml: `<button type="button" class="btn btn-xs btn-primary" onclick="switchTab('questions-bank'); switchBankView('arbitrage');">⚖️ Arbitrer</button>`
+          actionHtml: `<button type="button" class="btn btn-xs btn-primary" onclick="switchTab('questions-bank'); switchBankView('arbitrage');">⚖️ Arbitrer</button>
+            <button type="button" class="btn btn-xs btn-outline" style="border-color:rgba(248,113,113,0.45); color:#f87171;" onclick="openAdminDeletePendingModal('arbitrage_question', ${q.id}, decodeURIComponent('${encodeURIComponent(q.texte || `Question #${q.id}`)}'))">🗑️ Supprimer</button>`
         });
       });
 
@@ -5703,7 +5705,8 @@ async function refreshDashboardPendingHighlights() {
           typeBadge: '<span class="dash-pending-type-pill is-match">💌 Match en attente</span>',
           titleHtml: `<strong>${escapeHtml(m.sender_pseudo)}</strong> ${getIaBadgeHtml(pSender, true)} ➜ <strong>${escapeHtml(m.receiver_pseudo)}</strong> ${getIaBadgeHtml(pRec, true)}`,
           metaHtml: `${escapeHtml(clTxt)} &bull; En attente de réponse (${escapeHtml(formatShortDateFr(m.created_at))})`,
-          actionHtml: `<button type="button" class="btn btn-xs btn-outline" onclick="switchTab('affinity')">🔮 Superviser</button>`
+          actionHtml: `<button type="button" class="btn btn-xs btn-outline" onclick="switchTab('affinity')">🔮 Superviser</button>
+            <button type="button" class="btn btn-xs btn-outline" style="border-color:rgba(248,113,113,0.45); color:#f87171;" onclick="openAdminDeletePendingModal('match', ${m.id}, decodeURIComponent('${encodeURIComponent(`${m.sender_pseudo} → ${m.receiver_pseudo}`)}'))">🗑️ Supprimer</button>`
         });
       });
 
@@ -5726,9 +5729,10 @@ async function refreshDashboardPendingHighlights() {
   }
 
   try {
-    const [mrRes, arRes] = await Promise.all([
+    const [mrRes, arRes, noticesRes] = await Promise.all([
       fetch(`${API_BASE}/api/profiles/${pid}/match-requests`).then(r => r.ok ? r.json() : null).catch(() => null),
-      fetch(`${API_BASE}/api/profiles/${pid}/access-requests`).then(r => r.ok ? r.json() : null).catch(() => null)
+      fetch(`${API_BASE}/api/profiles/${pid}/access-requests`).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`${API_BASE}/api/profiles/${pid}/admin-notices`).then(r => r.ok ? r.json() : null).catch(() => null)
     ]);
 
     if (mrRes) {
@@ -5764,6 +5768,31 @@ async function refreshDashboardPendingHighlights() {
       }
       return r.target_value || '';
     };
+
+    // 0. Notifications de suppression effectuées par l'administrateur (avec motif)
+    const adminNotices = noticesRes?.notices || [];
+    adminNotices.forEach(n => {
+      rows.push(`
+        <div class="dash-pending-row is-declined" style="border-left: 3px solid #f87171;">
+          <div class="dash-pending-row-main">
+            <div class="dash-pending-row-top">
+              <span class="dash-pending-type-pill is-declined" style="background:rgba(239,68,68,0.18); color:#fca5a5;">🗑️ Demande supprimée</span>
+              <span class="dash-pending-row-title"><strong>${escapeHtml(n.title || 'Demande supprimée par l’administrateur')}</strong></span>
+            </div>
+            <div class="dash-pending-row-meta">
+              ${escapeHtml(n.summary || '')}
+              ${n.reason ? `<div style="margin-top:3px; color:#fecaca;"><strong>Raison indiquée :</strong> ${escapeHtml(n.reason)}</div>` : ''}
+              ${n.created_at ? `<div style="margin-top:2px; opacity:0.8;">Supprimée le ${escapeHtml(formatShortDateFr(n.created_at))}</div>` : ''}
+            </div>
+          </div>
+          <div class="dash-pending-row-actions">
+            <button type="button" class="btn btn-xs btn-outline" onclick="dismissAdminNotice(${n.id})">
+              ✓ Compris
+            </button>
+          </div>
+        </div>
+      `);
+    });
 
     // 1. Demandes de match reçues en attente de validation
     receivedPending.forEach(req => {
@@ -5918,6 +5947,78 @@ async function refreshDashboardPendingHighlights() {
     console.error('Erreur dashboard membre alerts:', err);
   }
 }
+function openAdminDeletePendingModal(itemType, itemId, label) {
+  const modal = document.getElementById('modalAdminDeletePendingItem');
+  if (!modal) return;
+  document.getElementById('adminDelPendingType').value = itemType || '';
+  document.getElementById('adminDelPendingId').value = String(itemId || '');
+  document.getElementById('adminDelPendingLabel').textContent = label || `#${itemId}`;
+  document.getElementById('adminDelPendingReason').value = '';
+  const fb = document.getElementById('adminDelPendingFeedback');
+  if (fb) { fb.style.display = 'none'; fb.textContent = ''; }
+  modal.style.display = 'flex';
+  setTimeout(() => document.getElementById('adminDelPendingReason')?.focus(), 50);
+}
+
+function closeAdminDeletePendingModal() {
+  const modal = document.getElementById('modalAdminDeletePendingItem');
+  if (modal) modal.style.display = 'none';
+}
+
+async function submitAdminDeletePendingItem() {
+  const itemType = (document.getElementById('adminDelPendingType')?.value || '').trim();
+  const itemId = parseInt(document.getElementById('adminDelPendingId')?.value || '0', 10);
+  const reason = (document.getElementById('adminDelPendingReason')?.value || '').trim();
+  const fb = document.getElementById('adminDelPendingFeedback');
+  if (!itemType || !itemId) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin/pending-items/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item_type: itemType, item_id: itemId, reason })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (fb) {
+        fb.textContent = data.error || 'Erreur lors de la suppression.';
+        fb.style.display = 'block';
+        fb.style.background = 'rgba(239,68,68,0.15)';
+        fb.style.color = '#fca5a5';
+      }
+      return;
+    }
+    closeAdminDeletePendingModal();
+    showToast(data.message || 'Demande supprimée.', 'success');
+    await refreshDashboardPendingHighlights();
+    if (typeof loadAdminSupervisionMatches === 'function' && itemType === 'match') {
+      try { loadAdminSupervisionMatches(); } catch (e) {}
+    }
+  } catch (err) {
+    if (fb) {
+      fb.textContent = 'Erreur réseau, veuillez réessayer.';
+      fb.style.display = 'block';
+      fb.style.background = 'rgba(239,68,68,0.15)';
+      fb.style.color = '#fca5a5';
+    }
+  }
+}
+
+async function dismissAdminNotice(noticeId) {
+  if (!noticeId) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/admin-notices/${noticeId}/dismiss`, { method: 'POST' });
+    if (res.ok) {
+      await refreshDashboardPendingHighlights();
+    }
+  } catch (err) {
+    console.warn('Impossible de masquer la notification :', err);
+  }
+}
+
+window.openAdminDeletePendingModal = openAdminDeletePendingModal;
+window.closeAdminDeletePendingModal = closeAdminDeletePendingModal;
+window.submitAdminDeletePendingItem = submitAdminDeletePendingItem;
+window.dismissAdminNotice = dismissAdminNotice;
 window.openMatchRequestFromDashboard = openMatchRequestFromDashboard;
 window.openSentMatchResultFromDashboard = openSentMatchResultFromDashboard;
 window.refreshDashboardPendingHighlights = refreshDashboardPendingHighlights;

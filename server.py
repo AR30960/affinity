@@ -1329,6 +1329,23 @@ def init_db():
                 """, (pid, qid, float(v_num) if v_num is not None else None, str(v_txt).strip() if v_txt else None))
     conn.commit()
 
+    # Table des notifications de suppression admin (visibles par les profils concernés dans le tableau de bord)
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS admin_deletion_notices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id INTEGER NOT NULL,
+            item_type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            summary TEXT,
+            reason TEXT,
+            deleted_by_pseudo TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            dismissed_at TIMESTAMP,
+            FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+        )
+    ''')
+    conn.commit()
+
     # Table des demandes d'accès aux questions/classes/thématiques adressées à l'administrateur
     c.execute('''
         CREATE TABLE IF NOT EXISTS admin_access_requests (
@@ -7307,6 +7324,20 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     if prof:
                         return self._send_json(prof)
                     return self._send_json({"error": "Profil introuvable"}, 404)
+                elif len(parts) == 5 and parts[4] == "admin-notices":
+                    curr_user = self.get_current_user()
+                    if curr_user and curr_user.get("role") != "admin" and int(curr_user.get("id") or 0) != pid:
+                        conn.close()
+                        return self._send_json({"error": "Accès non autorisé."}, 403)
+                    c.execute("""
+                        SELECT id, profile_id, item_type, title, summary, reason, deleted_by_pseudo, created_at
+                        FROM admin_deletion_notices
+                        WHERE profile_id = ? AND dismissed_at IS NULL
+                        ORDER BY created_at DESC, id DESC
+                    """, (pid,))
+                    notices = [dict(r) for r in c.fetchall()]
+                    conn.close()
+                    return self._send_json({"notices": notices})
                 elif len(parts) == 5 and parts[4] == "activities":
                     curr_user = self.get_current_user()
                     if curr_user and curr_user.get("role") != "admin" and int(curr_user.get("id") or 0) != pid:
@@ -10481,6 +10512,149 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "message": "Configuration IA enregistrée et activée."
             })
 
+        # Suppression d'une demande en attente par l'administrateur (avec motif et notification aux profils concernés)
+        elif path == "/api/admin/pending-items/delete":
+            cur_u = self.get_current_user()
+            if not cur_u or cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Action réservée aux administrateurs."}, 403)
+            item_type = str(data.get("item_type") or "").strip().lower()
+            reason = str(data.get("reason") or "").strip()
+            try:
+                item_id = int(data.get("item_id"))
+            except (TypeError, ValueError):
+                conn.close()
+                return self._send_json({"error": "Identifiant de demande invalide."}, 400)
+            admin_pseudo = cur_u.get("pseudo") or "Administrateur"
+            notified_count = 0
+
+            if item_type == "match":
+                row = c.execute("""
+                    SELECT mr.id, mr.sender_id, mr.receiver_id, mr.proposed_classes, mr.status,
+                           s.pseudo as sender_pseudo, r.pseudo as receiver_pseudo
+                    FROM match_requests mr
+                    LEFT JOIN profiles s ON s.id = mr.sender_id
+                    LEFT JOIN profiles r ON r.id = mr.receiver_id
+                    WHERE mr.id = ?
+                """, (item_id,)).fetchone()
+                if not row:
+                    conn.close()
+                    return self._send_json({"error": "Demande de match introuvable."}, 404)
+                sender_pseudo = row["sender_pseudo"] or f"Profil #{row['sender_id']}"
+                receiver_pseudo = row["receiver_pseudo"] or f"Profil #{row['receiver_id']}"
+                c.execute("DELETE FROM match_requests WHERE id = ?", (item_id,))
+                for target_pid, summary_txt in (
+                    (row["sender_id"], f"Votre demande de match envers {receiver_pseudo} a été supprimée par l'administrateur."),
+                    (row["receiver_id"], f"La demande de match reçue de {sender_pseudo} a été supprimée par l'administrateur."),
+                ):
+                    if target_pid:
+                        c.execute("""
+                            INSERT INTO admin_deletion_notices (profile_id, item_type, title, summary, reason, deleted_by_pseudo)
+                            VALUES (?, 'match', ?, ?, ?, ?)
+                        """, (
+                            target_pid,
+                            f"Demande de match supprimée ({sender_pseudo} → {receiver_pseudo})",
+                            summary_txt,
+                            reason or None,
+                            admin_pseudo,
+                        ))
+                        notified_count += 1
+                log_user_action(
+                    c, cur_u.get("id"), admin_pseudo,
+                    action_category="suppression",
+                    action_type="SUPPRESSION_MATCH_EN_ATTENTE",
+                    summary=f"Suppression demande de match #{item_id} ({sender_pseudo} → {receiver_pseudo})" + (f" — Motif : {reason}" if reason else ""),
+                    target_id=str(item_id),
+                    target_label=f"{sender_pseudo} → {receiver_pseudo}",
+                    details={"item_type": "match", "item_id": item_id, "reason": reason},
+                )
+
+            elif item_type == "access_request":
+                row = c.execute("""
+                    SELECT ar.id, ar.profile_id, ar.target_type, ar.target_value, ar.action_type,
+                           p.pseudo
+                    FROM admin_access_requests ar
+                    LEFT JOIN profiles p ON p.id = ar.profile_id
+                    WHERE ar.id = ?
+                """, (item_id,)).fetchone()
+                if not row:
+                    conn.close()
+                    return self._send_json({"error": "Demande d'accès introuvable."}, 404)
+                is_revoke = (row["action_type"] == "revoke")
+                lbl_kind = "Demande de retrait d'accès" if is_revoke else "Demande d'accès"
+                target_lbl = f"Catégorie {row['target_value']}" if row["target_type"] == "classe" else (row["target_value"] or "")
+                pseudo = row["pseudo"] or f"Profil #{row['profile_id']}"
+                c.execute("DELETE FROM admin_access_requests WHERE id = ?", (item_id,))
+                if row["profile_id"]:
+                    c.execute("""
+                        INSERT INTO admin_deletion_notices (profile_id, item_type, title, summary, reason, deleted_by_pseudo)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (
+                        row["profile_id"],
+                        "access_revoke" if is_revoke else "access_grant",
+                        f"{lbl_kind} supprimée ({target_lbl})",
+                        f"Votre {lbl_kind.lower()} pour « {target_lbl} » a été supprimée par l'administrateur.",
+                        reason or None,
+                        admin_pseudo,
+                    ))
+                    notified_count = 1
+                log_user_action(
+                    c, cur_u.get("id"), admin_pseudo,
+                    action_category="suppression",
+                    action_type="SUPPRESSION_DEMANDE_ACCES",
+                    summary=f"Suppression {lbl_kind.lower()} #{item_id} de {pseudo} ({target_lbl})" + (f" — Motif : {reason}" if reason else ""),
+                    target_id=str(item_id),
+                    target_label=f"{pseudo} • {target_lbl}",
+                    details={"item_type": "access_request", "item_id": item_id, "reason": reason},
+                )
+
+            elif item_type == "arbitrage_question":
+                row = c.execute("SELECT id, texte FROM questions WHERE id = ? AND status = 'pending'", (item_id,)).fetchone()
+                if not row:
+                    conn.close()
+                    return self._send_json({"error": "Question en arbitrage introuvable."}, 404)
+                c.execute("DELETE FROM questions WHERE id = ? AND status = 'pending'", (item_id,))
+                log_user_action(
+                    c, cur_u.get("id"), admin_pseudo,
+                    action_category="suppression",
+                    action_type="SUPPRESSION_ARBITRAGE_QUESTION",
+                    summary=f"Suppression proposition de question #{item_id}" + (f" — Motif : {reason}" if reason else ""),
+                    target_id=str(item_id),
+                    target_label=(row["texte"] or "")[:80],
+                    details={"item_type": "arbitrage_question", "item_id": item_id, "reason": reason},
+                )
+            else:
+                conn.close()
+                return self._send_json({"error": f"Type de demande inconnu : {item_type}"}, 400)
+
+            conn.commit()
+            conn.close()
+            return self._send_json({
+                "ok": True,
+                "notified_count": notified_count,
+                "message": "Demande supprimée." + (" Les profils concernés ont été informés." if notified_count > 0 else "")
+            })
+
+        # Acquitter / masquer une notification de suppression admin pour un membre
+        elif path.startswith("/api/admin-notices/") and path.endswith("/dismiss"):
+            cur_u = self.get_current_user()
+            try:
+                nid = int(path.split("/")[3])
+            except (ValueError, IndexError):
+                conn.close()
+                return self._send_json({"error": "Identifiant de notification invalide."}, 400)
+            row = c.execute("SELECT id, profile_id FROM admin_deletion_notices WHERE id = ?", (nid,)).fetchone()
+            if not row:
+                conn.close()
+                return self._send_json({"error": "Notification introuvable."}, 404)
+            if cur_u and cur_u.get("role") != "admin" and int(cur_u.get("id") or 0) != int(row["profile_id"]):
+                conn.close()
+                return self._send_json({"error": "Action non autorisée."}, 403)
+            c.execute("UPDATE admin_deletion_notices SET dismissed_at = CURRENT_TIMESTAMP WHERE id = ?", (nid,))
+            conn.commit()
+            conn.close()
+            return self._send_json({"ok": True})
+
         # Enregistrement des paramètres de sécurité & session (Administrateur)
         elif path == "/api/admin/security-settings":
             cur_u = self.get_current_user()
@@ -11178,6 +11352,149 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 "active_engine_label": rt["engine_label"],
                 "message": "Configuration IA enregistrée et activée."
             })
+
+        # Suppression d'une demande en attente par l'administrateur (avec motif et notification aux profils concernés)
+        elif path == "/api/admin/pending-items/delete":
+            cur_u = self.get_current_user()
+            if not cur_u or cur_u.get("role") != "admin":
+                conn.close()
+                return self._send_json({"error": "Action réservée aux administrateurs."}, 403)
+            item_type = str(data.get("item_type") or "").strip().lower()
+            reason = str(data.get("reason") or "").strip()
+            try:
+                item_id = int(data.get("item_id"))
+            except (TypeError, ValueError):
+                conn.close()
+                return self._send_json({"error": "Identifiant de demande invalide."}, 400)
+            admin_pseudo = cur_u.get("pseudo") or "Administrateur"
+            notified_count = 0
+
+            if item_type == "match":
+                row = c.execute("""
+                    SELECT mr.id, mr.sender_id, mr.receiver_id, mr.proposed_classes, mr.status,
+                           s.pseudo as sender_pseudo, r.pseudo as receiver_pseudo
+                    FROM match_requests mr
+                    LEFT JOIN profiles s ON s.id = mr.sender_id
+                    LEFT JOIN profiles r ON r.id = mr.receiver_id
+                    WHERE mr.id = ?
+                """, (item_id,)).fetchone()
+                if not row:
+                    conn.close()
+                    return self._send_json({"error": "Demande de match introuvable."}, 404)
+                sender_pseudo = row["sender_pseudo"] or f"Profil #{row['sender_id']}"
+                receiver_pseudo = row["receiver_pseudo"] or f"Profil #{row['receiver_id']}"
+                c.execute("DELETE FROM match_requests WHERE id = ?", (item_id,))
+                for target_pid, summary_txt in (
+                    (row["sender_id"], f"Votre demande de match envers {receiver_pseudo} a été supprimée par l'administrateur."),
+                    (row["receiver_id"], f"La demande de match reçue de {sender_pseudo} a été supprimée par l'administrateur."),
+                ):
+                    if target_pid:
+                        c.execute("""
+                            INSERT INTO admin_deletion_notices (profile_id, item_type, title, summary, reason, deleted_by_pseudo)
+                            VALUES (?, 'match', ?, ?, ?, ?)
+                        """, (
+                            target_pid,
+                            f"Demande de match supprimée ({sender_pseudo} → {receiver_pseudo})",
+                            summary_txt,
+                            reason or None,
+                            admin_pseudo,
+                        ))
+                        notified_count += 1
+                log_user_action(
+                    c, cur_u.get("id"), admin_pseudo,
+                    action_category="suppression",
+                    action_type="SUPPRESSION_MATCH_EN_ATTENTE",
+                    summary=f"Suppression demande de match #{item_id} ({sender_pseudo} → {receiver_pseudo})" + (f" — Motif : {reason}" if reason else ""),
+                    target_id=str(item_id),
+                    target_label=f"{sender_pseudo} → {receiver_pseudo}",
+                    details={"item_type": "match", "item_id": item_id, "reason": reason},
+                )
+
+            elif item_type == "access_request":
+                row = c.execute("""
+                    SELECT ar.id, ar.profile_id, ar.target_type, ar.target_value, ar.action_type,
+                           p.pseudo
+                    FROM admin_access_requests ar
+                    LEFT JOIN profiles p ON p.id = ar.profile_id
+                    WHERE ar.id = ?
+                """, (item_id,)).fetchone()
+                if not row:
+                    conn.close()
+                    return self._send_json({"error": "Demande d'accès introuvable."}, 404)
+                is_revoke = (row["action_type"] == "revoke")
+                lbl_kind = "Demande de retrait d'accès" if is_revoke else "Demande d'accès"
+                target_lbl = f"Catégorie {row['target_value']}" if row["target_type"] == "classe" else (row["target_value"] or "")
+                pseudo = row["pseudo"] or f"Profil #{row['profile_id']}"
+                c.execute("DELETE FROM admin_access_requests WHERE id = ?", (item_id,))
+                if row["profile_id"]:
+                    c.execute("""
+                        INSERT INTO admin_deletion_notices (profile_id, item_type, title, summary, reason, deleted_by_pseudo)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (
+                        row["profile_id"],
+                        "access_revoke" if is_revoke else "access_grant",
+                        f"{lbl_kind} supprimée ({target_lbl})",
+                        f"Votre {lbl_kind.lower()} pour « {target_lbl} » a été supprimée par l'administrateur.",
+                        reason or None,
+                        admin_pseudo,
+                    ))
+                    notified_count = 1
+                log_user_action(
+                    c, cur_u.get("id"), admin_pseudo,
+                    action_category="suppression",
+                    action_type="SUPPRESSION_DEMANDE_ACCES",
+                    summary=f"Suppression {lbl_kind.lower()} #{item_id} de {pseudo} ({target_lbl})" + (f" — Motif : {reason}" if reason else ""),
+                    target_id=str(item_id),
+                    target_label=f"{pseudo} • {target_lbl}",
+                    details={"item_type": "access_request", "item_id": item_id, "reason": reason},
+                )
+
+            elif item_type == "arbitrage_question":
+                row = c.execute("SELECT id, texte FROM questions WHERE id = ? AND status = 'pending'", (item_id,)).fetchone()
+                if not row:
+                    conn.close()
+                    return self._send_json({"error": "Question en arbitrage introuvable."}, 404)
+                c.execute("DELETE FROM questions WHERE id = ? AND status = 'pending'", (item_id,))
+                log_user_action(
+                    c, cur_u.get("id"), admin_pseudo,
+                    action_category="suppression",
+                    action_type="SUPPRESSION_ARBITRAGE_QUESTION",
+                    summary=f"Suppression proposition de question #{item_id}" + (f" — Motif : {reason}" if reason else ""),
+                    target_id=str(item_id),
+                    target_label=(row["texte"] or "")[:80],
+                    details={"item_type": "arbitrage_question", "item_id": item_id, "reason": reason},
+                )
+            else:
+                conn.close()
+                return self._send_json({"error": f"Type de demande inconnu : {item_type}"}, 400)
+
+            conn.commit()
+            conn.close()
+            return self._send_json({
+                "ok": True,
+                "notified_count": notified_count,
+                "message": "Demande supprimée." + (" Les profils concernés ont été informés." if notified_count > 0 else "")
+            })
+
+        # Acquitter / masquer une notification de suppression admin pour un membre
+        elif path.startswith("/api/admin-notices/") and path.endswith("/dismiss"):
+            cur_u = self.get_current_user()
+            try:
+                nid = int(path.split("/")[3])
+            except (ValueError, IndexError):
+                conn.close()
+                return self._send_json({"error": "Identifiant de notification invalide."}, 400)
+            row = c.execute("SELECT id, profile_id FROM admin_deletion_notices WHERE id = ?", (nid,)).fetchone()
+            if not row:
+                conn.close()
+                return self._send_json({"error": "Notification introuvable."}, 404)
+            if cur_u and cur_u.get("role") != "admin" and int(cur_u.get("id") or 0) != int(row["profile_id"]):
+                conn.close()
+                return self._send_json({"error": "Action non autorisée."}, 403)
+            c.execute("UPDATE admin_deletion_notices SET dismissed_at = CURRENT_TIMESTAMP WHERE id = ?", (nid,))
+            conn.commit()
+            conn.close()
+            return self._send_json({"ok": True})
 
         # Enregistrement des paramètres de sécurité & session (Administrateur)
         elif path == "/api/admin/security-settings":

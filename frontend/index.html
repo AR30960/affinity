@@ -1153,6 +1153,37 @@
         <!-- Contenu Actif du Calculateur (Abonnés avec profil complété & Administrateurs) -->
         <div id="affinityCalculatorContent">
 
+          <!-- Module Bilatéral : Mes Demandes de Match (Réservé aux Abonnés non-admin) -->
+          <div id="subscriberMatchSection" class="match-requests-wrapper" style="margin-top: 0; margin-bottom: 28px; border-bottom: 1px solid var(--border-color); padding-bottom: 22px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:15px;">
+              <h3 style="font-size:16px; margin:0; color:var(--text-bright); display:flex; align-items:center; gap:8px;">
+                <span>📬</span> Mes Demandes de Match &amp; Mises en Relation
+              </h3>
+            </div>
+            <div class="mrw-tabs">
+              <button class="mrw-tab-btn active" id="btnTabReceivedMatches" onclick="switchMatchSubTab('received')">
+                <span>📥</span> Demandes Reçues <span class="badge-count" id="badgeCountReceived">0</span>
+              </button>
+              <button class="mrw-tab-btn" id="btnTabSentMatches" onclick="switchMatchSubTab('sent')">
+                <span>📤</span> Demandes Envoyées <span class="badge-count" id="badgeCountSent">0</span>
+              </button>
+            </div>
+
+            <!-- Sous-vue 1: Demandes reçues -->
+            <div id="paneReceivedMatches" class="mrw-pane active">
+              <div id="listReceivedMatches" class="mrw-list">
+                <!-- Rempli par JavaScript -->
+              </div>
+            </div>
+
+            <!-- Sous-vue 2: Demandes envoyées -->
+            <div id="paneSentMatches" class="mrw-pane" style="display:none;">
+              <div id="listSentMatches" class="mrw-list">
+                <!-- Rempli par JavaScript -->
+              </div>
+            </div>
+          </div>
+
           <!-- Section Galerie des Profils Complétés pour le Match -->
           <div class="match-candidates-section" id="matchCandidatesSection">
             <div class="match-candidates-header">
@@ -1370,37 +1401,6 @@
           </div>
 
 
-
-          <!-- Module Bilatéral : Mes Demandes de Match (Réservé aux Abonnés non-admin) -->
-          <div id="subscriberMatchSection" class="match-requests-wrapper" style="margin-top: 35px; border-top: 1px solid var(--border-color); padding-top: 25px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:15px;">
-              <h3 style="font-size:16px; margin:0; color:var(--text-bright); display:flex; align-items:center; gap:8px;">
-                <span>📬</span> Mes Demandes de Match &amp; Mises en Relation
-              </h3>
-            </div>
-            <div class="mrw-tabs">
-              <button class="mrw-tab-btn active" id="btnTabReceivedMatches" onclick="switchMatchSubTab('received')">
-                <span>📥</span> Demandes Reçues <span class="badge-count" id="badgeCountReceived">0</span>
-              </button>
-              <button class="mrw-tab-btn" id="btnTabSentMatches" onclick="switchMatchSubTab('sent')">
-                <span>📤</span> Demandes Envoyées <span class="badge-count" id="badgeCountSent">0</span>
-              </button>
-            </div>
-
-            <!-- Sous-vue 1: Demandes reçues -->
-            <div id="paneReceivedMatches" class="mrw-pane active">
-              <div id="listReceivedMatches" class="mrw-list">
-                <!-- Rempli par JavaScript -->
-              </div>
-            </div>
-
-            <!-- Sous-vue 2: Demandes envoyées -->
-            <div id="paneSentMatches" class="mrw-pane" style="display:none;">
-              <div id="listSentMatches" class="mrw-list">
-                <!-- Rempli par JavaScript -->
-              </div>
-            </div>
-          </div>
 
           <!-- Module Administrateur : Supervision des Matchs & Historique Réel -->
           <div id="adminMatchHub" class="admin-match-hub" style="display:none; margin-top: 35px; border-top: 1px solid rgba(56, 189, 248, 0.25); padding-top: 25px;">
@@ -3833,7 +3833,7 @@
         </button>
       </form>
       <div id="authVersionLabel" style="margin-top: 14px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.117 &bull; 30/12/2026
+        Version 1.0.118 &bull; 31/12/2026
       </div>
     </div>
 
@@ -3843,6 +3843,35 @@
         <span>Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
         <span aria-hidden="true">&nbsp;&nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;&nbsp;</span>
         <span aria-hidden="true">Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE : SUPPRIMER UNE DEMANDE EN ATTENTE (ADMIN) -->
+  <div id="modalAdminDeletePendingItem" class="modal-backdrop" style="display: none; z-index: 2650;">
+    <div class="modal-card" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 style="margin:0; font-size:16px; color:#f87171;">🗑️ Supprimer une demande en attente</h3>
+        <button type="button" class="btn-close-modal" onclick="closeAdminDeletePendingModal()">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <p style="font-size:13px; color:var(--text-dim); margin:0 0 12px 0;">
+          Demande ciblée : <strong id="adminDelPendingLabel" style="color:var(--text-bright);">-</strong>
+        </p>
+        <input type="hidden" id="adminDelPendingType" value="">
+        <input type="hidden" id="adminDelPendingId" value="">
+        <div class="form-group" style="margin-bottom: 10px;">
+          <label for="adminDelPendingReason" style="font-size:12.5px;">Raison / motif de la suppression (affiché aux profils concernés)</label>
+          <textarea id="adminDelPendingReason" class="form-control" rows="3" placeholder="Ex : Doublon, demande annulée, profil inactif..."></textarea>
+        </div>
+        <p style="font-size:11.5px; color:var(--text-dim); margin:0;">
+          ℹ️ Les profils concernés verront une notification de suppression (avec ce motif) dans leur bandeau d'alertes sur le tableau de bord.
+        </p>
+        <div id="adminDelPendingFeedback" style="display:none; font-size:12px; padding:8px 10px; border-radius:6px; margin-top:10px;"></div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn btn-outline" onclick="closeAdminDeletePendingModal()">Annuler</button>
+        <button type="button" class="btn btn-danger" onclick="submitAdminDeletePendingItem()" style="background:#dc2626; color:#fff; border:none;">🗑️ Supprimer définitivement</button>
       </div>
     </div>
   </div>
@@ -4885,6 +4914,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=113"></script>
+  <script src="app.js?v=114"></script>
 </body>
 </html>
