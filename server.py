@@ -11359,7 +11359,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 conn.close()
                 return self._send_json({"error": "profile_id requis."}, 400)
 
-            c.execute("SELECT sender_id, receiver_id FROM match_requests WHERE id = ?", (req_id,))
+            c.execute("SELECT sender_id, receiver_id, validated_classes, validated_ai_classes FROM match_requests WHERE id = ?", (req_id,))
             mr = c.fetchone()
             if not mr:
                 conn.close()
@@ -11367,7 +11367,27 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if int(mr["sender_id"]) == pid:
                 c.execute("UPDATE match_requests SET sender_allow_ai = ? WHERE id = ?", (allow_ai, req_id))
             elif int(mr["receiver_id"]) == pid:
-                c.execute("UPDATE match_requests SET receiver_allow_ai = ? WHERE id = ?", (allow_ai, req_id))
+                # Mettre aussi à jour validated_ai_classes pour que r["i_allow_ai"] reflète immédiatement le choix
+                try:
+                    raw_vc = json.loads(mr["validated_classes"]) if mr["validated_classes"] and mr["validated_classes"] != "ALL" else [1, 2, 3, 4, 5, 9]
+                    vc_list = raw_vc if isinstance(raw_vc, list) else [1, 2, 3, 4, 5, 9]
+                except Exception:
+                    vc_list = [1, 2, 3, 4, 5, 9]
+                try:
+                    vai_map = json.loads(mr["validated_ai_classes"]) if mr["validated_ai_classes"] else {}
+                    if not isinstance(vai_map, dict):
+                        vai_map = {}
+                except Exception:
+                    vai_map = {}
+                if allow_ai == 1:
+                    if not vai_map or not any(vai_map.values()):
+                        vai_map = {str(cl): True for cl in vc_list}
+                else:
+                    vai_map = {str(cl): False for cl in (list(vai_map.keys()) or vc_list)}
+                c.execute(
+                    "UPDATE match_requests SET receiver_allow_ai = ?, validated_ai_classes = ? WHERE id = ?",
+                    (allow_ai, json.dumps(vai_map), req_id),
+                )
             else:
                 conn.close()
                 return self._send_json({"error": "Ce profil ne fait pas partie de ce match."}, 403)
