@@ -9302,6 +9302,11 @@ function renderMatchRequests(data) {
       if (btnRec && btnRec.classList.contains('active')) {
         switchMatchSubTab('sent');
       }
+    } else if (sentSplit.latest.length === 0 && recSplit.latest.length > 0 && !window._showSentMatchHistory) {
+      const btnSent = document.getElementById('btnTabSentMatches') || document.getElementById('btnTabRequestsSent');
+      if (btnSent && btnSent.classList.contains('active')) {
+        switchMatchSubTab('received');
+      }
     }
   }
 
@@ -11586,14 +11591,14 @@ function renderAffinityResults(data, options = {}) {
     restBadge.textContent = modeBadgeLabel;
   }
 
-  renderThematiquesAndSujets(data);
+  renderThematiquesAndSujets(data, rawMode);
 
   // 6. Restitution : Comparaison Détaillée Question par Question
   renderQuestionsDetailSection(data, rawMode);
 }
 
 // Rendu des barres de progression en pourcentage par thématique et sujet
-function renderThematiquesAndSujets(data) {
+function renderThematiquesAndSujets(data, modeOverride) {
   const container = document.getElementById('themasSujetsList');
   if (!container) return;
 
@@ -11608,7 +11613,7 @@ function renderThematiquesAndSujets(data) {
   }
 
   // Vérifier si l'autorisation "Détail" est active pour ce rapport
-  const rawMode = data.restitution_mode;
+  const rawMode = (modeOverride !== undefined && modeOverride !== null) ? modeOverride : data.restitution_mode;
   const hasDetailAccess = qDetails.length > 0 && (
     typeof rawMode === 'string'
       ? rawMode.toLowerCase() === 'detail'
@@ -11690,10 +11695,10 @@ function renderQuestionsDetailSection(data, mode) {
 
   const questions = data.questions_details || [];
   let shouldShow = questions.length > 0;
-  if (mode === 'percentage') {
+  if (typeof mode === 'string' && mode.toLowerCase() === 'percentage') {
     shouldShow = false;
   } else if (typeof mode === 'object' && mode !== null) {
-    shouldShow = Object.values(mode).some(m => m === 'detail') && questions.length > 0;
+    shouldShow = Object.values(mode).some(m => String(m).toLowerCase() === 'detail') && questions.length > 0;
   }
 
   if (!shouldShow || questions.length === 0) {
