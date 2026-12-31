@@ -11599,6 +11599,7 @@ function renderThematiquesAndSujets(data) {
 
   const thematiques = data.thematiques || {};
   const sujetsMap = data.sujets || {};
+  const qDetails = Array.isArray(data.questions_details) ? data.questions_details : [];
 
   const entries = Object.entries(thematiques);
   if (entries.length === 0) {
@@ -11606,9 +11607,21 @@ function renderThematiquesAndSujets(data) {
     return;
   }
 
+  // Vérifier si l'autorisation "Détail" est active pour ce rapport
+  const rawMode = data.restitution_mode;
+  const hasDetailAccess = qDetails.length > 0 && (
+    typeof rawMode === 'string'
+      ? rawMode.toLowerCase() === 'detail'
+      : (rawMode && typeof rawMode === 'object'
+          ? Object.values(rawMode).some(m => String(m).toLowerCase() === 'detail')
+          : true)
+  );
+
   container.innerHTML = entries.map(([thName, thScore]) => {
     const sujetsForTh = sujetsMap[thName] || {};
     const sujetsEntries = Object.entries(sujetsForTh);
+    const thArg = encodeURIComponent(thName);
+    const thHasQ = hasDetailAccess && qDetails.some(q => q.thematique === thName);
 
     const getScoreColor = (sc) => {
       if (sc >= 80) return 'var(--accent-teal)';
@@ -11619,10 +11632,15 @@ function renderThematiquesAndSujets(data) {
 
     const sujetsHtml = sujetsEntries.map(([sName, sScore]) => {
       const col = getScoreColor(sScore);
+      const sArg = encodeURIComponent(sName);
+      const sHasQ = hasDetailAccess && qDetails.some(q => q.thematique === thName && q.sujet === sName);
+      const clickAttr = sHasQ
+        ? `onclick="openDetailForAffinityGroup(decodeURIComponent('${thArg}'), decodeURIComponent('${sArg}'))" title="Cliquer pour voir le détail des questions/réponses de « ${escapeHtml(sName)} »" style="margin-top:7px; font-size:12px; cursor:pointer; padding:4px 6px; border-radius:6px; transition:background 0.15s;" onmouseover="this.style.background='rgba(56,189,248,0.09)'" onmouseout="this.style.background='transparent'"`
+        : `style="margin-top:7px; font-size:12px;"`;
       return `
-        <div class="sujet-progress-row" style="margin-top:7px; font-size:12px;">
-          <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
-            <span style="color:var(--text-main);">${sName}</span>
+        <div class="sujet-progress-row" ${clickAttr}>
+          <div style="display:flex; justify-content:space-between; margin-bottom:3px; gap:8px;">
+            <span style="color:var(--text-main);">${escapeHtml(sName)}${sHasQ ? ' <span style="opacity:0.65; font-size:10.5px;">🔍</span>' : ''}</span>
             <strong style="color:${col};">${sScore}%</strong>
           </div>
           <div style="height:5px; background:rgba(255,255,255,0.06); border-radius:3px; overflow:hidden;">
@@ -11632,10 +11650,14 @@ function renderThematiquesAndSujets(data) {
       `;
     }).join('');
 
+    const thClickAttr = thHasQ
+      ? `onclick="openDetailForAffinityGroup(decodeURIComponent('${thArg}'), '')" title="Cliquer pour voir le détail des questions/réponses de « ${escapeHtml(thName)} »" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.05); padding:4px 6px 8px 6px; border-radius:6px; cursor:pointer; transition:background 0.15s;" onmouseover="this.style.background='rgba(56,189,248,0.09)'" onmouseout="this.style.background='transparent'"`
+      : `style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;"`;
+
     return `
       <div class="thema-detail-card" style="background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:10px; padding:14px; margin-bottom:12px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;">
-          <span style="font-weight:700; font-size:13.5px; color:var(--text-bright);">${thName}</span>
+        <div ${thClickAttr}>
+          <span style="font-weight:700; font-size:13.5px; color:var(--text-bright);">${escapeHtml(thName)}${thHasQ ? ' <span style="opacity:0.7; font-size:11px; font-weight:500;">🔍</span>' : ''}</span>
           <span class="badge-soft" style="font-weight:700; font-size:12.5px; color:${getScoreColor(thScore)};">${thScore}%</span>
         </div>
         <div style="display:flex; flex-direction:column; gap:4px;">
@@ -11645,6 +11667,21 @@ function renderThematiquesAndSujets(data) {
     `;
   }).join('');
 }
+
+function openDetailForAffinityGroup(thName, sName = '') {
+  const sec = document.getElementById('questionsDetailSection');
+  if (!sec || sec.style.display === 'none') return;
+  const selThema = document.getElementById('selectThemaQuestionDetail');
+  const inpSearch = document.getElementById('inputSearchQuestionDetail');
+  const selType = document.getElementById('selectTypeQuestionDetail');
+  if (selThema && thName) selThema.value = thName;
+  if (inpSearch) inpSearch.value = '';
+  if (selType) selType.value = 'ALL';
+  state.currentDetailSujetFilter = sName || '';
+  filterQuestionsDetailView();
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+window.openDetailForAffinityGroup = openDetailForAffinityGroup;
 
 // Rendu et filtrage de la section détaillée question par question
 function renderQuestionsDetailSection(data, mode) {
@@ -11667,6 +11704,7 @@ function renderQuestionsDetailSection(data, mode) {
   sec.style.display = 'block';
   state.currentQuestionsDetails = questions;
   state.currentQuestionsAffinityResult = data;
+  state.currentDetailSujetFilter = '';
 
   // Remplir le sélecteur de thématiques
   const selectThema = document.getElementById('selectThemaQuestionDetail');
@@ -11687,6 +11725,7 @@ function filterQuestionsDetailView() {
   const searchVal = (document.getElementById('inputSearchQuestionDetail')?.value || '').trim().toLowerCase();
   const selectedThema = document.getElementById('selectThemaQuestionDetail')?.value || 'ALL';
   const selectedType = document.getElementById('selectTypeQuestionDetail')?.value || 'ALL';
+  const selectedSujet = state.currentDetailSujetFilter || '';
 
   const data = state.currentQuestionsAffinityResult || {};
   const p1Pseudo = data.profile1?.pseudo || 'Demandeur';
@@ -11694,6 +11733,7 @@ function filterQuestionsDetailView() {
 
   const filtered = questions.filter(q => {
     if (selectedThema !== 'ALL' && q.thematique !== selectedThema) return false;
+    if (selectedSujet && q.sujet !== selectedSujet) return false;
     if (selectedType === 'G' && q.type !== 'G') return false;
     if (selectedType === 'MULTI' && q.type === 'G') return false;
     if (searchVal) {

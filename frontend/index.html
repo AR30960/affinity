@@ -3867,7 +3867,7 @@
         <a href="#" onclick="openLegalModal('cgu'); return false;" style="color:inherit; text-decoration:underline; opacity:0.85;">CGU (+18 ans)</a>
       </div>
       <div id="authVersionLabel" style="margin-top: 8px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.135 &bull; 31/12/2026
+        Version 1.0.136 &bull; 31/12/2026
       </div>
     </div>
 
@@ -4413,7 +4413,7 @@
               </div>
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <input type="text" id="inputSearchQuestionDetail" class="form-input" placeholder="🔍 Rechercher dans les questions..." oninput="filterQuestionsDetailView()" style="font-size:12px; padding:5px 10px; width:190px;">
-                <select id="selectThemaQuestionDetail" class="custom-select" onchange="filterQuestionsDetailView()" style="font-size:12px; padding:5px 10px;">
+                <select id="selectThemaQuestionDetail" class="custom-select" onchange="state.currentDetailSujetFilter=''; filterQuestionsDetailView()" style="font-size:12px; padding:5px 10px;">
                   <option value="ALL">Toutes les thématiques</option>
                 </select>
                 <select id="selectTypeQuestionDetail" class="custom-select" onchange="filterQuestionsDetailView()" style="font-size:12px; padding:5px 10px;">
@@ -5045,6 +5045,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=129"></script>
+  <script src="app.js?v=130"></script>
 </body>
 </html>
