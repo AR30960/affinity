@@ -7239,7 +7239,7 @@ function renderQuestionsDeck() {
     V: '(V) Par le passé, l’avez-vous déjà fait ?',
     A: '(A) Aujourd’hui, le faites-vous ?',
     D: '(D) À l’avenir, en avez-vous envie ?',
-    P: '(P) Vis-à-vis de votre partenaire, quelle est votre position ?'
+    P: '(P) Si votre partenaire pratique ou aime cela :'
   };
 
   const axisMetaLabelsByProfile = {
@@ -7247,13 +7247,13 @@ function renderQuestionsDeck() {
       V: '(V) Par le passé, était-ce votre cas ?',
       A: '(A) Aujourd’hui, est-ce votre cas ?',
       D: '(D) À l’avenir, quelle attitude souhaitez-vous ?',
-      P: '(P) Vis-à-vis de votre partenaire, quelle est votre position ?'
+      P: '(P) Si votre partenaire pratique ou aime cela :'
     },
     valeurs: {
       V: '(V) Par le passé, quelle importance cela avait-il ?',
       A: '(A) Aujourd’hui, quelle importance cela a-t-il ?',
       D: '(D) À l’avenir, quelle importance voulez-vous lui donner ?',
-      P: '(P) Vis-à-vis de votre partenaire, quelle est votre position ?'
+      P: '(P) Si votre partenaire pratique ou aime cela :'
     },
     partenaire: {
       V: '(V) Par le passé, avez-vous connu ce profil ?',
@@ -11995,7 +11995,7 @@ function renderBankSubCard(sq) {
   const isMulti = (sq.type === 'M' || sq.type === 'MULTI');
   const sqAxesStr = isMulti ? resolveQuestionEnabledAxes(sq).join('-') : 'V-A-D-P';
   const typeBadgeHtml = isMulti
-    ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Vis-à-vis de votre partenaire, quelle est votre position ?">Multi-Axes (${sqAxesStr})</span>`
+    ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Si votre partenaire pratique ou aime cela :">Multi-Axes (${sqAxesStr})</span>`
     : (sq.type === 'G' 
         ? '<span class="badge-tag type">Goût (G)</span>' 
         : (sq.type === 'P'
@@ -12157,7 +12157,7 @@ function renderBankDeck() {
       const isMulti = (mainQ.type === 'M' || mainQ.type === 'MULTI');
       const mainAxesStr = isMulti ? resolveQuestionEnabledAxes(mainQ).join('-') : 'V-A-D-P';
       const typeBadgeHtml = isMulti
-        ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Vis-à-vis de votre partenaire, quelle est votre position ?">Multi-Axes (${mainAxesStr})</span>`
+        ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Si votre partenaire pratique ou aime cela :">Multi-Axes (${mainAxesStr})</span>`
         : (mainQ.type === 'G' 
             ? '<span class="badge-tag type">Goût (G)</span>' 
             : (mainQ.type === 'P'
@@ -13979,7 +13979,7 @@ function renderPendingQuestionsTable() {
     const isMulti = (q.type === 'M' || q.type === 'MULTI');
     const qAxesStr = isMulti ? resolveQuestionEnabledAxes(q).join('-') : 'V-A-D-P';
     const typeBadgeHtml = isMulti
-      ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Vis-à-vis de votre partenaire, quelle est votre position ?">Multi-Axes (${qAxesStr})</span>`
+      ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Si votre partenaire pratique ou aime cela :">Multi-Axes (${qAxesStr})</span>`
       : (q.type === 'P'
           ? '<span class="badge-tag type" style="background:rgba(59,130,246,0.18); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">Sur Moi (P)</span>'
           : (q.type === 'T'
