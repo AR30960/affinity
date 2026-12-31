@@ -1063,6 +1063,12 @@ def init_db():
         c.execute("ALTER TABLE profiles ADD COLUMN code_profil TEXT")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_code_profil ON profiles(code_profil)")
         conn.commit()
+    if "consent_accepted_at" not in existing_cols:
+        c.execute("ALTER TABLE profiles ADD COLUMN consent_accepted_at TEXT")
+        conn.commit()
+    if "consent_version" not in existing_cols:
+        c.execute("ALTER TABLE profiles ADD COLUMN consent_version TEXT")
+        conn.commit()
     if "password_hash" not in existing_cols:
         c.execute("ALTER TABLE profiles ADD COLUMN password_hash TEXT")
         conn.commit()
@@ -7324,6 +7330,34 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     if prof:
                         return self._send_json(prof)
                     return self._send_json({"error": "Profil introuvable"}, 404)
+                elif len(parts) == 5 and parts[4] == "export":
+                    curr_user = self.get_current_user()
+                    if not curr_user or (curr_user.get("role") != "admin" and int(curr_user.get("id") or 0) != pid):
+                        conn.close()
+                        return self._send_json({"error": "Accès non autorisé."}, 403)
+                    prof_row = c.execute("SELECT id, code_profil, pseudo, role, email, created_at, last_login_at, consent_accepted_at, consent_version FROM profiles WHERE id = ?", (pid,)).fetchone()
+                    if not prof_row:
+                        conn.close()
+                        return self._send_json({"error": "Profil introuvable."}, 404)
+                    ic_row = c.execute("SELECT * FROM identity_cards WHERE profile_id = ?", (pid,)).fetchone()
+                    pqa_row = c.execute("SELECT * FROM profile_question_access WHERE profile_id = ?", (pid,)).fetchone()
+                    id_self = [dict(r) for r in c.execute("SELECT * FROM identity_answers_self WHERE profile_id = ?", (pid,)).fetchall()]
+                    id_part = [dict(r) for r in c.execute("SELECT * FROM identity_answers_partner WHERE profile_id = ?", (pid,)).fetchall()]
+                    ans_rows = [dict(r) for r in c.execute("SELECT question_id, axis, value, is_private FROM answers WHERE profile_id = ?", (pid,)).fetchall()]
+                    note_rows = [dict(r) for r in c.execute("SELECT question_id, note_text, updated_at FROM answer_notes WHERE profile_id = ?", (pid,)).fetchall()]
+                    match_rows = [dict(r) for r in c.execute("SELECT id, sender_id, receiver_id, status, proposed_classes, validated_classes, created_at, responded_at FROM match_requests WHERE sender_id = ? OR receiver_id = ?", (pid, pid)).fetchall()]
+                    conn.close()
+                    return self._send_json({
+                        "exported_at": datetime.now(timezone.utc).isoformat(),
+                        "profile": dict(prof_row),
+                        "identity_card": dict(ic_row) if ic_row else None,
+                        "question_access": dict(pqa_row) if pqa_row else None,
+                        "identity_answers_self": id_self,
+                        "identity_answers_partner": id_part,
+                        "answers": ans_rows,
+                        "answer_notes": note_rows,
+                        "match_requests": match_rows,
+                    })
                 elif len(parts) == 5 and parts[4] == "admin-notices":
                     curr_user = self.get_current_user()
                     if curr_user and curr_user.get("role") != "admin" and int(curr_user.get("id") or 0) != pid:
@@ -8719,6 +8753,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             pseudo = str(data.get("pseudo", "")).strip()
             password = str(data.get("password", "")).strip()
             email = str(data.get("email", "")).strip() or None
+            consent_accepted = bool(data.get("consent_accepted"))
             
             if not pseudo:
                 conn.close()
@@ -8726,6 +8761,9 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             if not password or len(password) < 4:
                 conn.close()
                 return self._send_json({"error": "Le mot de passe doit contenir au moins 4 caractères."}, 400)
+            if not consent_accepted:
+                conn.close()
+                return self._send_json({"error": "Vous devez certifier avoir 18 ans ou plus, accepter les CGU et consentir au traitement de vos données."}, 400)
 
             c.execute("SELECT id FROM profiles WHERE LOWER(TRIM(pseudo)) = LOWER(?)", (pseudo,))
             if c.fetchone():
@@ -8733,9 +8771,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                 return self._send_json({"error": "Ce pseudo est déjà utilisé. Le pseudo doit être unique."}, 409)
             
             salt, p_hash = hash_password(password)
+            consent_ts = datetime.now(timezone.utc).isoformat()
             try:
-                c.execute("INSERT INTO profiles (pseudo, avatar, role, password_hash, salt, email) VALUES (?, 'user', 'guest', ?, ?, ?)",
-                          (pseudo, p_hash, salt, email))
+                c.execute(
+                    "INSERT INTO profiles (pseudo, avatar, role, password_hash, salt, email, consent_accepted_at, consent_version) VALUES (?, 'user', 'guest', ?, ?, ?, ?, '1.0')",
+                    (pseudo, p_hash, salt, email, consent_ts)
+                )
                 pid = c.lastrowid
                 code_prof = f"AFF-{pid}"
                 c.execute("UPDATE profiles SET code_profil = ? WHERE id = ?", (code_prof, pid))
@@ -11656,7 +11697,44 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
     def do_DELETE(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        if path.startswith("/api/profiles/"):
+        if path.startswith("/api/profiles/") and path.endswith("/self-delete"):
+            cur_u = self.get_current_user()
+            try:
+                pid = int(path.split("/")[3])
+            except (ValueError, IndexError):
+                return self._send_json({"error": "Identifiant de profil invalide."}, 400)
+            if not cur_u or int(cur_u.get("id") or 0) != pid:
+                return self._send_json({"error": "Vous ne pouvez supprimer que votre propre compte."}, 403)
+            if cur_u.get("role") == "admin":
+                return self._send_json({"error": "Un compte administrateur ne peut pas s'auto-supprimer depuis l'interface."}, 403)
+            conn = get_db()
+            c = conn.cursor()
+            for tbl in (
+                "answer_notes", "answers", "identity_answers_self", "identity_answers_partner",
+                "identity_cards", "profile_question_access", "admin_access_requests",
+                "admin_deletion_notices", "sessions", "connection_history",
+            ):
+                try:
+                    c.execute(f"DELETE FROM {tbl} WHERE profile_id = ?", (pid,))
+                except Exception:
+                    pass
+            try:
+                c.execute("DELETE FROM match_requests WHERE sender_id = ? OR receiver_id = ?", (pid, pid))
+            except Exception:
+                pass
+            c.execute("DELETE FROM profiles WHERE id = ?", (pid,))
+            log_user_action(
+                c, None, "RGPD",
+                action_category="suppression",
+                action_type="SUPPRESSION_COMPTE_RGPD",
+                summary=f"Suppression volontaire du compte #{pid} par son titulaire (droit à l'effacement RGPD)",
+                target_id=str(pid),
+                target_label=f"Compte #{pid}",
+            )
+            conn.commit()
+            conn.close()
+            return self._send_json({"success": True, "deleted_id": pid})
+        elif path.startswith("/api/profiles/"):
             pid = int(path.split("/")[3])
             conn = get_db()
             c = conn.cursor()

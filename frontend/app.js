@@ -3377,10 +3377,19 @@ function setupAuthListeners() {
       e.preventDefault();
       const pseudo = document.getElementById('regPseudo').value.trim();
       const password = document.getElementById('regPassword').value.trim();
+      const consentCb = document.getElementById('regConsentCheckbox');
       const feedback = document.getElementById('registerFeedback');
       const btnSubmit = document.getElementById('btnSubmitRegister');
 
       if (!pseudo || !password) return;
+      if (consentCb && !consentCb.checked) {
+        feedback.textContent = 'Vous devez certifier avoir 18 ans ou plus, accepter les CGU et consentir au traitement de vos données.';
+        feedback.style.display = 'block';
+        feedback.style.background = 'rgba(239, 68, 68, 0.15)';
+        feedback.style.color = '#ef4444';
+        feedback.style.border = '1px solid rgba(239, 68, 68, 0.3)';
+        return;
+      }
       btnSubmit.disabled = true;
       btnSubmit.textContent = 'Création en cours...';
       feedback.style.display = 'none';
@@ -3389,7 +3398,7 @@ function setupAuthListeners() {
         const res = await fetch(`${API_BASE}/api/auth/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pseudo, password })
+          body: JSON.stringify({ pseudo, password, consent_accepted: true })
         });
         const data = await res.json();
         if (!res.ok) {
@@ -6015,6 +6024,136 @@ async function dismissAdminNotice(noticeId) {
   }
 }
 
+// ==========================================================================
+// MENTIONS LÉGALES, RGPD, CGU, EXPORT & SUPPRESSION DE COMPTE
+// ==========================================================================
+function openLegalModal(tabName = 'mentions') {
+  const modal = document.getElementById('modalLegalDocs');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  switchLegalTab(tabName);
+}
+
+function closeLegalModal() {
+  const modal = document.getElementById('modalLegalDocs');
+  if (modal) modal.style.display = 'none';
+}
+
+function switchLegalTab(tabName) {
+  const panes = {
+    mentions: document.getElementById('legalPaneMentions'),
+    privacy: document.getElementById('legalPanePrivacy'),
+    cgu: document.getElementById('legalPaneCgu'),
+  };
+  const btns = {
+    mentions: document.getElementById('btnLegalTabMentions'),
+    privacy: document.getElementById('btnLegalTabPrivacy'),
+    cgu: document.getElementById('btnLegalTabCgu'),
+  };
+  Object.keys(panes).forEach(k => {
+    if (panes[k]) panes[k].style.display = (k === tabName) ? 'block' : 'none';
+    if (btns[k]) {
+      btns[k].classList.toggle('btn-primary', k === tabName);
+      btns[k].classList.toggle('btn-outline', k !== tabName);
+    }
+  });
+}
+
+async function exportMyProfileData() {
+  const pid = state.activeProfileId || state.currentUser?.id;
+  if (!pid) return;
+  try {
+    const res = await authFetch(`${API_BASE}/api/profiles/${pid}/export`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Impossible d'exporter vos données.");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `affinity_mes_donnees_${pid}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('Vos données ont été exportées au format JSON.', 'success');
+  } catch (err) {
+    showToast(err.message || "Erreur lors de l'export.", 'error');
+  }
+}
+
+function openDeleteMyAccountModal() {
+  const u = state.currentUser;
+  if (!u) return;
+  if (u.role === 'admin' && (!state.simulatedProfileId || state.simulatedProfileId === u.id)) {
+    showToast("Un compte administrateur ne peut pas s'auto-supprimer depuis l'interface.", 'warning');
+    return;
+  }
+  const modal = document.getElementById('modalDeleteMyAccount');
+  if (!modal) return;
+  document.getElementById('deleteMyAccountPseudoHint').textContent = u.pseudo || '';
+  document.getElementById('deleteMyAccountConfirmInput').value = '';
+  const fb = document.getElementById('deleteMyAccountFeedback');
+  if (fb) { fb.style.display = 'none'; fb.textContent = ''; }
+  modal.style.display = 'flex';
+}
+
+function closeDeleteMyAccountModal() {
+  const modal = document.getElementById('modalDeleteMyAccount');
+  if (modal) modal.style.display = 'none';
+}
+
+async function submitDeleteMyAccount() {
+  const u = state.currentUser;
+  if (!u) return;
+  const typed = (document.getElementById('deleteMyAccountConfirmInput')?.value || '').trim();
+  const fb = document.getElementById('deleteMyAccountFeedback');
+  if (typed !== (u.pseudo || '').trim()) {
+    if (fb) {
+      fb.textContent = "Le pseudo saisi ne correspond pas exactement à votre pseudo.";
+      fb.style.display = 'block';
+      fb.style.background = 'rgba(239,68,68,0.15)';
+      fb.style.color = '#fca5a5';
+    }
+    return;
+  }
+  try {
+    const res = await authFetch(`${API_BASE}/api/profiles/${u.id}/self-delete`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) {
+      if (fb) {
+        fb.textContent = data.error || 'Suppression impossible.';
+        fb.style.display = 'block';
+        fb.style.background = 'rgba(239,68,68,0.15)';
+        fb.style.color = '#fca5a5';
+      }
+      return;
+    }
+    closeDeleteMyAccountModal();
+    stopInactivityWatcher();
+    removeAuthToken();
+    state.currentUser = null;
+    state.activeProfileId = null;
+    state.realAdminId = null;
+    if (typeof closeClioDock === 'function') closeClioDock(true);
+    openAuthModal();
+    showToast('Votre compte et toutes vos données ont été définitivement supprimés.', 'info');
+  } catch (err) {
+    if (fb) {
+      fb.textContent = 'Erreur réseau, veuillez réessayer.';
+      fb.style.display = 'block';
+      fb.style.background = 'rgba(239,68,68,0.15)';
+      fb.style.color = '#fca5a5';
+    }
+  }
+}
+
+window.openLegalModal = openLegalModal;
+window.closeLegalModal = closeLegalModal;
+window.switchLegalTab = switchLegalTab;
+window.exportMyProfileData = exportMyProfileData;
+window.openDeleteMyAccountModal = openDeleteMyAccountModal;
+window.closeDeleteMyAccountModal = closeDeleteMyAccountModal;
+window.submitDeleteMyAccount = submitDeleteMyAccount;
 window.openAdminDeletePendingModal = openAdminDeletePendingModal;
 window.closeAdminDeletePendingModal = closeAdminDeletePendingModal;
 window.submitAdminDeletePendingItem = submitAdminDeletePendingItem;

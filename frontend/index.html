@@ -145,6 +145,13 @@
         <div class="status-badge-live" id="sidebarLiveBadge">
           <span class="pulse-dot"></span> Système local connecté
         </div>
+        <div style="margin-top:8px; display:flex; flex-wrap:wrap; justify-content:center; gap:6px; font-size:10.5px; color:var(--text-dim);">
+          <a href="#" onclick="openLegalModal('mentions'); return false;" style="color:inherit; text-decoration:underline; opacity:0.8;">Mentions légales</a>
+          <span style="opacity:0.4;">&bull;</span>
+          <a href="#" onclick="openLegalModal('privacy'); return false;" style="color:inherit; text-decoration:underline; opacity:0.8;">Confidentialité</a>
+          <span style="opacity:0.4;">&bull;</span>
+          <a href="#" onclick="openLegalModal('cgu'); return false;" style="color:inherit; text-decoration:underline; opacity:0.8;">CGU (+18)</a>
+        </div>
       </div>
     </aside>
 
@@ -666,6 +673,20 @@
                   <div class="ckp-save-hint">Sauvegarde : cliquez sur l'icône 💾 en haut à droite</div>
                 </div>
               </form>
+              <div style="padding: 10px 16px; border-top: 1px solid rgba(255,255,255,0.06); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; font-size:11.5px; color:var(--text-dim);">
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                  <span>🛡️ <strong>RGPD :</strong></span>
+                  <a href="#" onclick="openLegalModal('privacy'); return false;" style="color:#93c5fd; text-decoration:underline;">Confidentialité</a>
+                  <span>&bull;</span>
+                  <a href="#" onclick="openLegalModal('cgu'); return false;" style="color:#93c5fd; text-decoration:underline;">CGU (+18)</a>
+                  <span>&bull;</span>
+                  <a href="#" onclick="openLegalModal('mentions'); return false;" style="color:#93c5fd; text-decoration:underline;">Mentions légales</a>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-xs btn-outline" onclick="exportMyProfileData()" title="Télécharger une copie JSON de vos données personnelles">📥 Exporter mes données</button>
+                  <button type="button" class="btn btn-xs btn-outline" style="border-color:rgba(248,113,113,0.45); color:#f87171;" onclick="openDeleteMyAccountModal()" title="Supprimer définitivement mon compte et toutes mes données">🗑️ Supprimer mon compte</button>
+                </div>
+              </div>
             </div>
 
             <!-- COLONNE DROITE : Système d'onglets compacts & Graphiques avec Coches -->
@@ -3778,10 +3799,14 @@
           <label for="regPseudo" style="display: block; font-size: 0.85rem; margin-bottom: 6px; font-weight: 500;">Votre Pseudo *</label>
           <input type="text" id="regPseudo" class="form-input" placeholder="Ex: Julie, Marc..." required autocomplete="nickname">
         </div>
-        <div class="form-group" style="margin-bottom: 20px;">
+        <div class="form-group" style="margin-bottom: 14px;">
           <label for="regPassword" style="display: block; font-size: 0.85rem; margin-bottom: 6px; font-weight: 500;">Créer un mot de passe *</label>
           <input type="password" id="regPassword" class="form-input" placeholder="Au moins 4 caractères" required autocomplete="new-password">
         </div>
+        <label for="regConsentCheckbox" style="display: flex; align-items: flex-start; gap: 9px; margin-bottom: 16px; font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; cursor: pointer;">
+          <input type="checkbox" id="regConsentCheckbox" required style="margin-top: 3px; accent-color: #a855f7; flex-shrink: 0;">
+          <span>Je certifie avoir <strong>18 ans ou plus</strong>, j’accepte les <a href="#" onclick="openLegalModal('cgu'); return false;" style="color:#93c5fd; text-decoration:underline;">CGU</a> et la <a href="#" onclick="openLegalModal('privacy'); return false;" style="color:#93c5fd; text-decoration:underline;">Politique de confidentialité</a>, et je consens explicitement au traitement de mes réponses (y compris personnelles et intimes) dans le cadre d’Affinity (art. 9 RGPD).</span>
+        </label>
         <div id="registerFeedback" class="auth-feedback" style="display: none; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.85rem;"></div>
         <button type="submit" class="btn btn-secondary" id="btnSubmitRegister" style="width: 100%; justify-content: center; padding: 12px; font-size: 1rem;">
           <span>✨</span> Créer mon profil Invité
@@ -3832,8 +3857,15 @@
           ← Annuler et revenir
         </button>
       </form>
-      <div id="authVersionLabel" style="margin-top: 14px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.118 &bull; 31/12/2026
+      <div style="margin-top: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; font-size: 11px; color: var(--text-dim);">
+        <a href="#" onclick="openLegalModal('mentions'); return false;" style="color:inherit; text-decoration:underline; opacity:0.85;">Mentions légales</a>
+        <span style="opacity:0.4;">&bull;</span>
+        <a href="#" onclick="openLegalModal('privacy'); return false;" style="color:inherit; text-decoration:underline; opacity:0.85;">Confidentialité (RGPD)</a>
+        <span style="opacity:0.4;">&bull;</span>
+        <a href="#" onclick="openLegalModal('cgu'); return false;" style="color:inherit; text-decoration:underline; opacity:0.85;">CGU (+18 ans)</a>
+      </div>
+      <div id="authVersionLabel" style="margin-top: 8px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
+        Version 1.0.119 &bull; 31/12/2026
       </div>
     </div>
 
@@ -3843,6 +3875,82 @@
         <span>Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
         <span aria-hidden="true">&nbsp;&nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp;&nbsp;</span>
         <span aria-hidden="true">Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. Si vous voulez faire partie de notre équipe pour participer aux tests contacter nous à l'adresse suivante : <a href="mailto:affinity30@outlook.fr">affinity30@outlook.fr</a>. Vous souhaitant de joyeuses fêtes de fin d'année. A bientôt</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE : DOCUMENTS LÉGAUX (MENTIONS LÉGALES, RGPD, CGU) -->
+  <div id="modalLegalDocs" class="modal-backdrop" style="display: none; z-index: 2800;">
+    <div class="modal-card" style="max-width: 760px; max-height: 88vh; display: flex; flex-direction: column;">
+      <div class="modal-header" style="flex-shrink: 0;">
+        <h3 style="margin:0; font-size:17px; color:var(--text-bright);">⚖️ Informations légales &amp; Protection des données</h3>
+        <button type="button" class="btn-close-modal" onclick="closeLegalModal()">✕</button>
+      </div>
+      <div style="display:flex; gap:8px; padding:12px 20px 0 20px; border-bottom:1px solid var(--border-subtle); flex-shrink:0; flex-wrap:wrap;">
+        <button type="button" class="btn btn-xs btn-outline" id="btnLegalTabMentions" onclick="switchLegalTab('mentions')">📜 Mentions légales</button>
+        <button type="button" class="btn btn-xs btn-outline" id="btnLegalTabPrivacy" onclick="switchLegalTab('privacy')">🔒 Confidentialité (RGPD)</button>
+        <button type="button" class="btn btn-xs btn-outline" id="btnLegalTabCgu" onclick="switchLegalTab('cgu')">📋 CGU (+18 ans)</button>
+      </div>
+      <div class="modal-body" style="padding: 20px; overflow-y: auto; flex: 1 1 auto; min-height: 0; font-size: 13px; line-height: 1.6; color: var(--text-muted);">
+        <div id="legalPaneMentions">
+          <h4 style="color:var(--text-bright); margin-top:0;">Mentions légales (LCEN — art. 6)</h4>
+          <p><strong>Nom du service :</strong> Affinity (<code>https://affinity30.fr</code>)</p>
+          <p><strong>Éditeur &amp; Directeur de la publication :</strong> M. André ROGER — Contact : <a href="mailto:contact@affinity30.fr" style="color:#93c5fd;">contact@affinity30.fr</a>. Conformément à l’article 6-III-2 de la loi n° 2004-575 du 21 juin 2004 (LCEN), les coordonnées complètes de l’éditeur personne physique ont été transmises à l’hébergeur.</p>
+          <p><strong>Hébergement de l’application :</strong> Render Services, Inc. — 525 Brannan St, Suite 300, San Francisco, CA 94107, États-Unis (<a href="https://render.com" target="_blank" rel="noopener" style="color:#93c5fd;">render.com</a>).</p>
+          <p><strong>Nom de domaine &amp; messagerie :</strong> OVH SAS — 2 rue Kellermann, 59100 Roubaix, France (<a href="https://www.ovhcloud.com" target="_blank" rel="noopener" style="color:#93c5fd;">ovhcloud.com</a>).</p>
+          <p><strong>Propriété intellectuelle :</strong> La structure générale, la banque de questions, les textes et les éléments visuels d’Affinity sont protégés par le droit d’auteur. Toute reproduction sans autorisation est interdite.</p>
+          <p style="font-size:11.5px; opacity:0.8;"><em>Dernière mise à jour : 31/12/2026 — Document soumis à relecture juridique avant ouverture publique élargie.</em></p>
+        </div>
+
+        <div id="legalPanePrivacy" style="display:none;">
+          <h4 style="color:var(--text-bright); margin-top:0;">Politique de confidentialité (RGPD — art. 9 données sensibles)</h4>
+          <p><strong>1. Responsable du traitement :</strong> Éditeur d’Affinity (<a href="mailto:contact@affinity30.fr" style="color:#93c5fd;">contact@affinity30.fr</a>).</p>
+          <p><strong>2. Données collectées :</strong> Pseudo unique, identifiant anonyme (<code>AFF-xxxx</code>), adresse e-mail (optionnelle, utilisée uniquement pour la réinitialisation du mot de passe), informations de profil et de localisation, réponses et notes complémentaires aux questionnaires, demandes de match et journaux techniques de connexion.</p>
+          <p><strong>3. Données sensibles &amp; base légale (art. 9 RGPD) :</strong> Certaines catégories portent sur des préférences personnelles, l’orientation sexuelle, la vie intime, la santé ou les convictions. Leur traitement repose exclusivement sur votre <strong>consentement explicite</strong>. Par défaut, vos réponses aux catégories <strong>4 (Privées)</strong>, <strong>5 (À caractère sexuel)</strong> et <strong>9 (Interdits / Fantasmes)</strong> restent strictement <strong>privées</strong> et ne sont partagées qu’avec votre accord bilatéral.</p>
+          <p><strong>4. Utilisation de l’assistant IA :</strong> Lorsque vous interrogez l’assistant dans l’espace <em>Affinité</em>, un extrait pertinent de réponses autorisées peut être transmis au fournisseur IA configuré (ex. Google Gemini, OpenAI, Anthropic, Mistral ou Groq) <strong>sans jamais transmettre ni nom, ni pseudo, ni adresse e-mail</strong>.</p>
+          <p><strong>5. Sous-traitants &amp; hébergement :</strong> Render Services, Inc. (hébergement &amp; base persistante), OVH SAS (e-mail), et le fournisseur IA tiers éventuellement activé. Les transferts hors UE sont encadrés par les clauses contractuelles types des fournisseurs.</p>
+          <p><strong>6. Stockage local (cookies) :</strong> Affinity utilise uniquement le stockage technique du navigateur (<code>localStorage</code>) pour maintenir votre session active — aucun cookie publicitaire ni traceur d’audience tiers n’est utilisé.</p>
+          <p><strong>7. Durée de conservation &amp; droits :</strong> Vos données sont conservées tant que votre compte est actif. Vous pouvez à tout moment depuis <strong>Mon Profil</strong> : <strong>exporter vos données (JSON)</strong> ou <strong>supprimer définitivement votre compte</strong>. Pour toute autre demande (rectification, opposition, retrait du consentement), écrivez à <a href="mailto:contact@affinity30.fr" style="color:#93c5fd;">contact@affinity30.fr</a>. Vous disposez également du droit d’introduire une réclamation auprès de la <strong>CNIL</strong> (<a href="https://www.cnil.fr" target="_blank" rel="noopener" style="color:#93c5fd;">cnil.fr</a>).</p>
+          <p style="font-size:11.5px; opacity:0.8;"><em>Dernière mise à jour : 31/12/2026.</em></p>
+        </div>
+
+        <div id="legalPaneCgu" style="display:none;">
+          <h4 style="color:var(--text-bright); margin-top:0;">Conditions Générales d’Utilisation (CGU)</h4>
+          <p><strong>1. Accès réservé aux majeurs (+18 ans) :</strong> Affinity contient des questionnaires personnels, intimes et pour adultes. L’inscription et l’utilisation du service sont <strong>strictement interdites aux personnes de moins de 18 ans</strong>.</p>
+          <p><strong>2. Objet du service :</strong> Affinity est un outil d’exploration de compatibilités et d’affinités électives basé sur les réponses déclarées par ses membres. Il ne garantit aucun résultat, aucune rencontre et ne constitue en aucun cas un conseil médical, psychologique ou juridique.</p>
+          <p><strong>3. Profils IA :</strong> Certains profils de démonstration sont générés par intelligence artificielle et sont systématiquement identifiés par le badge visible <strong>🤖 IA</strong>.</p>
+          <p><strong>4. Confidentialité &amp; respect entre membres :</strong> Chaque membre s’engage à fournir des informations sincères, à ne pas usurper l’identité d’un tiers, à respecter la confidentialité des échanges et à n’avoir aucun propos illicite, haineux, violent ou contraire au consentement entre adultes.</p>
+          <p><strong>5. Modération &amp; suppression :</strong> L’administrateur peut modérer ou supprimer une demande en attente (avec motif affiché aux profils concernés) ou suspendre un compte en cas de non-respect des présentes CGU.</p>
+          <p><strong>6. Droit applicable :</strong> Les présentes CGU sont régies par le droit français.</p>
+          <p style="font-size:11.5px; opacity:0.8;"><em>Dernière mise à jour : 31/12/2026.</em></p>
+        </div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; flex-shrink:0;">
+        <button type="button" class="btn btn-primary" onclick="closeLegalModal()">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE : SUPPRIMER MON COMPTE (DROIT À L'EFFACEMENT RGPD) -->
+  <div id="modalDeleteMyAccount" class="modal-backdrop" style="display: none; z-index: 2810;">
+    <div class="modal-card" style="max-width: 460px;">
+      <div class="modal-header">
+        <h3 style="margin:0; font-size:16px; color:#f87171;">🗑️ Supprimer définitivement mon compte</h3>
+        <button type="button" class="btn-close-modal" onclick="closeDeleteMyAccountModal()">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 20px;">
+        <p style="font-size:13px; color:var(--text-muted); margin:0 0 12px 0; line-height:1.5;">
+          Cette action est <strong>irréversible</strong> : votre profil, votre fiche d’identité, toutes vos réponses, vos notes, vos demandes de match et vos sessions seront définitivement effacés.
+        </p>
+        <p style="font-size:12.5px; color:var(--text-dim); margin:0 0 8px 0;">
+          Pour confirmer, saisissez exactement votre pseudo : <strong id="deleteMyAccountPseudoHint" style="color:var(--text-bright);">-</strong>
+        </p>
+        <input type="text" id="deleteMyAccountConfirmInput" class="form-control" placeholder="Saisissez votre pseudo" autocomplete="off">
+        <div id="deleteMyAccountFeedback" style="display:none; font-size:12px; padding:8px 10px; border-radius:6px; margin-top:10px;"></div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn btn-outline" onclick="closeDeleteMyAccountModal()">Annuler</button>
+        <button type="button" class="btn btn-danger" onclick="submitDeleteMyAccount()" style="background:#dc2626; color:#fff; border:none;">🗑️ Supprimer mon compte</button>
       </div>
     </div>
   </div>
@@ -4914,6 +5022,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=114"></script>
+  <script src="app.js?v=115"></script>
 </body>
 </html>
