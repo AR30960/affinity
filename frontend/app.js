@@ -14238,34 +14238,51 @@ function closeEditGroupPropagateModal() {
 }
 
 async function saveEditedQuestionRequest(url, method, qData, isNew, qid) {
-  const fetcher = typeof authFetch === 'function' ? authFetch : fetch;
-  const res = await fetcher(url, {
-    method: method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(qData)
-  });
-  const resJson = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(resJson.error || (isNew ? 'Erreur lors de la création de la question' : 'Erreur lors de la modification de la question'));
-
-  const savedId = isNew ? resJson.id : qid;
-  const updAttached = Number(resJson.updated_attached_count || 0);
-  if (isNew) {
-    showToast(`Question #${savedId} créée avec succès !`);
-  } else if (updAttached > 0) {
-    showToast(`Question #${qid} et ses ${updAttached} question${updAttached > 1 ? 's' : ''} rattachée${updAttached > 1 ? 's' : ''} modifiées avec succès !`);
-  } else {
-    showToast(`Question #${qid} modifiée avec succès !`);
+  const btnSubmit = document.getElementById('btnSubmitQuestionForm');
+  const prevBtnText = btnSubmit ? btnSubmit.textContent : '';
+  if (btnSubmit) {
+    btnSubmit.disabled = true;
+    btnSubmit.textContent = '⏳ Enregistrement...';
   }
+  try {
+    const fetcher = typeof authFetch === 'function' ? authFetch : fetch;
+    const res = await fetcher(url, {
+      method: method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(qData)
+    });
+    const resJson = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(resJson.error || (isNew ? 'Erreur lors de la création de la question' : 'Erreur lors de la modification de la question'));
 
-  closeEditGroupPropagateModal();
-  closeModals();
-  editQInitialGroupState = null;
-  await loadQuestions();
-  await loadPendingQuestions();
-  renderQuestionsTable();
-  renderQuestionsDeck();
-  if (state.activeProfileId) {
-    await loadIdentityAnswers(state.activeProfileId);
+    const savedId = isNew ? resJson.id : qid;
+    const updAttached = Number(resJson.updated_attached_count || 0);
+
+    // Fermeture immédiate de la modale dès confirmation serveur
+    closeEditGroupPropagateModal();
+    closeModals();
+    editQInitialGroupState = null;
+
+    if (isNew) {
+      showToast(`Question #${savedId} créée avec succès !`, 'success');
+    } else if (updAttached > 0) {
+      showToast(`Question #${qid} et ses ${updAttached} question${updAttached > 1 ? 's' : ''} rattachée${updAttached > 1 ? 's' : ''} modifiées avec succès !`, 'success');
+    } else {
+      showToast(`Question #${qid} modifiée avec succès !`, 'success');
+    }
+
+    // Rafraîchissements protégés pour ne jamais bloquer la fermeture de la modale
+    try { await loadQuestions(); } catch (e) { console.warn('loadQuestions:', e); }
+    try { await loadPendingQuestions(); } catch (e) { console.warn('loadPendingQuestions:', e); }
+    try { renderQuestionsTable(); } catch (e) { console.warn('renderQuestionsTable:', e); }
+    try { renderQuestionsDeck(); } catch (e) { console.warn('renderQuestionsDeck:', e); }
+    if (state.activeProfileId) {
+      try { await loadIdentityAnswers(state.activeProfileId); } catch (e) { console.warn('loadIdentityAnswers:', e); }
+    }
+  } finally {
+    if (btnSubmit) {
+      btnSubmit.disabled = false;
+      btnSubmit.textContent = prevBtnText || 'Enregistrer les modifications';
+    }
   }
 }
 
