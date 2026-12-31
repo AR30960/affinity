@@ -9286,7 +9286,7 @@ function renderMatchRequests(data) {
                       💞 Poser des questions (Mes Affinités)
                     </button>
                   ` : ''}
-                  <button class="btn btn-sm btn-primary" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${req.sender_pseudo} ⇄ ${req.receiver_pseudo}', subtitle: 'Accord bilatéral validé' })">
+                  <button class="btn btn-sm btn-primary" onclick="openMatchResultsModal(state.myAcceptedMatches.find(m => m.id === ${req.id})?.affinity_result || ${JSON.stringify(req.affinity_result).replace(/"/g, '&quot;')}, { title: 'Résultat du Match : ${escapeHtml(String(req.sender_pseudo || 'Vous')).replace(/'/g, "\\'")} ⇄ ${escapeHtml(String(req.receiver_pseudo || getActiveProfile()?.pseudo || 'Vous')).replace(/'/g, "\\'")}', subtitle: 'Accord bilatéral validé' })">
                     📊 Voir le rapport complet dans la fenêtre dédiée
                   </button>
                 </div>

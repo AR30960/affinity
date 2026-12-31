@@ -7849,10 +7849,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     # Demandes reçues par ce profil
                     c.execute("""
                         SELECT mr.*, p.pseudo as sender_pseudo, p.avatar as sender_avatar, p.role as sender_role,
+                               pr.pseudo as receiver_pseudo,
                                i.prenom as sender_prenom, i.nom as sender_nom, i.ville as sender_ville,
                                i.statut as sender_statut, i.bio as sender_bio
                         FROM match_requests mr
                         JOIN profiles p ON mr.sender_id = p.id
+                        LEFT JOIN profiles pr ON mr.receiver_id = pr.id
                         LEFT JOIN identity_cards i ON mr.sender_id = i.profile_id
                         WHERE mr.receiver_id = ? AND (mr.is_admin_discreet = 0 OR mr.is_admin_discreet IS NULL)
                         ORDER BY mr.created_at DESC
@@ -7862,10 +7864,12 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     # Demandes envoyées par ce profil
                     c.execute("""
                         SELECT mr.*, p.pseudo as receiver_pseudo, p.avatar as receiver_avatar, p.role as receiver_role,
+                               ps.pseudo as sender_pseudo,
                                i.prenom as receiver_prenom, i.nom as receiver_nom, i.ville as receiver_ville,
                                i.statut as receiver_statut, i.bio as receiver_bio
                         FROM match_requests mr
                         JOIN profiles p ON mr.receiver_id = p.id
+                        LEFT JOIN profiles ps ON mr.sender_id = ps.id
                         LEFT JOIN identity_cards i ON mr.receiver_id = i.profile_id
                         WHERE mr.sender_id = ? AND (mr.is_admin_discreet = 0 OR mr.is_admin_discreet IS NULL)
                         ORDER BY mr.created_at DESC
