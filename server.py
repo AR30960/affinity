@@ -5063,9 +5063,11 @@ def calculate_affinity(profile1_id, profile2_id, allowed_classes=None, mode_rest
             pass
 
     for qd in questions_details:
+        q_pk = str(qd.get("pack_id", 1))
         q_cl = str(qd.get("classe", 1))
+        q_pair = f"{q_pk}:{q_cl}"
         if restitution_dict:
-            cl_mode = restitution_dict.get(q_cl, "percentage")
+            cl_mode = restitution_dict.get(q_pair) or restitution_dict.get(q_cl, "percentage")
         elif str(mode_restitution).lower() == "detail":
             cl_mode = "detail"
         else:
