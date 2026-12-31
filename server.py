@@ -5375,45 +5375,48 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
             return any(ai_map.values())
         return True
 
-    authorized_rows = [r for r in rows if target_allows_ai_for_row(r)]
-    if not authorized_rows:
+    # RÈGLE : prendre en compte UNIQUEMENT le match accepté le plus récent (ou celui ciblé par match_id)
+    target_row = None
+    if match_id:
+        for r in rows:
+            if int(r["id"]) == int(match_id):
+                target_row = r
+                break
+        if target_row is None:
+            return None
+    else:
+        target_row = rows[0]
+
+    if not target_allows_ai_for_row(target_row):
         return {"denied_by_ai_permission": True}
 
+    latest_match_id = rows[0]["id"]
+    chosen_match_id = int(target_row["id"])
     merged_modes = {}
     merged_private_classes = set()
-    latest_match_id = rows[0]["id"]
-    chosen_match_id = int(match_id) if match_id else latest_match_id
 
-    for r in rows:
-        modes = _ai_parse_class_modes(r["validated_classes"], r["validated_restitution"])
-        is_sender_asking_receiver = (int(r["sender_id"]) == int(viewer_id) and int(r["receiver_id"]) == int(target_id))
-        row_allows_ai = target_allows_ai_for_row(r)
+    modes = _ai_parse_class_modes(target_row["validated_classes"], target_row["validated_restitution"])
+    is_sender_asking_receiver = (int(target_row["sender_id"]) == int(viewer_id) and int(target_row["receiver_id"]) == int(target_id))
+    if is_sender_asking_receiver:
+        ai_map = _parse_class_bool_map(target_row["validated_ai_classes"] if "validated_ai_classes" in target_row.keys() else None)
+        priv_map = _parse_class_bool_map(target_row["validated_private_classes"] if "validated_private_classes" in target_row.keys() else None)
+    else:
+        ai_map = {}
+        priv_map = {}
 
-        if is_sender_asking_receiver:
-            ai_map = _parse_class_bool_map(r["validated_ai_classes"] if "validated_ai_classes" in r.keys() else None)
-            priv_map = _parse_class_bool_map(r["validated_private_classes"] if "validated_private_classes" in r.keys() else None)
-        else:
-            ai_map = {}
-            priv_map = {}
+    def _map_allows_class(bmap: dict, cl_id) -> bool:
+        cl_s = str(cl_id)
+        if bmap.get(cl_s, False):
+            return True
+        suffix = f":{cl_s}"
+        return any(bool(v) for k, v in bmap.items() if str(k).endswith(suffix))
 
-        def _map_allows_class(bmap: dict, cl_id) -> bool:
-            cl_s = str(cl_id)
-            if bmap.get(cl_s, False):
-                return True
-            suffix = f":{cl_s}"
-            return any(bool(v) for k, v in bmap.items() if str(k).endswith(suffix))
-
-        for cl, mode in modes.items():
-            # Fusionner les réponses privées autorisées sur l'ensemble des matchs acceptés
-            if is_sender_asking_receiver and _map_allows_class(priv_map, cl):
-                merged_private_classes.add(int(cl))
-            # Pour le périmètre IA, tenir compte de toutes les catégories autorisées pour l'IA sur l'ensemble des matchs
-            if not row_allows_ai:
-                continue
-            if ai_map and not _map_allows_class(ai_map, cl):
-                continue
-            if cl not in merged_modes or mode == "detail":
-                merged_modes[cl] = mode
+    for cl, mode in modes.items():
+        if is_sender_asking_receiver and _map_allows_class(priv_map, cl):
+            merged_private_classes.add(int(cl))
+        if ai_map and not _map_allows_class(ai_map, cl):
+            continue
+        merged_modes[cl] = mode
 
     if not merged_modes:
         return {"denied_by_ai_permission": True}
@@ -5421,7 +5424,8 @@ def _resolve_match_scope_for_ai(c, viewer_id: int, target_id: int, match_id=None
     return {
         "match_id": chosen_match_id,
         "latest_match_id": latest_match_id,
-        "total_matches_merged": len(rows),
+        "total_matches_merged": 1,
+        "total_matches_history": len(rows),
         "class_modes": merged_modes,
         "private_allowed_classes": sorted(merged_private_classes)
     }
