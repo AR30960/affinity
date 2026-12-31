@@ -14246,18 +14246,44 @@ async function saveEditedQuestionRequest(url, method, qData, isNew, qid) {
   }
   try {
     const fetcher = typeof authFetch === 'function' ? authFetch : fetch;
-    const res = await fetcher(url, {
-      method: method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(qData)
-    });
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timerId = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+    let res;
+    try {
+      res = await fetcher(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(qData),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+    } finally {
+      if (timerId) clearTimeout(timerId);
+    }
     const resJson = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(resJson.error || (isNew ? 'Erreur lors de la création de la question' : 'Erreur lors de la modification de la question'));
 
     const savedId = isNew ? resJson.id : qid;
     const updAttached = Number(resJson.updated_attached_count || 0);
 
-    // Fermeture immédiate de la modale dès confirmation serveur
+    // Mise à jour immédiate en mémoire pour un ressenti instantané
+    if (!isNew && Array.isArray(state.questions)) {
+      const idx = state.questions.findIndex(q => Number(q.id) === Number(qid));
+      if (idx !== -1) {
+        state.questions[idx] = Object.assign({}, state.questions[idx], {
+          thematique: qData.thematique,
+          sujet: qData.sujet,
+          classe: qData.classe,
+          type: qData.type,
+          cible: qData.cible,
+          texte: qData.texte,
+          n_quest_lie: qData.n_quest_lie,
+          pack_id: qData.pack_id,
+          config_reponses: qData.config_reponses
+        });
+      }
+    }
+
+    // Fermeture immédiate de la modale + réactivation du bouton avant tout rendu lourd
     closeEditGroupPropagateModal();
     closeModals();
     editQInitialGroupState = null;
@@ -14270,14 +14296,16 @@ async function saveEditedQuestionRequest(url, method, qData, isNew, qid) {
       showToast(`Question #${qid} modifiée avec succès !`, 'success');
     }
 
-    // Rafraîchissements protégés pour ne jamais bloquer la fermeture de la modale
-    try { await loadQuestions(); } catch (e) { console.warn('loadQuestions:', e); }
-    try { await loadPendingQuestions(); } catch (e) { console.warn('loadPendingQuestions:', e); }
-    try { renderQuestionsTable(); } catch (e) { console.warn('renderQuestionsTable:', e); }
-    try { renderQuestionsDeck(); } catch (e) { console.warn('renderQuestionsDeck:', e); }
-    if (state.activeProfileId) {
-      try { await loadIdentityAnswers(state.activeProfileId); } catch (e) { console.warn('loadIdentityAnswers:', e); }
-    }
+    // Rafraîchissement différé non bloquant pour laisser le navigateur repeindre immédiatement la fermeture
+    setTimeout(async () => {
+      try { await loadQuestions(); } catch (e) { console.warn('loadQuestions:', e); }
+      try { await loadPendingQuestions(); } catch (e) { console.warn('loadPendingQuestions:', e); }
+      try { renderQuestionsTable(); } catch (e) { console.warn('renderQuestionsTable:', e); }
+      try { renderQuestionsDeck(); } catch (e) { console.warn('renderQuestionsDeck:', e); }
+      if (state.activeProfileId) {
+        try { await loadIdentityAnswers(state.activeProfileId); } catch (e) { console.warn('loadIdentityAnswers:', e); }
+      }
+    }, 30);
   } finally {
     if (btnSubmit) {
       btnSubmit.disabled = false;
