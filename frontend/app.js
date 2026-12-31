@@ -61,6 +61,49 @@ window.showAffinityAlert = showAffinityAlert;
 window.closeAffinityAlertModal = closeAffinityAlertModal;
 window.alert = (msg) => showAffinityAlert(msg, 'Affinity');
 
+// Modale de confirmation personnalisée "Affinity" (remplace les confirm() natifs "localhost:... indique")
+let _affinityConfirmResolver = null;
+function showAffinityConfirm(message, title = 'Affinity') {
+  const text = (message === null || message === undefined) ? '' : String(message);
+  const modal = document.getElementById('modalAffinityConfirm');
+  const titleEl = document.getElementById('affinityConfirmTitle');
+  const msgEl = document.getElementById('affinityConfirmMessage');
+  const okBtn = document.getElementById('btnAffinityConfirmOk');
+  if (!modal || !msgEl) {
+    return Promise.resolve(false);
+  }
+  if (_affinityConfirmResolver) {
+    _affinityConfirmResolver(false);
+    _affinityConfirmResolver = null;
+  }
+  if (titleEl) titleEl.textContent = title || 'Affinity';
+  msgEl.textContent = text;
+  modal.style.display = 'flex';
+  if (okBtn) setTimeout(() => okBtn.focus(), 20);
+  return new Promise((resolve) => {
+    _affinityConfirmResolver = resolve;
+  });
+}
+
+function resolveAffinityConfirm(result) {
+  const modal = document.getElementById('modalAffinityConfirm');
+  if (modal) modal.style.display = 'none';
+  if (_affinityConfirmResolver) {
+    const fn = _affinityConfirmResolver;
+    _affinityConfirmResolver = null;
+    fn(Boolean(result));
+  }
+}
+window.showAffinityConfirm = showAffinityConfirm;
+window.resolveAffinityConfirm = resolveAffinityConfirm;
+
+document.addEventListener('keydown', (e) => {
+  if (_affinityConfirmResolver) {
+    if (e.key === 'Escape') { e.preventDefault(); resolveAffinityConfirm(false); return; }
+    if (e.key === 'Enter') { e.preventDefault(); resolveAffinityConfirm(true); return; }
+  }
+});
+
 document.addEventListener('keydown', (e) => {
   if (_affinityAlertOpen && (e.key === 'Escape' || e.key === 'Enter')) {
     e.preventDefault();
@@ -4766,31 +4809,31 @@ function openClasseDetailModal(classNum) {
 }
 
 // Helpers interactifs pour confirmer et transmettre les demandes d'octroi ou de retrait
-function togglePackAccessPrompt(profileId, packId, packName, hasAccess) {
+async function togglePackAccessPrompt(profileId, packId, packName, hasAccess) {
   const actionType = hasAccess ? 'revoke' : 'grant';
   const actionLabel = hasAccess ? 'la suppression / le retrait de l\'accès' : 'l\'ouverture / l\'accès';
   const confirmMsg = `Souhaitez-vous envoyer une demande à l'administrateur pour ${actionLabel} au jeu de questions « ${packName} » ?`;
   
-  if (!confirm(confirmMsg)) return;
+  if (!(await showAffinityConfirm(confirmMsg))) return;
   sendAdminAccessRequest('pack', packId, actionType, `Jeu « ${packName} »`);
 }
 
-function toggleClassAccessPrompt(profileId, classNum, className, hasAccess) {
+async function toggleClassAccessPrompt(profileId, classNum, className, hasAccess) {
   const actionType = hasAccess ? 'revoke' : 'grant';
   const actionLabel = hasAccess ? 'la suppression / le retrait de l\'accès' : 'l\'ouverture / l\'accès';
   const confirmMsg = `Souhaitez-vous envoyer une demande à l'administrateur pour ${actionLabel} à la catégorie « ${className} » ?`;
   
-  if (!confirm(confirmMsg)) return;
+  if (!(await showAffinityConfirm(confirmMsg))) return;
   sendAdminAccessRequest('classe', classNum, actionType, className);
 }
 
-function toggleSubjectAccessPrompt(profileId, themeName, subjectName, hasAccess) {
+async function toggleSubjectAccessPrompt(profileId, themeName, subjectName, hasAccess) {
   const actionType = hasAccess ? 'revoke' : 'grant';
   const actionLabel = hasAccess ? 'la suppression / le retrait de l\'accès' : 'l\'ouverture / l\'accès';
   const fullName = `${themeName} - ${subjectName}`;
   const confirmMsg = `Souhaitez-vous envoyer une demande à l'administrateur pour ${actionLabel} au sujet « ${fullName} » ?`;
   
-  if (!confirm(confirmMsg)) return;
+  if (!(await showAffinityConfirm(confirmMsg))) return;
   sendAdminAccessRequest('thematique', fullName, actionType, fullName);
 }
 
@@ -5483,7 +5526,7 @@ async function respondAdminAccessRequest(requestId, action) {
 }
 
 async function batchApproveAdminAccessRequests() {
-  if (!confirm('Confirmez-vous l\'approbation de toutes les demandes d\'accès en attente ?')) return;
+  if (!(await showAffinityConfirm('Confirmez-vous l\'approbation de toutes les demandes d\'accès en attente ?'))) return;
   try {
     const res = await fetch(`${API_BASE}/api/admin/access-requests/batch-respond`, {
       method: 'PUT',
@@ -6575,7 +6618,7 @@ async function deleteProfileConfirm(id, pseudo) {
     alert('Seul un administrateur peut supprimer les profils d\'autres membres.');
     return;
   }
-  if (confirm(`Confirmez-vous la suppression du profil "${pseudo}" et de toutes ses réponses ?`)) {
+  if (await showAffinityConfirm(`Confirmez-vous la suppression du profil "${pseudo}" et de toutes ses réponses ?`)) {
     try {
       const res = await fetch(`${API_BASE}/api/profiles/${id}`, { method: 'DELETE' });
       if (res.ok) {
@@ -9633,7 +9676,7 @@ async function viewAdminSupervisionMatch(matchId) {
 }
 
 async function deleteAdminSupervisionMatch(matchId) {
-  if (!confirm("Voulez-vous vraiment supprimer cet enregistrement de match ?")) return;
+  if (!(await showAffinityConfirm("Voulez-vous vraiment supprimer cet enregistrement de match ?"))) return;
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/subscriber-match-requests/${matchId}`, {
@@ -14402,7 +14445,7 @@ async function requestDeleteQuestion(qid, fromEditModal = false) {
   const attachedChildren = getAttachedQuestionsForParent(qid);
 
   if (attachedChildren.length === 0) {
-    if (confirm(`Confirmez-vous la suppression définitive de la question #${qid} ?`)) {
+    if (await showAffinityConfirm(`Confirmez-vous la suppression définitive de la question #${qid} ?`)) {
       await executeDeleteQuestion(qid, 'detach_promote', fromEditModal);
     }
     return;
@@ -14458,7 +14501,7 @@ async function handleBatchValidation(action) {
   const targetPack = batchPackSelect ? parseInt(batchPackSelect.value, 10) : 3;
 
   let confirmMsg = `Confirmez-vous la validation de l'ensemble des ${state.pendingQuestions.length} questions en attente dans le Jeu ${targetPack} ?`;
-  if (!confirm(confirmMsg)) return;
+  if (!(await showAffinityConfirm(confirmMsg))) return;
 
   try {
     const res = await fetch(`${API_BASE}/api/admin/questions/validate-batch`, {
@@ -14923,7 +14966,7 @@ function selectAndSaveAdminAiProvider(providerId) {
 }
 
 async function clearAdminAiKey(providerId) {
-  if (!confirm(`Supprimer la clé API enregistrée en base pour « ${providerId} » ?`)) return;
+  if (!(await showAffinityConfirm(`Supprimer la clé API enregistrée en base pour « ${providerId} » ?`))) return;
   try {
     const payload = collectAdminAiFormPayload();
     payload.clear_keys = [providerId];
@@ -16054,7 +16097,7 @@ async function undoQuestionDeleteFromHistory(actionId) {
     }
   } catch (e) {}
 
-  const confirmed = window.confirm(
+  const confirmed = await showAffinityConfirm(
     `Annuler cette suppression et restaurer ${qCount} question(s) dans la banque de questions ?\n\n« ${label} »\n\nLes éventuelles réponses sauvegardées et liens de rattachement seront également rétablis.`
   );
   if (!confirmed) return;
@@ -16093,7 +16136,7 @@ async function deleteSingleUahAction(actionId) {
   const item = (currentUahItems || []).find(it => it.id === actionId);
   const label = item ? (item.summary || item.target_label || `#${actionId}`) : `#${actionId}`;
 
-  const confirmed = window.confirm(`Supprimer définitivement cette entrée du journal d'audit ?\n\n« ${label} »`);
+  const confirmed = await showAffinityConfirm(`Supprimer définitivement cette entrée du journal d'audit ?\n\n« ${label} »`);
   if (!confirmed) return;
 
   try {
@@ -16348,7 +16391,7 @@ async function confirmExecuteUahPurge() {
     }
   }
 
-  const confirmed = window.confirm(`⚠️ ATTENTION : Vous allez définitivement supprimer ${count} enregistrement(s) du journal d'audit.\n\nConfirmez-vous cette purge ?`);
+  const confirmed = await showAffinityConfirm(`⚠️ ATTENTION : Vous allez définitivement supprimer ${count} enregistrement(s) du journal d'audit.\n\nConfirmez-vous cette purge ?`);
   if (!confirmed) return;
 
   const execBtn = document.getElementById('btnConfirmExecutePurge');

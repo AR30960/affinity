@@ -3867,7 +3867,7 @@
         <a href="#" onclick="openLegalModal('cgu'); return false;" style="color:inherit; text-decoration:underline; opacity:0.85;">CGU (+18 ans)</a>
       </div>
       <div id="authVersionLabel" style="margin-top: 8px; text-align: center; font-size: 11px; color: var(--text-dim); opacity: 0.72; letter-spacing: 0.3px;">
-        Version 1.0.126 &bull; 31/12/2026
+        Version 1.0.127 &bull; 31/12/2026
       </div>
     </div>
 
@@ -5007,7 +5007,7 @@
   </div>
 
   <!-- MODALE : MESSAGE SYSTÈME AFFINITY (remplace les alert() natifs "localhost indique") -->
-  <div id="modalAffinityAlert" class="modal-backdrop" style="display: none; z-index: 3000;" onclick="if(event.target === this){closeAffinityAlertModal();}">
+  <div id="modalAffinityAlert" class="modal-backdrop" style="display: none; z-index: 100100;" onclick="if(event.target === this){closeAffinityAlertModal();}">
     <div class="modal-card" style="max-width: 440px; width: 92vw;">
       <div class="modal-header">
         <div style="display:flex; align-items:center; gap:10px;">
@@ -5025,6 +5025,26 @@
     </div>
   </div>
 
-  <script src="app.js?v=120"></script>
+  <!-- MODALE DE CONFIRMATION PERSONNALISÉE "AFFINITY" (remplace les confirm() natifs) -->
+  <div id="modalAffinityConfirm" class="modal-backdrop" style="display: none; z-index: 100110;" onclick="if(event.target === this){resolveAffinityConfirm(false);}">
+    <div class="modal-card" style="max-width: 460px; width: 92vw;">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span style="font-size:19px;">💜</span>
+          <h3 id="affinityConfirmTitle" style="margin:0; font-size:16.5px; color:var(--text-bright);">Affinity</h3>
+        </div>
+        <button type="button" class="btn-close-modal" onclick="resolveAffinityConfirm(false)" aria-label="Fermer">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 18px 20px;">
+        <p id="affinityConfirmMessage" style="margin:0; font-size:14px; color:var(--text-main); line-height:1.5; white-space:pre-line;"></p>
+      </div>
+      <div class="modal-footer" style="padding:12px 20px; display:flex; justify-content:flex-end; gap:10px; border-top:1px solid var(--border-color);">
+        <button type="button" class="btn btn-outline" id="btnAffinityConfirmCancel" onclick="resolveAffinityConfirm(false)">Annuler</button>
+        <button type="button" class="btn btn-primary" id="btnAffinityConfirmOk" onclick="resolveAffinityConfirm(true)">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=121"></script>
 </body>
 </html>
