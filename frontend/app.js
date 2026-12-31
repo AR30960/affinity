@@ -7239,7 +7239,7 @@ function renderQuestionsDeck() {
     V: '(V) Par le passé, l’avez-vous déjà fait ?',
     A: '(A) Aujourd’hui, le faites-vous ?',
     D: '(D) À l’avenir, en avez-vous envie ?',
-    P: '(P) Chez votre partenaire, que souhaitez-vous ?'
+    P: '(P) Vis-à-vis de votre partenaire, quelle est votre position ?'
   };
 
   const axisMetaLabelsByProfile = {
@@ -7247,13 +7247,13 @@ function renderQuestionsDeck() {
       V: '(V) Par le passé, était-ce votre cas ?',
       A: '(A) Aujourd’hui, est-ce votre cas ?',
       D: '(D) À l’avenir, quelle attitude souhaitez-vous ?',
-      P: '(P) Chez votre partenaire, que souhaitez-vous ?'
+      P: '(P) Vis-à-vis de votre partenaire, quelle est votre position ?'
     },
     valeurs: {
       V: '(V) Par le passé, quelle importance cela avait-il ?',
       A: '(A) Aujourd’hui, quelle importance cela a-t-il ?',
       D: '(D) À l’avenir, quelle importance voulez-vous lui donner ?',
-      P: '(P) Chez votre partenaire, que souhaitez-vous ?'
+      P: '(P) Vis-à-vis de votre partenaire, quelle est votre position ?'
     },
     partenaire: {
       V: '(V) Par le passé, avez-vous connu ce profil ?',
@@ -11995,7 +11995,7 @@ function renderBankSubCard(sq) {
   const isMulti = (sq.type === 'M' || sq.type === 'MULTI');
   const sqAxesStr = isMulti ? resolveQuestionEnabledAxes(sq).join('-') : 'V-A-D-P';
   const typeBadgeHtml = isMulti
-    ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Chez votre partenaire, que souhaitez-vous ?">Multi-Axes (${sqAxesStr})</span>`
+    ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Vis-à-vis de votre partenaire, quelle est votre position ?">Multi-Axes (${sqAxesStr})</span>`
     : (sq.type === 'G' 
         ? '<span class="badge-tag type">Goût (G)</span>' 
         : (sq.type === 'P'
@@ -12157,7 +12157,7 @@ function renderBankDeck() {
       const isMulti = (mainQ.type === 'M' || mainQ.type === 'MULTI');
       const mainAxesStr = isMulti ? resolveQuestionEnabledAxes(mainQ).join('-') : 'V-A-D-P';
       const typeBadgeHtml = isMulti
-        ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Chez votre partenaire, que souhaitez-vous ?">Multi-Axes (${mainAxesStr})</span>`
+        ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Vis-à-vis de votre partenaire, quelle est votre position ?">Multi-Axes (${mainAxesStr})</span>`
         : (mainQ.type === 'G' 
             ? '<span class="badge-tag type">Goût (G)</span>' 
             : (mainQ.type === 'P'
@@ -13979,7 +13979,7 @@ function renderPendingQuestionsTable() {
     const isMulti = (q.type === 'M' || q.type === 'MULTI');
     const qAxesStr = isMulti ? resolveQuestionEnabledAxes(q).join('-') : 'V-A-D-P';
     const typeBadgeHtml = isMulti
-      ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Chez votre partenaire, que souhaitez-vous ?">Multi-Axes (${qAxesStr})</span>`
+      ? `<span class="badge-tag type" title="(V) Par le passé, l’avez-vous déjà fait ?&#10;(A) Aujourd’hui, le faites-vous ?&#10;(D) À l’avenir, en avez-vous envie ?&#10;(P) Vis-à-vis de votre partenaire, quelle est votre position ?">Multi-Axes (${qAxesStr})</span>`
       : (q.type === 'P'
           ? '<span class="badge-tag type" style="background:rgba(59,130,246,0.18); color:#60a5fa; border:1px solid rgba(59,130,246,0.35);">Sur Moi (P)</span>'
           : (q.type === 'T'
@@ -15068,7 +15068,7 @@ window.AFFINITY_MULTI_SCALE_PROFILES = {
     ],
     P: [
       { val: 1, label: 'Me gêne', meaning: 'Réticence si l\'autre le souhaite ou le pratique' },
-      { val: 2, label: 'J\'accepte si besoin', meaning: 'Ouverture par compromis ou bienveillance' },
+      { val: 2, label: 'J\'accepte pour lui/elle', meaning: 'Ouverture par compromis ou bienveillance' },
       { val: 3, label: 'Peu m\'importe', meaning: 'Aucune gêne ni attente particulière chez l\'autre' },
       { val: 4, label: 'J\'aimerais qu\'il/elle aime', meaning: 'Souhait positif de partage avec l\'autre' },
       { val: 5, label: 'Obligatoire', meaning: 'Condition essentielle et indispensable chez l\'autre' },
@@ -18259,7 +18259,7 @@ function matchClioScaleFromAlternatives(alternatives, scales) {
       }
     : {
         1: ['un peu', 'un peut', 'un peux', 'un petit peu', 'tres peu', 'pas beaucoup', 'peu', 'peut', 'peux', 'rarement', 'ca me gene', 'me gene', 'm gene', 'gene', 'genant', 'derange', 'me derange', 'je veux l eviter', 'eviter', 'je m en eloigne', 'eloigne', 'pas attire', 'pas attiree', '1', 'un', 'une', 'le un', 'la une', 'premier', 'premiere'],
-        2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'modere', 'regulierement', 'regulier', 'reguliere', 'parfois', 'pour faire plaisir', 'faire plaisir', 'plaisir', 'j accepte si besoin', 'je peux faire un effort', 'faire un effort', 'je peux m y adapter', 'adapter', 'secondaire', 'j accepte la difference', 'pourquoi pas', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
+        2: ['moyennement', 'moyen', 'moyenne', 'moderement', 'modere', 'regulierement', 'regulier', 'reguliere', 'parfois', 'pour faire plaisir', 'faire plaisir', 'plaisir', 'j accepte pour lui', 'j accepte pour elle', 'j accepte si besoin', 'je peux faire un effort', 'faire un effort', 'je peux m y adapter', 'adapter', 'secondaire', 'j accepte la difference', 'pourquoi pas', '2', 'deux', 'de', 'le deux', 'la deux', 'deuxieme'],
         3: ['beaucoup', 'pas mal', 'souvent', 'ca ne me gene pas', 'ne me gene pas', 'ne gene pas', 'pas genant', 'gene pas', 'indifferent', 'peu importe', 'neutre', 'important', 'egal', '3', 'trois', 'toi', 'le trois', 'la trois', 'troisieme'],
         4: ['passionnement', 'passionne', 'passion', 'tres souvent', 'bien souvent', 'tres important', 'j en ai envie', 'en ai envie', 'jai envie', 'j ai envie', 'envie', 'j aimerais qu il aime', 'decouvrir ou poursuivre', 'decouvrir', 'poursuivre', 'j aimerais developper', 'developper', 'c est un atout', 'atout', 'important pour moi', 'souhaitable', 'attire', 'attiree', '4', 'quatre', 'le quatre', 'la quatre', 'quatrieme'],
         5: ['a la folie', 'folie', 'follement', 'enormement', 'accro', 'accroc', 'a cro', 'a croc', 'tout le temps', 'toujours', 'exclusivement', 'fondamental', 'obligatoire', 'oblige', 'indispensable', 'prioritaire pour moi', 'prioritaire', 'essentiel', 'doit me correspondre', 'critere requis', 'requis', '5', 'cinq', 'saint', 'le cinq', 'la cinq', 'cinquieme'],
