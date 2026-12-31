@@ -265,6 +265,45 @@ if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
         except Exception as err:
             print(f"[PERSISTENCE MERGE v8] Erreur lors de la fusion non destructive : {err}")
 
+# Synchronisation NON DESTRUCTIVE du disque persistant (Render) via sync_catalog.py (v9 : 31/12/2026)
+# - Met à jour : question_packs, questions (dont #1001705, #40109, #1001657), ai_suggested_questions
+#   et les profils présents en local (et leurs données associées).
+# - Retire les 3 questions doublons supprimées localement (#30103, #30104, #1001783) et leurs réponses associées.
+# - Ne modifie ni ne supprime JAMAIS les profils créés uniquement en production.
+# - Ne touche JAMAIS à app_settings (clés API).
+if DB_PATH != SEED_DB_PATH and os.path.exists(SEED_DB_PATH):
+    _prod_sync_marker_v9 = os.path.join(os.path.dirname(DB_PATH), ".seed_sync_20261231_v9_merge.done")
+    if not os.path.exists(_prod_sync_marker_v9):
+        try:
+            from sync_catalog import merge_seed_catalog_into_db
+            _merge_stats_v9 = merge_seed_catalog_into_db(
+                target_db_path=DB_PATH,
+                seed_db_path=SEED_DB_PATH,
+                backup=True,
+                sync_seed_profiles=True,
+            )
+            # Retrait ciblé des 3 questions doublons supprimées en local
+            _dup_qids = (30103, 30104, 1001783)
+            _conn_v9 = sqlite3.connect(DB_PATH)
+            _c_v9 = _conn_v9.cursor()
+            _ph = ",".join(["?"] * len(_dup_qids))
+            _deleted_counts = {}
+            for _tbl in ("answers", "answer_notes"):
+                _c_v9.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (_tbl,))
+                if _c_v9.fetchone():
+                    _c_v9.execute(f"DELETE FROM {_tbl} WHERE question_id IN ({_ph})", _dup_qids)
+                    _deleted_counts[_tbl] = _c_v9.rowcount
+            _c_v9.execute(f"DELETE FROM questions WHERE id IN ({_ph})", _dup_qids)
+            _deleted_counts["questions"] = _c_v9.rowcount
+            _conn_v9.commit()
+            _conn_v9.close()
+            _merge_stats_v9["duplicates_removed"] = _deleted_counts
+            with open(_prod_sync_marker_v9, "w", encoding="utf-8") as _mf:
+                _mf.write(datetime.now(timezone.utc).isoformat() + "\n" + json.dumps(_merge_stats_v9, ensure_ascii=False))
+            print(f"[PERSISTENCE MERGE v9] Fusion non destructive terminée : {_merge_stats_v9}")
+        except Exception as err:
+            print(f"[PERSISTENCE MERGE v9] Erreur lors de la fusion non destructive : {err}")
+
 print(f"[DATABASE] Chemin de base actif : {DB_PATH}")
 
 CITY_COORDINATES = {
