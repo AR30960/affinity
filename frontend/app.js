@@ -3249,17 +3249,11 @@ function applyProductionAuthPolicy() {
   const btnToggleRegister = document.getElementById('btnToggleRegister');
   const tabsContainer = document.querySelector('.auth-tabs-toggle');
   const marqueeBar = document.getElementById('authProdMarqueeBar');
-  const formRegister = document.getElementById('formRegister');
 
-  if (isProd) {
-    if (btnToggleRegister) btnToggleRegister.style.display = 'none';
-    if (tabsContainer) tabsContainer.style.display = 'none';
-    if (formRegister) formRegister.style.display = 'none';
-    if (marqueeBar) marqueeBar.style.display = 'block';
-  } else {
-    if (btnToggleRegister) btnToggleRegister.style.display = '';
-    if (marqueeBar) marqueeBar.style.display = 'none';
-  }
+  // Bêta ouverte : la création de compte est désormais active en production
+  if (btnToggleRegister) btnToggleRegister.style.display = '';
+  if (tabsContainer) tabsContainer.style.display = 'flex';
+  if (marqueeBar) marqueeBar.style.display = isProd ? 'block' : 'none';
 }
 
 function openAuthModal() {
@@ -3267,9 +3261,6 @@ function openAuthModal() {
   if (modal) {
     modal.style.display = 'flex';
     applyProductionAuthPolicy();
-    if (isProductionEnvironment()) {
-      switchAuthView('login');
-    }
     document.getElementById('loginInput')?.focus();
   }
 }
@@ -3297,12 +3288,8 @@ function switchAuthView(view) {
   if (formForgot) formForgot.style.display = 'none';
   if (formReset) formReset.style.display = 'none';
 
-  if (view === 'register' && isProductionEnvironment()) {
-    view = 'login';
-  }
-
   if (view === 'login') {
-    if (tabsContainer) tabsContainer.style.display = isProductionEnvironment() ? 'none' : 'flex';
+    if (tabsContainer) tabsContainer.style.display = 'flex';
     if (btnToggleLogin) btnToggleLogin.classList.add('active');
     if (btnToggleRegister) btnToggleRegister.classList.remove('active');
     if (formLogin) formLogin.style.display = 'block';

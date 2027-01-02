@@ -7313,7 +7313,7 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
                     "env": APP_ENV,
                     "is_test": APP_ENV == "test",
                     "is_production": is_prod_req,
-                    "registration_enabled": not is_prod_req,
+                    "registration_enabled": True,
                     "inactivity_timeout_minutes": timeout_min,
                     "inactivity_timeout_active": bool(is_prod_req and timeout_min > 0),
                     "database_exists": os.path.exists(DB_PATH),
@@ -8876,11 +8876,6 @@ class AffinityHandler(http.server.SimpleHTTPRequestHandler):
             return self._send_json({"success": True, "token": token, "profile": prof_dict})
 
         elif path == "/api/auth/register":
-            if self._is_production_request():
-                conn.close()
-                return self._send_json({
-                    "error": "Affinity est en cours de développement, sa mise en ligne est prévue pour le 4/01/2027. La création de compte est temporairement désactivée."
-                }, 403)
             pseudo = str(data.get("pseudo", "")).strip()
             password = str(data.get("password", "")).strip()
             email = str(data.get("email", "")).strip() or None
