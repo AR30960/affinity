@@ -1226,7 +1226,8 @@ def init_db():
         c.execute("INSERT INTO profiles (id, pseudo, avatar, role, code_profil, password_hash, salt) VALUES (1, 'ar30960', 'user', 'admin', 'ADM-1', ?, ?)", (h, s))
         conn.commit()
     else:
-        c.execute("UPDATE profiles SET pseudo = 'ar30960', role = 'admin', code_profil = 'ADM-1' WHERE id = 1")
+        # Ne jamais écraser un pseudo administrateur personnalisé lors des redémarrages
+        c.execute("UPDATE profiles SET role = 'admin', code_profil = 'ADM-1' WHERE id = 1")
         conn.commit()
     
     # Mot de passe par défaut pour l'administrateur ar30960 (Admin2026!)
